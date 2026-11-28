@@ -126,6 +126,27 @@ if material is not None and pt_native.supports("tabulated"):
         if method != "path":
             assert abs(got["values"][gauge].sum() / reference["values"][gauge].sum() - 1) < 0.08, method
             assert np.allclose(got["channels"].sum(axis=1) / reference["channels"].sum(axis=1), 1, atol=0.06), method
+# ---- ray-file sources (from version 0.5.0): both kernels put the same light on the floor
+if pt_native.supports("rays"):
+    rng_r = np.random.default_rng(2)
+    ray_dirs = rng_r.normal(size=(2000, 3)) * [0.3, 0.3, 1.0] - [0.0, 0.0, 3.0]
+    ray_dirs /= np.linalg.norm(ray_dirs, axis=1, keepdims=True)
+    np.savez_compressed(folder / "lamp.rays.npz", p=rng_r.uniform(-5, 5, (2000, 3)) + [0, 0, 70], d=ray_dirs,
+                        nm=np.where(rng_r.random(2000) < 0.5, 450.0, 650.0), power=np.full(2000, 0.9 / 2000),
+                        info=np.array("{}"))
+    ray_params = {**params, "sources": [{"name": "lamp", "flux": 1.0, "rays": str(folder / "lamp.rays.npz")}]}
+    ray_model = [e for e in model if e["id"] in (11, 13, 18)]
+    numpy_rays = pt_setup.build_scene(ray_model, ray_params)
+    native_rays = pt_native.build_scene(ray_model, ray_params)
+    assert list(native_rays.src_is_rays) == [True]
+    faces_r = pt_setup.sensor_faces(numpy_rays, [11])
+    reference = pt_integrator.render(numpy_rays, pt_scene.TexelSensor(numpy_rays, faces_r, 3), "light", 100_000, 6,
+                                     seed=SEED)
+    for method in ("light", "bidir"):
+        got = pt_native.render(native_rays, pt_native.texel_sensor(native_rays, faces_r, 3), method, 400_000, 6,
+                               seed=SEED)
+        assert abs(got["values"].sum() / reference["values"].sum() - 1) < 0.03, method
+        assert np.allclose(got["channels"].sum(axis=1) / reference["channels"].sum(axis=1), 1, atol=0.05), method
 numpy_camera = pt_scene.Camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 native_camera = pt_native.camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 for method, samples in (("path", 60_000), ("bidir", 40_000)):       # (bidirectional also finds the bulb's light

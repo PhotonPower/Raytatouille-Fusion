@@ -441,6 +441,35 @@ Kegel:
   \item Nur die \emph{Form} der Verteilung wird verwendet; der Fluss bleibt der der Tabelle.
 \end{itemize}
 
+\subsection{Eine Leuchte aus Raytatouille}\label{sec:pt-leuchte-rtt}
+\index{Leuchte!aus Raytatouille}\index{Strahldatei}
+
+Eine im Raytracer-Plugin geladene Leuchte (\autoref{sec:rt-pathtracer}) beleuchtet das CAD-Modell
+über ihre Strahlen:
+
+\begin{schritte}
+  \item Im Raytracer-Plugin den Strahlengang der Leuchte wählen (\gui{Paths}) und \gui{Rays for the
+    Path Tracer} ausführen. Es entsteht eine Strahldatei (\code{.rays.npz}) mit den Strahlen, die den
+    Strahlengang verlassen: Ort, Richtung, Wellenlänge und Leistung.
+  \item Im Path-Tracer-Panel eine Zeile der Quellentabelle anlegen, ihren \gui{Flux} auf den Fluss
+    der Lampe in der Leuchte setzen (W oder lm) und in \gui{Ray file} den Pfad der Strahldatei
+    eintragen. Die Quelle gehört zu keinem Objekt (nicht zuweisen).
+  \item \gui{Method} \code{light tracing} oder \code{bidirectional} wählen und rechnen.
+\end{schritte}
+
+Der Path Tracer verteilt den Fluss der Lampe nach Leistung auf die Strahlen und nimmt dabei den
+Anteil, der die Leuchte verlässt (Verluste durch Fresnel-Reflexion, Absorption, Beugung, Vignettierung),
+aus der Datei; die Wellenlängen kommen ebenfalls aus der Datei. Die Leuchte liegt im CAD-Modell dort,
+wo das Raytracer-Plugin sie gezeichnet hat (dasselbe Koordinatensystem). Ihre gezeichneten Flächen
+(Attribut \param{rtt.surface}) nehmen am Rendern nicht teil -- die Leuchte ist durch ihre Strahlen
+vertreten.
+
+\begin{hinweis}
+Strahlen haben einen festen Ort und eine feste Richtung: Vom Sensor aus kann man sie nicht treffen.
+\code{path tracing} sieht eine solche Quelle deshalb nicht (Ergebnis 0); \code{light tracing} und
+\code{bidirectional} erreichen sie.
+\end{hinweis}
+
 \subsection{Quellen zuweisen}
 
 \begin{schritte}

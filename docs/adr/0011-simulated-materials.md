@@ -234,6 +234,17 @@ with hp-FEM. So:
 - **M4b – birefringent particles** with hp-FEM, and rough top surfaces and other substrates for the
   coating.
 
+## Stage M5, first part (2026-11-28)
+
+Raytatouille draws a system in its global frame, which is the CAD world (mm): the rays need no
+transform. It has no absolute power (sequential, no sources in W), so the ray file carries relative
+powers that add up to the share of the launched light that leaves the path (field weight ×
+wavelength weight × ray weight / rays launched); the Path Tracer's source row gives the lamp's flux.
+Done: ray-set sources in both kernels (C++ 0.5.0; delta in position and direction – no strategy
+s = 0 or s = 1), the Raytracer plugin's *Rays for the Path Tracer* and the column *Ray file*. Still
+open in M5: the near-field luminance source (so that path tracing sees the luminaire) and the
+`pathtracer.render` block.
+
 ## Answers of the maintainer (2026-11-28)
 
 1. Rough surfaces first: M3 (SpeckleBem) before M4 (hp-FEM particles).
