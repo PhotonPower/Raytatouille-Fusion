@@ -218,6 +218,22 @@ A rigorous SpeckleBem run of one rough patch takes 26–50 min on a 24-thread de
   `adapters.specklebem_rough`). As nothing of SpeckleBem runs inside CAD, the block lives in the
   pathtracer plugin with the other material blocks instead of a SpeckleBem plugin of its own.
 
+## Stage M4 with CliffordBem (2026-11-28, with the maintainer)
+
+The maintainer's CliffordBem (boundary elements for particles, PhotonPower/CliffordBem; installed in
+the plugins' Python) computes isotropic and chiral particles of any shape, coated bodies and
+orientation averages quickly on the workstation (a pigment of 120 nm: about a minute per
+wavelength for 26 orientations). Boundary elements cannot take birefringent materials; those stay
+with hp-FEM. So:
+
+- **M4a – coatings.** `material.ParticleScatter` from Mie (spheres, exact) or from CliffordBem
+  (RTT-Fusion `adapters.cliffordbem.particle_scatter`, Lebedev orientations); the coating by
+  adding–doubling in RTT-Fusion `coating.coating` (binder with particles, smooth top surface,
+  Lambertian substrate). Blocks `pathtracer.particles` and `pathtracer.coating` (the `hpfem.particle`
+  and `layer.stack` of D4 for this stage).
+- **M4b – birefringent particles** with hp-FEM, and rough top surfaces and other substrates for the
+  coating.
+
 ## Answers of the maintainer (2026-11-28)
 
 1. Rough surfaces first: M3 (SpeckleBem) before M4 (hp-FEM particles).

@@ -41,10 +41,14 @@ plugin = PathTracerPlugin()
 # ---- the catalogue: four data-only blocks, readable by the engine
 catalogue = plugin.blocks()
 ROUGH = pt_blocks.rough_available()
-assert [e["type"] for e in catalogue] == list(pt_blocks.TYPES_ALL[:4]) + (list(pt_blocks.TYPES_ALL[4:]) if ROUGH else [])
+expected = list(pt_blocks.TYPES_ALL[:4]) + ([pt_blocks.NK, pt_blocks.TOPOGRAPHY, pt_blocks.ROUGH] if ROUGH else []) \
+    + ([pt_blocks.SPECKLE] if pt_blocks.speckle_available() else []) \
+    + ([pt_blocks.PARTICLES, pt_blocks.COATING] if pt_blocks.coating_available() else [])
+assert [e["type"] for e in catalogue] == expected
 for entry in catalogue:
     t = NodeType.from_dict(entry)
-    assert all(s.kind.value == "data" and s.accepts <= {"bsdf", "nk", "topography"} for s in t.sockets), entry["type"]
+    assert all(s.kind.value == "data" and s.accepts <= {"bsdf", "nk", "topography", "particles"} for s in t.sockets), \
+        entry["type"]
     assert entry["representations"] == []
 
 # ---- a block through the engine's remote evaluator equals the block in the plugin
@@ -341,4 +345,57 @@ if pt_blocks.speckle_available():
         assert "another job" in str(e), e
 else:
     print("rtt_fusion without adapters.specklebem_rough (R36d): SpeckleBem skipped")
+
+# ---- coatings (R36e): pigment particles (Mie) in a binder on a substrate, by adding–doubling
+if pt_blocks.coating_available():
+    import time
+
+    from rtt_fusion import coating as ct
+    paint = [
+        {"id": "tio2", "type": pt_blocks.NK, "params": {"n": 2.6, "k": 0.0}},
+        {"id": "binder", "type": pt_blocks.NK, "params": {"n": 1.5, "k": 0.0}},
+        {"id": "pig", "type": pt_blocks.PARTICLES, "params": {"method": "mie", "radius": 120.0, "host": 1.5,
+                                                              "wavelengths": "450, 550, 650"}},
+        {"id": "c", "type": pt_blocks.COATING, "params": {"fraction": 10.0, "thickness": 30.0, "substrate": 0.1}},
+        {"id": "white", "type": pt_blocks.MATERIAL, "params": {"name": "white paint"}},
+    ]
+    paint_links = [{"from": ["tio2", "nk"], "to": ["pig", "nk"]}, {"from": ["pig", "particles"], "to": ["c", "particles"]},
+                   {"from": ["binder", "nk"], "to": ["c", "binder"]}, link("c", "white")]
+    pt_blocks._CACHE.clear()
+    started = time.perf_counter()
+    paint_bsdf = pt_blocks.workflow_materials(wf(paint, paint_links))["white paint"]
+    first = time.perf_counter() - started
+    # the same as rtt_fusion computes it directly
+    tio2 = material.RefractiveIndex(np.array([0.55]), np.array([2.6]), np.array([0.0]))
+    binder = material.RefractiveIndex(np.array([0.55]), np.array([1.5]), np.array([0.0]))
+    pig = material.mie_particle(tio2, 1.5, 1.2e-4, np.array([0.45, 0.55, 0.65]))
+    direct = ct.coating(binder, pig, 0.1, 0.03, 0.1, np.deg2rad(np.arange(0.0, 90.0, 5.0)),
+                        np.deg2rad(np.linspace(0, 90, 31)), np.deg2rad(np.linspace(0, 180, 61)))
+    assert np.allclose(paint_bsdf.brdf, direct.brdf, rtol=1e-10, atol=0)
+    # a white paint: most of the light comes back, diffusely, on a dark substrate already
+    assert 0.6 < paint_bsdf.scattered_reflectance()[0].mean() < 0.95, paint_bsdf.scattered_reflectance()[0]
+    assert abs(paint_bsdf.reflectance[0, 1] - 0.04) < 1e-3                      # the gloss of the binder
+    started = time.perf_counter()
+    again = pt_blocks.workflow_materials(wf(paint, paint_links))["white paint"]
+    assert again is paint_bsdf and time.perf_counter() - started < first / 3   # from the cache
+    thinner = [dict(n, params={**n["params"], "thickness": 5.0}) if n["id"] == "c" else n for n in paint]
+    thin = pt_blocks.workflow_materials(wf(thinner, paint_links))["white paint"]
+    assert thin.scattered_reflectance()[0].mean() < paint_bsdf.scattered_reflectance()[0].mean()
+    wrong_host = [dict(n, params={**n["params"], "host": 1.33}) if n["id"] == "pig" else n for n in paint]
+    try:
+        pt_blocks.workflow_materials(wf(wrong_host, paint_links))
+        raise AssertionError("not refused")
+    except pt_blocks.BlockError as e:
+        assert "host of index 1.33" in str(e), e
+    answer = plugin.preview_block({"node": paint[3], "type": pt_blocks.COATING, "model": wf(paint, paint_links)["model"]})
+    assert answer["ok"], answer
+    assert not plugin.preview_block({"node": paint[2], "type": pt_blocks.PARTICLES,
+                                     "model": wf(paint, paint_links)["model"]})["ok"]
+    if pt_blocks.cliffordbem_available():                  # the same pigment by boundary elements
+        bem = [dict(n, params={**n["params"], "method": "cliffordbem", "orientations": 1, "level": 2,
+                               "wavelengths": "550"}) if n["id"] == "pig" else n for n in paint]
+        bem_bsdf = pt_blocks.workflow_materials(wf(bem, paint_links))["white paint"]
+        assert abs(bem_bsdf.scattered_reflectance()[0, 0] - paint_bsdf.scattered_reflectance()[0, 1]) < 0.01
+else:
+    print("rtt_fusion without coatings (R36e): coatings skipped")
 print("ok")

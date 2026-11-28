@@ -7,6 +7,10 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Paints as workflow blocks** (ADR 0011, stage M4a): *particles* (pigments by Mie, or any shape
+  by CliffordBem averaged over orientations) and *coating* (pigments in a binder on a substrate,
+  by adding–doubling radiative transfer) give the BSDF of a paint – white, coloured, glossy –
+  for a material block. Expensive blocks keep their results while nothing changes.
 - **Rigorous rough surfaces with SpeckleBem** (ADR 0011, stage M3b): the workflow block
   *SpeckleBem* writes the rigorous runs of a BSDF as a job for a server (context menu *SpeckleBem:
   write job*: `job.json` and a script on SpeckleBem's Python API) and reads the result folders,
