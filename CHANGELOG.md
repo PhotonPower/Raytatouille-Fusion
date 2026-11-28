@@ -7,6 +7,9 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **The luminaire's exit surface glows**: a source with a *Ray file* assigned to the luminaire's exit
+  surface makes that surface emit with the rays' angular distribution – path tracing sees the
+  Raytatouille luminaire too, and the camera image shows its glowing exit.
 - **A Raytatouille luminaire lights the CAD model** (ADR 0011, stage M5): the Raytracer plugin's
   *Rays for the Path Tracer* writes the rays that leave the luminaire (position, direction,
   wavelength, power) as a ray file; a source of the Path Tracer with that *Ray file* puts the lamp's

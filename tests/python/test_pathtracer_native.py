@@ -147,6 +147,20 @@ if pt_native.supports("rays"):
                                seed=SEED)
         assert abs(got["values"].sum() / reference["values"].sum() - 1) < 0.03, method
         assert np.allclose(got["channels"].sum(axis=1) / reference["channels"].sum(axis=1), 1, atol=0.05), method
+    # the same rays on the luminaire's exit surface (a measured surface source): both kernels, also path tracing
+    exit_face = rect((-5, -5, 70), (10, 0, 0), (0, 10, 0))
+    # (without the glass block: path tracing cannot aim at a source through glass)
+    glow_model = [e for e in ray_model if e["id"] != 13] + [{"id": 30, "name": "exit",
+                                                            "attributes": {"pt.source": "lamp"}, "geometry": exit_face}]
+    numpy_glow = pt_setup.build_scene(glow_model, ray_params)
+    native_glow = pt_native.build_scene(glow_model, ray_params)
+    reference = pt_integrator.render(numpy_glow, pt_scene.TexelSensor(numpy_glow, faces_r, 3), "light", 100_000, 6,
+                                     seed=SEED)
+    for method in ("light", "path", "bidir"):
+        got = pt_native.render(native_glow, pt_native.texel_sensor(native_glow, faces_r, 3), method, 400_000, 6,
+                               seed=SEED)
+        assert abs(got["values"].sum() / reference["values"].sum() - 1) < 0.04, (method, got["values"].sum(),
+                                                                               reference["values"].sum())
 numpy_camera = pt_scene.Camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 native_camera = pt_native.camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 for method, samples in (("path", 60_000), ("bidir", 40_000)):       # (bidirectional also finds the bulb's light

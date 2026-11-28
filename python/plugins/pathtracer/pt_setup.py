@@ -224,6 +224,42 @@ _RAYS_CACHE: dict = {}
 LUMINAIRE = "rtt.surface"       # objects drawn by the Raytracer plugin (a luminaire's optical surfaces)
 
 
+def rays_distribution(rays: dict, faces: list[dict], tol: float, theta_step: float = 2.0, phi_step: float = 15.0):
+    """The rays of a luminaire as the measured distribution of its exit surface (`faces`: the
+    entities they leave): ((theta, phi, intensity) – theta from the surfaces' mean normal, phi from
+    the world's X projected across it as in both kernels –, the side they leave, the share of the
+    power on that side). The luminance over the surface is taken as even."""
+    mesh = pt_mesh.build([{"id": k + 1, "geometry": e["geometry"]} for k, e in enumerate(faces)], tol)
+    normal = (mesh.ng * mesh.area[:, None]).sum(axis=0)
+    if not np.linalg.norm(normal) > 0:
+        raise ValueError("its surfaces have no area")
+    axis = normal / np.linalg.norm(normal)
+    d, w = rays["d"] / np.linalg.norm(rays["d"], axis=1, keepdims=True), rays["power"]
+    side = "front" if float(w @ (d @ axis)) >= 0 else "back"
+    if side == "back":
+        axis = -axis
+    ref = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.999 else np.array([0.0, 1.0, 0.0])
+    a = ref - (ref @ axis) * axis
+    a /= np.linalg.norm(a)
+    b = np.cross(axis, a)
+    cos = np.clip(d @ axis, -1.0, 1.0)
+    ahead = cos > 0
+    share = float(w[ahead].sum() / w.sum())
+    if not share > 0:
+        raise ValueError("no ray leaves its surfaces")
+    theta = np.degrees(np.arccos(cos[ahead]))
+    phi = np.degrees(np.arctan2(d[ahead] @ b, d[ahead] @ a)) % 360.0
+    t_edges = np.arange(0.0, 90.0 + theta_step / 2, theta_step)
+    p_edges = np.arange(0.0, 360.0 + phi_step / 2, phi_step)
+    hist, _, _ = np.histogram2d(theta, phi, bins=(t_edges, p_edges), weights=w[ahead])
+    solid = (np.cos(np.radians(t_edges[:-1])) - np.cos(np.radians(t_edges[1:])))[:, None] * np.radians(phi_step)
+    intensity = hist / solid                                           # [theta, phi]
+    t_mid = 0.5 * (t_edges[:-1] + t_edges[1:])
+    theta_pts = np.concatenate([[0.0], t_mid, [90.0]])
+    table = np.concatenate([intensity[:1], intensity, intensity[-1:]], axis=0)  # the ends held
+    return (theta_pts, 0.5 * (p_edges[:-1] + p_edges[1:]), table.T), side, share
+
+
 def load_rays(path: str) -> dict:
     """The rays of a ray file (.rays.npz, the Raytracer plugin's "Rays for the Path Tracer"): p, d,
     nm, power (relative; they add up to the share of the launched light that leaves the luminaire).
@@ -299,10 +335,10 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
     default = str(params.get("default_material", "")).strip()
     if default not in names_m:
         raise ValueError(f"the default material {default!r} is not in the table of materials")
-    by_rays = any(str(row.get("rays", "") or "").strip() for row in params["sources"])
+    by_rays = {str(row.get("name", "")).strip() for row in params["sources"] if str(row.get("rays", "") or "").strip()}
     surf = surfaces(entities)
-    if by_rays:                       # the luminaire is its rays: its drawn surfaces take no part
-        surf = [e for e in surf if LUMINAIRE not in (e.get("attributes") or {})]
+    if by_rays:                       # the luminaire is its rays: of its drawn surfaces only its exit takes part
+        surf = [e for e in surf if LUMINAIRE not in (e.get("attributes") or {}) or _attr(e, SOURCE) in by_rays]
     if not surf:
         raise ValueError("the model has no surfaces or bodies to trace")
     entity_material = []
@@ -328,9 +364,12 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
         flux = float(row.get("flux", 0.0))
         ray_file = str(row.get("rays", "") or "").strip()
         rays = None
+        ray_table = None
+        efficiency = 1.0                                    # the share of the lamp's light that leaves (ray files)
         if ray_file:
-            if on or points or curves:
-                raise ValueError(f"source {name!r}: a source with a ray file is not on objects – remove it from them")
+            if points or curves:
+                raise ValueError(f"source {name!r}: a source with a ray file is on surfaces (the luminaire's exit) "
+                                 f"or on no object, not on points or curves")
             try:
                 rays = load_rays(ray_file)
             except ValueError as e:
@@ -338,23 +377,31 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
             lines = np.unique(rays["nm"])
             spectrum = [(float(nm), float(rays["power"][rays["nm"] == nm].sum())) for nm in lines]
             efficiency = float(rays["power"].sum())         # the share of the source's light that leaves
+            if on:                                          # the exit surface glows with the rays' distribution
+                try:
+                    ray_table, ray_side, ahead = rays_distribution(rays, [surf[k] for k in on],
+                                                                   float(params.get("tolerance", 0.01)))
+                except ValueError as e:
+                    raise ValueError(f"source {name!r}: {e}") from None
+                efficiency *= ahead
+                rays = None
         if str(row.get("unit", "W")).strip().lower() == "lm":           # lumens: by the eye's sensitivity
             efficacy = pt_photometry.lumens_per_watt([nm for nm, _ in spectrum], [share for _, share in spectrum])
             if not efficacy > 0:
                 raise ValueError(f"source {name!r}: its flux is in lumens, but none of its wavelengths is visible")
             flux /= efficacy
-        if rays is not None:
-            flux *= efficiency
-        file = str(row.get("distribution", "") or "").strip()
+        flux *= efficiency
+        file = "" if ray_table is not None else str(row.get("distribution", "") or "").strip()
         measured = bool(file and (on or points))
         if measured and files is None:
             files = Distributions()
-        side = str(row.get("side", "front"))
+        side = ray_side if ray_table is not None else str(row.get("side", "front"))
         if side not in ("front", "back", "both"):
             raise ValueError(f"source {name!r}: side must be front, back or both")
+        table = ray_table if ray_table is not None else (files.table(file)["table"] if measured else None)
         sources.append({"name": name, "flux": flux, "half_angle": float(row.get("half_angle", 90.0)), "side": side,
                         "entities": on, "points": points, "curves": curves, "spectrum": spectrum,
-                        "table": files.table(file)["table"] if measured else None, "file": file if measured else "",
+                        "table": table, "file": file if measured else "",
                         "axis": parse_axis(row.get("axis", "")) if measured and points else (0.0, 0.0, -1.0),
                         "rays": rays})
     if not any(s["entities"] or s["points"] or s["curves"] or s["rays"] is not None for s in sources):
@@ -373,7 +420,9 @@ def build_scene(entities: list[dict], params: dict, cache: MeshCache | None = No
     d = describe(entities, params, files)
     materials = pt_bsdf.Materials.from_rows(d["materials"])
     specs = [pt_scene.SourceSpec(s["name"], s["flux"], s["half_angle"], s["side"], s["entities"], s["points"],
-                                 s["curves"], s["spectrum"], d["files"].get(s["file"]) if s["file"] else None,
+                                 s["curves"], s["spectrum"],
+                                 d["files"].get(s["file"]) if s["file"] else
+                                 (pt_photometry.Distribution(*s["table"]) if s["table"] is not None else None),
                                  s["axis"], s["rays"]) for s in d["sources"]]
     mesh = cache.get(d["surfaces"], d["tol"]) if cache is not None else pt_mesh.build(d["surfaces"], d["tol"])
     scene = pt_scene.Scene(mesh, materials, np.asarray(d["entity_material"]), specs, d["closed"])

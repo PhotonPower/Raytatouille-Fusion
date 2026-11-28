@@ -211,3 +211,8 @@ by power, times the share of the light that leaves the luminaire; delta in posit
 light tracing and the bidirectional method reach it, path tracing does not. The luminaire's drawn
 surfaces (`rtt.surface`) take no part then. C++ kernel from 0.5.0.
 
+The luminaire's exit surface can carry the ray-file source as well (assign the source to it): it then
+glows with the rays' angular distribution (`pt_setup.rays_distribution`, theta from its mean normal,
+phi as both kernels measure it; even luminance over the surface), a measured surface source that every
+method sees, also path tracing.
+
