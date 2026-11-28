@@ -10,6 +10,8 @@ Blocks with data sockets only (no light), of the data type `bsdf` (rtt_fusion.ma
   pathtracer.topography     a rough surface: Gaussian or exponential statistics or a height map
   pathtracer.rough_surface  the BSDF of a slightly rough interface from nk and topography
                             (Rayleigh–Rice; the fast approximation of SpeckleBem, stage M3a)
+  pathtracer.specklebem     the BSDF of rigorous SpeckleBem runs on a server (stage M3b): the
+                            block's action writes the job, the block reads the results back
 
 The plugin provides them to the workflow (`provider`), and when it computes it collects the
 material blocks of the document's workflow itself (`workflow_materials`): reading a file or making
@@ -30,9 +32,10 @@ import pt_table
 PREFIX = "pathtracer."
 FILE, ANALYTIC, MIX, MATERIAL = (PREFIX + t for t in ("bsdf_file", "bsdf_analytic", "bsdf_mix", "material"))
 NK, TOPOGRAPHY, ROUGH = (PREFIX + t for t in ("nk", "topography", "rough_surface"))
-BSDF_TYPES = (FILE, ANALYTIC, MIX, ROUGH)
+SPECKLE = PREFIX + "specklebem"
+BSDF_TYPES = (FILE, ANALYTIC, MIX, ROUGH, SPECKLE)
 PRODUCERS = BSDF_TYPES + (NK, TOPOGRAPHY)         # blocks with an output the resolver follows
-TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH)
+TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH, SPECKLE)
 
 
 class BlockError(ValueError):
@@ -62,6 +65,50 @@ def rough_available() -> bool:
     except ImportError:
         return False
     return {"nk", "topography"} <= DATA_TYPES and hasattr(mt, "rayleigh_rice")
+
+
+def speckle_available() -> bool:
+    """Whether RTT-Fusion has the SpeckleBem adapter for rough surfaces (R36d)."""
+    try:
+        from rtt_fusion.adapters import specklebem_rough  # noqa: F401
+    except ImportError:
+        return False
+    return rough_available()
+
+
+def _numbers(text, what: str) -> list[float]:
+    values = [float(v) for v in str(text).replace(";", ",").split(",") if v.strip()]
+    if not values:
+        raise ValueError(f"{what}: numbers separated by commas")
+    return values
+
+
+def job_of(node: dict, inputs: dict):
+    """The SpeckleBem job of a pathtracer.specklebem block (RTT-Fusion's RoughJob)."""
+    from rtt_fusion.adapters import specklebem_rough as sr
+    params = node.get("params") or {}
+    nk, topo = inputs.get("nk"), inputs.get("topography")
+    if nk is None or topo is None:
+        raise ValueError("the inputs nk and topography are needed")
+    seeds = int(params.get("seeds", 8))
+    return sr.RoughJob(nk, topo, tuple(v / 1000.0 for v in sorted(_numbers(params.get("wavelengths", "550"), "wavelengths"))),
+                       tuple(sorted(_numbers(params.get("angles", "0, 15, 30, 45, 60"), "angles"))),
+                       tuple(range(1, seeds + 1)), patch=float(params.get("patch", 8.0)) * 1e-3,
+                       mesh=float(params.get("mesh", 0.0)) * 1e-6)
+
+
+def speckle_bsdf(node: dict, inputs: dict):
+    """The BSDF of the finished runs in the block's folder – if they belong to its job."""
+    from rtt_fusion.adapters import specklebem_rough as sr
+    job = job_of(node, inputs)
+    folder = str((node.get("params") or {}).get("folder", "")).strip()
+    if not folder:
+        raise ValueError("no job folder: choose one and write the job with the block's action "
+                         "\"SpeckleBem: write job\"")
+    from pathlib import Path
+    if not (Path(folder) / "job.json").exists():
+        raise ValueError(f"{folder} holds no job yet: write it with the block's action \"SpeckleBem: write job\"")
+    return sr.bsdf_from_runs(folder, fingerprint=job.fingerprint())
 
 
 # ------------------------------------------------------------------------------- the BSDFs
@@ -126,6 +173,8 @@ def bsdf_of(node: dict, inputs: dict):
         return mt.rayleigh_rice(nk, topo, np.array(sorted(values)) / 1000.0, np.deg2rad(np.arange(0.0, 90.0, 5.0)),
                                 np.deg2rad(np.linspace(0, 90, round(90 / step) + 1)),
                                 np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)))
+    if kind == SPECKLE:
+        return speckle_bsdf(node, inputs)
     if kind in (NK, TOPOGRAPHY):
         return value_of(node)
     raise ValueError(f"not a BSDF block: {kind}")
@@ -233,7 +282,21 @@ def rough_types() -> list:
             ParamSpec("step", "number", 2.0, unit="°", minimum=0.5, maximum=15.0, label="Bin size"),),
             through=(("bsdf", ("nk", "topography")),),
             description="BSDF of a slightly rough interface (Rayleigh–Rice; σ ≪ λ)"),
-    ]
+    ] + ([NodeType(SPECKLE, Category.DATA, (data_in("nk", "nk", "n, k"),
+                                            data_in("topography", "topography", "Topography"),
+                                            data_out("bsdf", "bsdf", "BSDF")), (
+        ParamSpec("folder", "text", "", label="Job folder",
+                  description="where the action \"SpeckleBem: write job\" writes the job and where its "
+                              "results are copied back from the server"),
+        ParamSpec("wavelengths", "text", "450, 550, 650", unit="nm", label="Wavelengths"),
+        ParamSpec("angles", "text", "0, 15, 30, 45, 60", unit="°", label="Incidence angles"),
+        ParamSpec("seeds", "integer", 8, minimum=2, label="Realisations",
+                  description="surfaces of the ensemble (the coherent part needs several)"),
+        ParamSpec("patch", "number", 8.0, unit="µm", minimum=0.5, label="Patch edge"),
+        ParamSpec("mesh", "number", 0.0, unit="nm", minimum=0.0, label="Mesh size", description="0: λ/10"),),
+        through=(("bsdf", ("nk", "topography")),),
+        description="BSDF of rigorous SpeckleBem runs (server job; Gaussian surfaces)")]
+        if speckle_available() else [])
 
 
 def _evaluate(ctx, node, socket, inputs):
@@ -264,6 +327,8 @@ def provider():
     evaluators = {FILE: _evaluate, ANALYTIC: _evaluate, MIX: _evaluate, MATERIAL: _material_sink}
     if rough_available():
         evaluators.update({NK: _evaluate, TOPOGRAPHY: _evaluate, ROUGH: _evaluate})
+    if speckle_available():
+        evaluators[SPECKLE] = _evaluate
     return BlockProvider(node_types(), evaluators)
 
 
@@ -281,6 +346,44 @@ def material_name(node: dict) -> str:
     return str((node.get("params") or {}).get("name") or node.get("name") or node.get("id")).strip()
 
 
+def _inputs(node: dict, nodes: dict, links: list, memo: dict, stack: tuple = ()) -> dict:
+    """The values at a block's inputs: socket -> the value of the block linked to it."""
+    nid = str(node.get("id"))
+    out = {}
+    for link in links:
+        to = link.get("to") or []
+        if len(to) == 2 and str(to[0]) == nid:
+            src = nodes.get(str((link.get("from") or [None])[0]))
+            if src is not None and src.get("type") in PRODUCERS and not src.get("muted"):
+                out[str(to[1])] = _resolve(src, nodes, links, memo, stack)
+    return out
+
+
+def write_speckle_job(workflow: dict, target: dict) -> str:
+    """Writes the SpeckleBem job of the block `target` ({"block", "scope"}); returns a message."""
+    from rtt_fusion.adapters import specklebem_rough as sr
+    model = (workflow or {}).get("model") or {}
+    for nodes_list, links in _containers(model):
+        node = next((n for n in nodes_list if str(n.get("id")) == str(target.get("block"))), None)
+        if node is None:
+            continue
+        nodes = {str(n.get("id")): n for n in nodes_list}
+        try:
+            job = job_of(node, _inputs(node, nodes, links, {}))
+        except BlockError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise BlockError(f"block {node.get('name') or node.get('id')}: {e}") from None
+        folder = str((node.get("params") or {}).get("folder", "")).strip()
+        if not folder:
+            raise BlockError("choose the block's job folder first (parameter Job folder)")
+        sr.write_job(job, folder)
+        runs = len(sr.cases(job.to_dict()))
+        return (f"SpeckleBem job: {runs} runs in {folder} – on the server: python {sr.SCRIPT} in that folder "
+                f"(about 30–50 min and 50 GB each for an 8 µm patch), then copy the folder back")
+    raise BlockError(f"the block {target.get('block')} is gone – check the workflow")
+
+
 def _resolve(node: dict, nodes: dict, links: list, memo: dict, stack: tuple = ()):
     """The BSDF at the output of a bsdf block, its inputs followed through the links."""
     nid = str(node.get("id"))
@@ -288,13 +391,7 @@ def _resolve(node: dict, nodes: dict, links: list, memo: dict, stack: tuple = ()
         return memo[nid]
     if nid in stack:
         raise BlockError(f"block {nid}: its inputs go round in a circle")
-    inputs = {}
-    for link in links:
-        to = link.get("to") or []
-        if len(to) == 2 and str(to[0]) == nid:
-            src = nodes.get(str((link.get("from") or [None])[0]))
-            if src is not None and src.get("type") in PRODUCERS and not src.get("muted"):
-                inputs[str(to[1])] = _resolve(src, nodes, links, memo, stack + (nid,))
+    inputs = _inputs(node, nodes, links, memo, stack + (nid,))
     try:
         memo[nid] = bsdf_of(node, inputs)
     except BlockError:

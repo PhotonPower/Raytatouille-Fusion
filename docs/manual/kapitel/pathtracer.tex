@@ -278,6 +278,7 @@ Block & Wirkung \\
 \code{pathtracer.material} & macht die BSDF an seinem Eingang zu einem Material; \gui{Material name} (leer: der Name des Blocks) \\
 \code{pathtracer.nk} & Brechzahl $n + \mathrm{i}k$: konstant (\gui{n}, \gui{k}) oder aus einer Tabelle (Spalten Wellenlänge in nm, $n$, $k$ -- z.\,B. die Ergebnisse von elliDFT); Ausgang \code{nk} \\
 \code{pathtracer.topography} & raue Oberfläche: Statistik (\code{gaussian} oder \code{exponential}, \gui{rms height} in nm, \gui{Correlation length} in µm) oder eine gemessene Höhenkarte (\code{map}: \code{.npy} oder Textraster, Höhen in nm, \gui{Pitch} in µm); Ausgang \code{topography} \\
+\code{pathtracer.specklebem} & BSDF aus rigorosen SpeckleBem-Rechnungen auf einem Server (siehe unten): \gui{Job folder}, \gui{Wavelengths}, \gui{Incidence angles}, \gui{Realisations}, \gui{Patch edge}, \gui{Mesh size} \\
 \code{pathtracer.rough\_surface} & BSDF einer leicht rauen Grenzfläche aus \code{nk} und \code{topography} nach Rayleigh--Rice: kohärente Spiegelung (mit Debye--Waller-Faktor), gestreuter Anteil aus dem Rauheitsspektrum, Transmission in ein Dielektrikum bzw. Absorption in einem Metall; \gui{Wavelengths} in nm, \gui{Bin size} \\
 \bottomrule
 \end{referenz}
@@ -285,7 +286,35 @@ Block & Wirkung \\
 Die Rayleigh--Rice-Näherung gilt für Rauheiten weit unter der Wellenlänge ($\sigma \ll \lambda$). Bei
 rauerer Oberfläche würde sie mehr streuen, als die glatte Fläche reflektiert; der gestreute Anteil
 wird dann verkleinert, damit die Energie stimmt. Für rauere Flächen und als exakte Referenz ist die
-rigorose Rechnung mit SpeckleBem vorgesehen (ADR 0011, Stufe M3b).
+rigorose Rechnung mit SpeckleBem vorgesehen.
+
+\subsubsection*{Rigoros: SpeckleBem auf einem Server}
+\index{SpeckleBem}
+
+Der Block \code{pathtracer.specklebem} hat dieselben Eingänge (\code{nk}, \code{topography}) und
+liefert die BSDF aus rigorosen Rechnungen mit SpeckleBem (Oberflächen-Integralgleichungen, keine
+Näherung). Eine einzige Rechnung eines rauen Ausschnitts von 8\,µm dauert 30--50 Minuten und braucht
+rund 50\,GB Speicher; eine BSDF braucht Wellenlängen $\times$ Einfallswinkel $\times$ Realisierungen
+$\times$ 2 Polarisationen davon. Sie laufen deshalb auf einem Server:
+
+\begin{schritte}
+  \item Block anlegen, \code{nk} und \code{topography} verbinden (SpeckleBem erzeugt nur Gauß-Flächen:
+    \gui{Kind} \code{gaussian}), \gui{Job folder}, \gui{Wavelengths}, \gui{Incidence angles},
+    \gui{Realisations} (mindestens 2; der kohärente Anteil braucht ein Ensemble) und \gui{Patch edge}
+    einstellen.
+  \item Im Kontextmenü des Blocks \gui{SpeckleBem: write job} wählen. Im Ordner entstehen
+    \code{job.json} und \code{run\_rough\_bsdf.py}; die Statuszeile nennt die Zahl der Rechnungen.
+  \item Den Ordner auf den Server kopieren und dort \code{python run\_rough\_bsdf.py} starten (mit
+    SpeckleBems Python-Paket). Fertige Rechnungen werden bei einem Neustart übersprungen; eine Datei
+    \code{STOP} im Ordner hält vor der nächsten Fläche an.
+  \item Den Ordner mit dem Unterordner \code{cases} zurückkopieren. Der Block liest daraus die BSDF:
+    den kohärenten Anteil (Mittel über die Realisierungen), den gestreuten Anteil als BRDF, s und p
+    gemittelt; was nicht reflektiert wird, gilt als absorbiert.
+\end{schritte}
+
+Ändern Sie danach Material, Rauheit, Wellenlängen, Winkel, Realisierungen oder Ausschnitt, passen
+die Rechnungen nicht mehr dazu: Die Rechnung bricht mit \enquote{\texttt{the runs belong to another
+job}} ab, bis Sie einen neuen Job schreiben und rechnen lassen.
 
 Der Name eines Material-Blocks steht gleichberechtigt neben den Namen der Tabelle: Sie weisen ihn
 wie in \autoref{sec:pt-materialien} beschrieben über \gui{Material for the selection} zu. Ein Name

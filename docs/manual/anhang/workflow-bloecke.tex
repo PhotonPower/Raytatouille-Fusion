@@ -106,6 +106,7 @@ Dialog nicht direkt zeigt.
 \block{pathtracer.nk} & data & Path Tracer & Brechzahl \\
 \block{pathtracer.topography} & data & Path Tracer & raue Oberfläche \\
 \block{pathtracer.rough\_surface} & data & Path Tracer & Streuung rauer Flächen (Näherung) \\
+\block{pathtracer.specklebem} & data & Path Tracer & Streuung rauer Flächen (SpeckleBem) \\
 \block{display.image} & analysis & Workflow & Bildanzeige \\
 \block{display.plot} & analysis & Workflow & Kurvenanzeige \\
 \block{display.beam} & analysis & Workflow & Sonde \\
@@ -859,7 +860,8 @@ aus einem Ausgabeordner von BioOptoMD.
 
 \block{pathtracer.bsdf\_file}, \block{pathtracer.bsdf\_analytic}, \block{pathtracer.bsdf\_mix} und
 \block{pathtracer.material} haben nur Datenanschlüsse vom Typ \code{bsdf} und kein Licht; ebenso
-\block{pathtracer.nk}, \block{pathtracer.topography} und \block{pathtracer.rough\_surface} mit den
+\block{pathtracer.nk}, \block{pathtracer.topography}, \block{pathtracer.rough\_surface} und
+\block{pathtracer.specklebem} mit den
 Typen \code{nk} und \code{topography}. Sie
 beschreiben Materialien, die der Path Tracer beim Rechnen selbst aus dem Workflow liest; Parameter
 und Bedeutung in \autoref{sec:pt-materialbloecke} und \autoref{sec:ref-pt-bloecke}.

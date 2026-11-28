@@ -7,6 +7,10 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Rigorous rough surfaces with SpeckleBem** (ADR 0011, stage M3b): the workflow block
+  *SpeckleBem* writes the rigorous runs of a BSDF as a job for a server (context menu *SpeckleBem:
+  write job*: `job.json` and a script on SpeckleBem's Python API) and reads the result folders,
+  copied back, as a BSDF for a material block. Runs of another surface or material are refused.
 - **Rough surfaces as workflow blocks** (ADR 0011, stage M3a): *refractive index* (n + ik, constant or a
   table, e.g. from elliDFT), *topography* (statistics or a measured height map) and *rough surface*
   – the BSDF of a slightly rough interface by the Rayleigh–Rice approximation, ready for a material

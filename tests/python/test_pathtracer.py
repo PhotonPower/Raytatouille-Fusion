@@ -1022,7 +1022,7 @@ plugin = PathTracerPlugin()
 schema = plugin.params_schema()
 json.dumps(schema)                                                   # plain JSON for the hello
 assert set(plugin.actions()) == {"set_material", "set_source", "clear", "show", "irradiance", "camera_image",
-                                 "show_camera", "show_paths"}
+                                 "show_camera", "show_paths", "specklebem_job"}
 assert [c["name"] for c in next(s for s in schema if s["name"] == "materials")["columns"]][:2] == ["name", "kind"]
 p = plugin.convert_params({"seed": SEED, "samples": 20_000, "processes": 2, "texels": 8, "camera_width": 16, "camera_height": 12,
                            "camera_position": [0, -200, 120], "camera_target": [0, 0, 20], "preview_paths": 20})
