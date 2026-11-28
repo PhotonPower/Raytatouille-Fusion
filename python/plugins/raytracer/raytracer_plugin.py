@@ -121,6 +121,12 @@ class RaytracerPlugin(Plugin):
         "camera_on_surface": Param.boolean(True, label="Also on the surface in 3D", group="Camera image"),
         "save_as": Param.file("", filter="Raytatouille system (*.rtt.json)", save=True, label="Save as",
                               group="Optimise", description="Empty: <system>.optimised.rtt.json"),
+        "export_rays": Param.integer(20_000, min=7, max=5_000_000, label="Rays per field and wavelength",
+                                     group="Path Tracer",
+                                     description="Rays traced through the path for the Path Tracer's ray file "
+                                                 "(hexapolar pupil, the next possible number)"),
+        "export_file": Param.file("", filter="Ray file (*.rays.npz)", save=True, label="Ray file",
+                                  group="Path Tracer", description="Empty: <system>.rays.npz"),
     }
 
     def __init__(self):
@@ -539,6 +545,75 @@ class RaytracerPlugin(Plugin):
                                                        a.get("semi_axis_x", 0), a.get("semi_axis_y", 0)) or 5.0)
             ctx.add(rtt_nurbs.plane_disc(point, normal, radius, name), name,
                     {"rtt.block": name, "rtt.kind": "block plane"}, group=group)
+
+    # ------------------------------------------------------------------ rays for the Path Tracer
+    @action("Rays for the Path Tracer", description="Traces the path and writes the rays that leave it – "
+                                                     "position, direction, wavelength, power – as a ray file for "
+                                                     "a source of the Path Tracer (column Ray file)")
+    def rays_for_path_tracer(self, ctx):
+        """The rays after the path's last event (CAD world = the system's global frame, mm) with
+        their power: field weight × wavelength weight × the ray's weight (Fresnel, absorption,
+        diffraction efficiency) over the number of rays launched for that field and wavelength,
+        normalised so that the powers add up to the share of the launched light that leaves the
+        path (its efficiency)."""
+        _require_rt()
+        system, rev = self._current(ctx)
+        compiled = self._compile(system)
+        p = ctx.params
+        names = list(compiled.path_names)
+        wanted = [n.strip() for n in p["path"].split(",") if n.strip()]
+        if len(wanted) > 1:
+            raise UserError("Rays for the Path Tracer: choose one path (parameter Paths) – the light that leaves it")
+        path = wanted[0] if wanted else (names[0] if names else 0)
+        if wanted and path not in names:
+            raise UserError(f"Unknown path {path}. Paths of this system: {', '.join(names)}")
+        import json as _json
+        fields_json = _json.loads(system.to_json()).get("fields", {}).get("points", [{}]) or [{}]
+        field_weights = [float(f.get("weight", 1.0)) for f in fields_json]
+        fields = list(range(len(field_weights))) if p["fields"] == 0 else [p["fields"] - 1]
+        wl_weights = list(compiled.wavelength_weights) or [1.0] * len(compiled.wavelengths_um)
+        wavelengths = list(range(len(compiled.wavelengths_um))) if p["wavelengths"] == "all" else \
+            [compiled.reference_wavelength]
+        total_weight = sum(field_weights[f] for f in fields) * sum(wl_weights[w] for w in wavelengths)
+        rings = rings_for(p["export_rays"])
+        pos, dirs, nm, power = [], [], [], []
+        launched = 0
+        steps, done = len(fields) * len(wavelengths), 0
+        for f in fields:
+            for w in wavelengths:
+                if ctx.cancelled():
+                    raise UserError("Rays for the Path Tracer: cancelled")
+                rays = self._make_rays(system, compiled, rings, path, [f], w)
+                rt.trace.trace(compiled, rays, path=path)
+                n = rays.size
+                launched += n
+                alive = np.asarray(rays.status) == int(rt.trace.RayStatus.ALIVE)
+                share = field_weights[f] * wl_weights[w] / total_weight / n
+                pos.append(np.column_stack([np.asarray(getattr(rays, k))[alive] for k in ("pos_x", "pos_y", "pos_z")]))
+                dirs.append(np.column_stack([np.asarray(getattr(rays, k))[alive] for k in ("dir_x", "dir_y", "dir_z")]))
+                nm.append(np.full(int(alive.sum()), compiled.wavelengths_um[w] * 1000.0))
+                power.append(np.asarray(rays.weight, dtype=float)[alive] * share)
+                done += 1
+                ctx.progress(done / steps, f"traced {done} of {steps} field(s) × wavelength(s)")
+        power_all = np.concatenate(power)
+        if not power_all.size:
+            raise UserError("Rays for the Path Tracer: no ray leaves the path")
+        system_file = str(p["system"] or "")
+        out = str(p["export_file"] or "").strip() or \
+            (system_file.removesuffix(".json").removesuffix(".rtt") + ".rays.npz" if system_file else "")
+        if not out:
+            raise UserError("Rays for the Path Tracer: choose a ray file (parameter Ray file)")
+        info = {"format": "nfcad-rays", "version": 1, "system": system_file, "path": str(path),
+                "revision": rev, "launched": launched}
+        try:
+            np.savez_compressed(out, p=np.concatenate(pos), d=np.concatenate(dirs), nm=np.concatenate(nm),
+                                power=power_all, info=np.array(_json.dumps(info)))
+        except OSError as e:
+            raise UserError(f"Cannot write {out}: {e}") from None
+        efficiency = float(power_all.sum())
+        ctx.log(f"ray file {out}: {len(power_all)} rays of {launched}, {100 * efficiency:.1f} % of the light leaves "
+                f"the path")
+        return f"{len(power_all)} rays for the Path Tracer ({100 * efficiency:.1f} % of the light) in {out}"
 
     @action("Trace rays", description="Rays along the path as lines; irradiance on the image surface")
     def trace(self, ctx):

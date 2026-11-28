@@ -65,6 +65,7 @@ class Path:
         self.outside = np.ones((k, n))                       # index in front of the vertex's surface (1: air)
         self.valid = np.zeros((k, n), dtype=bool)
         self.point = np.zeros(n, dtype=bool)                 # vertex 0 is a point (no surface)
+        self.ray = np.zeros(n, dtype=bool)                   # vertex 0 is a ray of a ray set (delta direction)
         self.channel = np.zeros(n, dtype=np.int64)           # number of the path's wavelength
         self.escape = np.full(n, -1, dtype=np.int64)         # vertex whose ray left the scene
         self.escape_dir = np.zeros((n, 3))
@@ -284,6 +285,7 @@ def light_subpaths(scene, sensor, n: int, k: int, rng) -> Path:
     e = scene.emit(n, rng)
     path.p[0], path.ns[0], path.ng[0], path.src[0] = e["p"], e["ns"], e["ng"], e["src"]
     path.point = e["point"]
+    path.ray = e["ray"]
     path.channel = e["channel"]
     path.beta[0] = 1.0 / e["pdf_pos"]
     path.pf[0] = e["pdf_pos"] * scene.spectral_weight(e["src"], e["channel"])     # point and wavelength
@@ -438,6 +440,7 @@ def _weight(scene, sensor, light: Path, eye: Path | None, s: int, t: int, j: np.
             pf[i + 1] = np.where(spec[i], 1.0, pf[i + 1])
         pr[i - 1] = np.where(spec[i], 1.0, pr[i - 1])
     light_point = light.point[j] if s >= 1 else np.zeros(count, dtype=bool)
+    light_ray = light.ray[j] if s >= 1 else np.zeros(count, dtype=bool)   # no connection ends on it
 
     def possible(sp: int):
         if sp == 0:
@@ -445,6 +448,8 @@ def _weight(scene, sensor, light: Path, eye: Path | None, s: int, t: int, j: np.
         if sp == n:
             return np.ones(count, dtype=bool)
         ok = ~spec[sp - 1] & ~spec[sp]
+        if sp == 1:                                          # from a ray of a ray set: its direction is certain
+            ok = ok & ~light_ray
         if sensor.camera and n == 2 and sensor.pinhole:
             ok = ok & ~light_point
         return ok

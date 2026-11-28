@@ -68,6 +68,10 @@ class SourceSpec:
     spectrum: tuple = ((550.0, 1.0),)    # lines (wavelength / nm, share of the flux – any scale)
     distribution: object = None          # pt_photometry.Distribution: measured (surfaces, points)
     axis: tuple = (0.0, 0.0, -1.0)       # points with a distribution: the direction theta = 0
+    # a ray set (e.g. the rays leaving a Raytatouille luminaire): dict with "p" (n, 3) mm, "d" (n, 3)
+    # unit, "nm" (n), "power" (n, relative); the flux is shared in proportion to the power. Delta
+    # in position and direction: only light tracing and bidirectional paths reach it
+    rays: object = None
 
 
 class Scene:
@@ -205,6 +209,7 @@ class Scene:
         wires: dict[int, tuple] = {}                         # source -> segment starts, ends, cumulative length
         measured: dict[int, object] = {}                     # source -> Distribution
         axes: dict[int, np.ndarray] = {}                     # point source with a distribution -> its axis
+        rays_of: dict[int, tuple] = {}                       # ray-set source -> p, d, nm, cumulative power
         self.face_source = np.full(len(mesh.face_area), -1, dtype=np.int64)
         self.source_names = []
         for spec in specs:
@@ -213,6 +218,37 @@ class Scene:
             if sum(1 for group in (spec.entities, spec.points, spec.curves) if len(group)) > 1:
                 raise ValueError(f"source {spec.name!r} is on objects of different kinds (surfaces, points, "
                                  f"curves): use one source for each kind")
+            if spec.rays is not None:
+                if len(spec.entities) or len(spec.points) or len(spec.curves):
+                    raise ValueError(f"source {spec.name!r}: a ray set cannot also be on objects")
+                if spec.flux == 0:
+                    continue
+                rp, rd = np.asarray(spec.rays["p"], float).reshape(-1, 3), np.asarray(spec.rays["d"], float).reshape(-1, 3)
+                rnm, rw = np.asarray(spec.rays["nm"], float).ravel(), np.asarray(spec.rays["power"], float).ravel()
+                if not (len(rp) == len(rd) == len(rnm) == len(rw)) or not len(rp):
+                    raise ValueError(f"source {spec.name!r}: the ray set needs p, d, nm and power for each ray")
+                if np.any(rw < 0) or not rw.sum() > 0 or np.any(rnm <= 0):
+                    raise ValueError(f"source {spec.name!r}: ray powers must not be negative (and not all 0), "
+                                     f"wavelengths positive")
+                length = np.linalg.norm(rd, axis=1)
+                if np.any(length <= 0):
+                    raise ValueError(f"source {spec.name!r}: a ray has no direction")
+                keep = rw > 0
+                rp, rd, rnm, rw = rp[keep], rd[keep] / length[keep, None], rnm[keep], rw[keep]
+                lines = {}
+                for nm in np.unique(rnm):
+                    lines[float(nm)] = float(rw[rnm == nm].sum())
+                rays_of[len(flux)] = (rp, rd, rnm, np.cumsum(rw) / rw.sum())
+                faces.append(np.zeros(0, dtype=np.int64))
+                flux.append(spec.flux)
+                sin_max.append(1.0)
+                sides.append(0)
+                area.append(1.0)
+                point.append((np.nan,) * 3)
+                is_point.append(True)
+                spectra.append(lines)
+                self.source_names.append(spec.name)
+                continue
             if spec.flux == 0 or not (len(spec.entities) or len(spec.points) or len(spec.curves)):
                 continue
             lines: dict[float, float] = {}
@@ -296,6 +332,7 @@ class Scene:
         self.src_axes = axes
         self.src_is_measured = np.asarray([k in measured for k in range(len(flux))], dtype=bool)
         self.src_is_wire = np.asarray([k in wires for k in range(len(flux))], dtype=bool)
+        self.src_is_rays = np.asarray([k in rays_of for k in range(len(flux))], dtype=bool)
         self.flux = float(self.src_flux.sum())
         self.src_prob = self.src_flux / self.flux
         nsides = np.where(self.src_sides == 0, 2.0, 1.0)
@@ -310,6 +347,9 @@ class Scene:
         self.src_spectrum = np.asarray([[lines.get(nm, 0.0) for nm in self.wavelengths] for lines in spectra])
         self.src_spectrum /= self.src_spectrum.sum(axis=1, keepdims=True)
         self.channel_prob = self.src_prob @ self.src_spectrum           # share of each wavelength in all paths
+        # ray sets: each ray's channel; the rays start a little ahead, off the surface they leave
+        self.src_rays = {k: (rp + rd * (10 * self.eps), rd, np.searchsorted(self.wavelengths, rnm), cum)
+                         for k, (rp, rd, rnm, cum) in rays_of.items()}
         self.materials.wavelengths(self.wavelengths)
 
     def spectral_weight(self, src: np.ndarray, channel: np.ndarray) -> np.ndarray:
@@ -332,6 +372,9 @@ class Scene:
         across = np.where(self.src_is_wire[src], np.sqrt(np.clip(1 - cos * cos, 0.0, None)), 1.0)   # sin(theta)
         le = np.where(ok, self.src_radiance[src] * across, 0.0)
         pdf = np.where(ok, self.src_dir_norm[src] * np.where(pt, across, np.abs(cos)), 0.0)
+        rays = self.src_is_rays[src]                         # a ray set cannot be seen: delta in direction
+        le = np.where(rays, 0.0, le)
+        pdf = np.where(rays, 0.0, pdf)
         if self.src_is_measured[src].any():
             for k in np.unique(src[self.src_is_measured[src]]):
                 sel = np.nonzero(src == k)[0]
@@ -391,6 +434,11 @@ class Scene:
                     ns[sel] = axis                           # (kept for emitted(); a point has no surface)
                 measured_pdf[sel] = density
                 continue
+            if self.src_is_rays[k]:                          # a ray of the set, by its power
+                rp, rd, rch, cum = self.src_rays[k]
+                i = np.minimum(np.searchsorted(cum, u3[sel], side="right"), len(cum) - 1)
+                p[sel], d[sel], channel[sel] = rp[i], rd[i], rch[i]
+                continue
             if self.src_is_wire[k]:                          # a point on the wire, a direction as from the
                 starts, ends, cum = self.src_wires[k]        # surface of a thin Lambertian cylinder around it
                 seg = np.minimum(np.searchsorted(cum, u3[sel] * cum[-1], side="right"), len(cum) - 1)
@@ -420,9 +468,10 @@ class Scene:
         ok = pt | ((cos > 0) & (np.einsum("ij,ij->i", ng, d) * np.einsum("ij,ij->i", ns, d) > 0))
         by_table = self.src_is_measured[src]
         pdf_dir = np.where(by_table, measured_pdf, pdf_dir)
+        pdf_dir = np.where(self.src_is_rays[src], 1.0, pdf_dir)  # (delta: never compared with another way)
         ok = np.where(by_table, pt | (np.einsum("ij,ij->i", ng, d) * np.einsum("ij,ij->i", ns, d) > 0), ok)
         return {"p": p, "ns": ns, "ng": ng, "src": src, "d": d, "pdf_pos": self.emit_pdf_pos(src),
-                "pdf_dir": pdf_dir, "ok": ok, "point": pt, "channel": channel}
+                "pdf_dir": pdf_dir, "ok": ok, "point": pt, "channel": channel, "ray": self.src_is_rays[src]}
 
 
 # ---------------------------------------------------------------------------- sensors

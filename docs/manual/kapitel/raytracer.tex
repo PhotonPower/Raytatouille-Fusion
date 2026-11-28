@@ -579,6 +579,19 @@ der Fleck.
     80 Pupillenringe (etwa 19\,400 Strahlen je Feld und Wellenlänge). Das Log weist darauf hin.
 \end{itemize}
 
+\section{Strahlen für den Path Tracer}\label{sec:rt-pathtracer}
+\index{Strahldatei}
+
+\gui{Rays for the Path Tracer} verfolgt einen Strahlengang (\gui{Paths}: genau einer; leer: der
+erste) für alle Felder (oder das in \gui{Field} gewählte) und Wellenlängen (\gui{Wavelengths}) mit
+\gui{Rays per field and wavelength} Strahlen (Gruppe \gui{Path Tracer}) und schreibt die Strahlen,
+die den Strahlengang verlassen, in die Strahldatei \gui{Ray file} (leer:
+\code{<System>.rays.npz}). Jeder Strahl trägt eine Leistung: Feldgewicht $\times$
+Wellenlängengewicht $\times$ sein Gewicht nach dem Strahlengang (Fresnel, Absorption,
+Beugungseffizienz), geteilt durch die Zahl der gestarteten Strahlen -- zusammen der Anteil des
+Lichts, der die Leuchte verlässt. Die Statuszeile nennt Anzahl und Anteil. Im Path Tracer wird die
+Datei zur Quelle (\autoref{sec:pt-leuchte-rtt}).
+
 \section{Optimieren mit Live-Aktualisierung}\label{sec:rt-optimieren}
 \index{Optimierung!Raytracer}\index{Gütefunktion}
 

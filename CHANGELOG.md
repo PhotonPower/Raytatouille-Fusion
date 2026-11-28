@@ -7,6 +7,11 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **A Raytatouille luminaire lights the CAD model** (ADR 0011, stage M5): the Raytracer plugin's
+  *Rays for the Path Tracer* writes the rays that leave the luminaire (position, direction,
+  wavelength, power) as a ray file; a source of the Path Tracer with that *Ray file* puts the lamp's
+  flux, times the luminaire's efficiency, into the model by light tracing or the bidirectional
+  method (both kernels; C++ from 0.5.0).
 - **Paints as workflow blocks** (ADR 0011, stage M4a): *particles* (pigments by Mie, or any shape
   by CliffordBem averaged over orientations) and *coating* (pigments in a binder on a substrate,
   by adding–doubling radiative transfer) give the BSDF of a paint – white, coloured, glossy –

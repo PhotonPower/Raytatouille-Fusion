@@ -220,6 +220,32 @@ class MeshCache:
 
 
 _BSDF_CACHE: dict = {}
+_RAYS_CACHE: dict = {}
+LUMINAIRE = "rtt.surface"       # objects drawn by the Raytracer plugin (a luminaire's optical surfaces)
+
+
+def load_rays(path: str) -> dict:
+    """The rays of a ray file (.rays.npz, the Raytracer plugin's "Rays for the Path Tracer"): p, d,
+    nm, power (relative; they add up to the share of the launched light that leaves the luminaire).
+    Kept while the file is unchanged. ValueError with a message for the user."""
+    file = os.path.expanduser(str(path or "").strip())
+    try:
+        stamp = os.stat(file).st_mtime_ns
+    except OSError:
+        raise ValueError(f"the ray file {file} does not exist") from None
+    hit = _RAYS_CACHE.get(file)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    try:
+        with np.load(file, allow_pickle=False) as data:
+            rays = {k: np.asarray(data[k], dtype=float) for k in ("p", "d", "nm", "power")}
+    except Exception as e:  # noqa: BLE001 – a broken file is the user's to fix
+        raise ValueError(f"cannot read the ray file {file}: {e}") from None
+    if rays["p"].ndim != 2 or rays["p"].shape[1] != 3 or rays["d"].shape != rays["p"].shape or \
+            rays["nm"].shape != (len(rays["p"]),) or rays["power"].shape != (len(rays["p"]),):
+        raise ValueError(f"the ray file {file} needs p, d (n × 3), nm and power (n)")
+    _RAYS_CACHE[file] = (stamp, rays)
+    return rays
 
 
 def load_bsdf(path: str) -> dict:
@@ -273,7 +299,10 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
     default = str(params.get("default_material", "")).strip()
     if default not in names_m:
         raise ValueError(f"the default material {default!r} is not in the table of materials")
+    by_rays = any(str(row.get("rays", "") or "").strip() for row in params["sources"])
     surf = surfaces(entities)
+    if by_rays:                       # the luminaire is its rays: its drawn surfaces take no part
+        surf = [e for e in surf if LUMINAIRE not in (e.get("attributes") or {})]
     if not surf:
         raise ValueError("the model has no surfaces or bodies to trace")
     entity_material = []
@@ -297,11 +326,25 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
                        if _kind(e) == "curve" and _attr(e, SOURCE) == name)
         spectrum = parse_spectrum(row.get("spectrum", ""))
         flux = float(row.get("flux", 0.0))
+        ray_file = str(row.get("rays", "") or "").strip()
+        rays = None
+        if ray_file:
+            if on or points or curves:
+                raise ValueError(f"source {name!r}: a source with a ray file is not on objects – remove it from them")
+            try:
+                rays = load_rays(ray_file)
+            except ValueError as e:
+                raise ValueError(f"source {name!r}: {e}") from None
+            lines = np.unique(rays["nm"])
+            spectrum = [(float(nm), float(rays["power"][rays["nm"] == nm].sum())) for nm in lines]
+            efficiency = float(rays["power"].sum())         # the share of the source's light that leaves
         if str(row.get("unit", "W")).strip().lower() == "lm":           # lumens: by the eye's sensitivity
             efficacy = pt_photometry.lumens_per_watt([nm for nm, _ in spectrum], [share for _, share in spectrum])
             if not efficacy > 0:
                 raise ValueError(f"source {name!r}: its flux is in lumens, but none of its wavelengths is visible")
             flux /= efficacy
+        if rays is not None:
+            flux *= efficiency
         file = str(row.get("distribution", "") or "").strip()
         measured = bool(file and (on or points))
         if measured and files is None:
@@ -312,8 +355,9 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
         sources.append({"name": name, "flux": flux, "half_angle": float(row.get("half_angle", 90.0)), "side": side,
                         "entities": on, "points": points, "curves": curves, "spectrum": spectrum,
                         "table": files.table(file)["table"] if measured else None, "file": file if measured else "",
-                        "axis": parse_axis(row.get("axis", "")) if measured and points else (0.0, 0.0, -1.0)})
-    if not any(s["entities"] or s["points"] or s["curves"] for s in sources):
+                        "axis": parse_axis(row.get("axis", "")) if measured and points else (0.0, 0.0, -1.0),
+                        "rays": rays})
+    if not any(s["entities"] or s["points"] or s["curves"] or s["rays"] is not None for s in sources):
         raise ValueError("no object is a source: select a surface, a body, a curve or a point and choose "
                          "\"Selection: make it a source\"")
     return {"surfaces": surf, "materials": rows, "entity_material": entity_material, "sources": sources,
@@ -330,7 +374,7 @@ def build_scene(entities: list[dict], params: dict, cache: MeshCache | None = No
     materials = pt_bsdf.Materials.from_rows(d["materials"])
     specs = [pt_scene.SourceSpec(s["name"], s["flux"], s["half_angle"], s["side"], s["entities"], s["points"],
                                  s["curves"], s["spectrum"], d["files"].get(s["file"]) if s["file"] else None,
-                                 s["axis"]) for s in d["sources"]]
+                                 s["axis"], s["rays"]) for s in d["sources"]]
     mesh = cache.get(d["surfaces"], d["tol"]) if cache is not None else pt_mesh.build(d["surfaces"], d["tol"])
     scene = pt_scene.Scene(mesh, materials, np.asarray(d["entity_material"]), specs, d["closed"])
     scene.exact = d["exact"]

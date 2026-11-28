@@ -50,6 +50,7 @@ _SOURCE = {
     "spectrum": Param.text("550", label="Wavelengths / nm"),
     "distribution": Param.text("", label="Luminaire file (.ies, .ldt)"),
     "axis": Param.text("0, 0, -1", label="Axis (points)"),
+    "rays": Param.text("", label="Ray file"),
 }
 
 
@@ -79,7 +80,12 @@ class PathTracerPlugin(Plugin):
                                            "Luminaire file: the path of an IES or EULUMDAT file – surfaces and "
                                            "points then emit with its distribution (theta from the normal; "
                                            "points: from Axis) instead of the cone; its shape only, the flux "
-                                           "stays the table's"),
+                                           "stays the table's. Ray file: a .rays.npz of the Raytracer plugin's "
+                                           "\"Rays for the Path Tracer\" – the source is then the rays that "
+                                           "leave the luminaire (not on objects; Flux: the light of its lamp, "
+                                           "times the share the file says leaves; wavelengths from the file; "
+                                           "light tracing or bidirectional only; the drawn luminaire takes no "
+                                           "part)"),
         "assign_source": Param.text("lamp", label="Source for the selection", group="Sources",
                                     description="Used by \"Selection: make it a source\""),
         "method": Param.choice(list(pt_setup.METHODS), "light tracing", label="Method", group="Computation",
@@ -231,6 +237,12 @@ class PathTracerPlugin(Plugin):
             blocks = read is not None and pt_blocks.has_materials(read())
         tabulated = any(str(m.get("kind", "")).strip().lower() == "tabulated" for m in params["materials"]) or \
             bool(blocks)
+        ray_sets = any(str(r.get("rays", "") or "").strip() for r in params["sources"])
+        if choice == "C++" and ray_sets and not pt_native.supports("rays"):
+            raise UserError(f"The C++ kernel {pt_native.version()} has no ray-file sources yet: choose the kernel "
+                            "NumPy or automatic.")
+        if ray_sets and not pt_native.supports("rays"):
+            return False
         if choice == "C++" and tabulated and not pt_native.supports("tabulated"):
             raise UserError(f"The C++ kernel {pt_native.version()} has no tabulated materials yet: choose the "
                             "kernel NumPy or automatic.")

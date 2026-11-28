@@ -205,3 +205,9 @@ orientations) and `pathtracer.coating` (binder with particles on a Lambertian su
 smooth surface, by adding–doubling). Expensive blocks are cached by their parameters, inputs and
 files (`pt_blocks._CACHE`).
 
+Luminaires from Raytatouille (M5): a source row with a *Ray file* (`.rays.npz`, written by the
+Raytracer plugin's *Rays for the Path Tracer*: p, d, nm, power) is a ray set – the lamp's flux shared
+by power, times the share of the light that leaves the luminaire; delta in position and direction, so
+light tracing and the bidirectional method reach it, path tracing does not. The luminaire's drawn
+surfaces (`rtt.surface`) take no part then. C++ kernel from 0.5.0.
+

@@ -61,7 +61,8 @@ def build_scene(entities: list[dict], params: dict, cache: MeshCache | None = No
                         "spectrum": [list(pair) for pair in s["spectrum"]],
                         "distribution": _pt.Distribution(list(theta_phi_cd[0]), list(theta_phi_cd[1]), theta_phi_cd[2])
                         if theta_phi_cd is not None else None,
-                        "axis": list(s["axis"])})
+                        "axis": list(s["axis"]),
+                        "rays": s["rays"]})
     materials = [{**row, "spectrum": [list(pair) for pair in row["spectrum"]]} for row in d["materials"]]
     mesh = (cache or MeshCache()).get(d["surfaces"], d["tol"])
     scene = _pt.Scene(mesh, materials, list(d["entity_material"]), sources, list(d["closed"]))
