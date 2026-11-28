@@ -464,10 +464,20 @@ wo das Raytracer-Plugin sie gezeichnet hat (dasselbe Koordinatensystem). Ihre ge
 (Attribut \param{rtt.surface}) nehmen am Rendern nicht teil -- die Leuchte ist durch ihre Strahlen
 vertreten.
 
+\paragraph{Die Austrittsfläche leuchtet.} Weisen Sie die Quelle zusätzlich der Austrittsfläche
+der Leuchte zu (der zuletzt durchlaufenen, vom Raytracer-Plugin gezeichneten Fläche: auswählen,
+\gui{Source for the selection} auf den Namen der Quelle, \gui{Selection: make it a source}), dann
+leuchtet diese Fläche mit der Winkelverteilung der Strahlen (aus der Strahldatei, bezogen auf ihre
+mittlere Normale; die Seite, nach der die Strahlen austreten, bestimmt das Plugin). Die Leuchtdichte
+gilt dabei als über die Fläche gleich. So sehen alle Verfahren die Leuchte, auch \code{path
+tracing}, und im Kamerabild erscheint die leuchtende Austrittsfläche. Die übrigen gezeichneten
+Flächen der Leuchte nehmen weiter nicht teil.
+
 \begin{hinweis}
-Strahlen haben einen festen Ort und eine feste Richtung: Vom Sensor aus kann man sie nicht treffen.
-\code{path tracing} sieht eine solche Quelle deshalb nicht (Ergebnis 0); \code{light tracing} und
-\code{bidirectional} erreichen sie.
+Ohne Zuweisung sind die Strahlen eine Quelle mit festem Ort und fester Richtung: Vom Sensor aus kann
+man sie nicht treffen. \code{path tracing} sieht eine solche Quelle nicht (Ergebnis 0);
+\code{light tracing} und \code{bidirectional} erreichen sie -- dafür bleibt jede Einzelheit der
+Strahlen erhalten (auch eine über die Fläche ungleiche Leuchtdichte).
 \end{hinweis}
 
 \subsection{Quellen zuweisen}

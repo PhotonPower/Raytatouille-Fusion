@@ -241,9 +241,13 @@ transform. It has no absolute power (sequential, no sources in W), so the ray fi
 powers that add up to the share of the launched light that leaves the path (field weight ×
 wavelength weight × ray weight / rays launched); the Path Tracer's source row gives the lamp's flux.
 Done: ray-set sources in both kernels (C++ 0.5.0; delta in position and direction – no strategy
-s = 0 or s = 1), the Raytracer plugin's *Rays for the Path Tracer* and the column *Ray file*. Still
-open in M5: the near-field luminance source (so that path tracing sees the luminaire) and the
-`pathtracer.render` block.
+s = 0 or s = 1), the Raytracer plugin's *Rays for the Path Tracer* and the column *Ray file*. Second
+part: the ray-file source assigned to the luminaire's exit surface makes it a measured surface source
+– the rays binned in angle around its mean normal, the luminance even over the surface – which every
+method sees, path tracing included (no kernel change: the measured surface sources of both kernels).
+The spatial variation over the exit stays with the ray set (light tracing, bidirectional); binning it
+too (a 4-D near field) is left until a luminaire needs it. The `pathtracer.render` block is deferred:
+an evaluated block has no access to the CAD model, and the plugin's actions already render it.
 
 ## Answers of the maintainer (2026-11-28)
 

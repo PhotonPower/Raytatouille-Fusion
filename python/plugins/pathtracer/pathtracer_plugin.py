@@ -82,10 +82,12 @@ class PathTracerPlugin(Plugin):
                                            "points: from Axis) instead of the cone; its shape only, the flux "
                                            "stays the table's. Ray file: a .rays.npz of the Raytracer plugin's "
                                            "\"Rays for the Path Tracer\" – the source is then the rays that "
-                                           "leave the luminaire (not on objects; Flux: the light of its lamp, "
-                                           "times the share the file says leaves; wavelengths from the file; "
-                                           "light tracing or bidirectional only; the drawn luminaire takes no "
-                                           "part)"),
+                                           "leave the luminaire (Flux: the light of its lamp, times the share "
+                                           "the file says leaves; wavelengths from the file). On no object: "
+                                           "the rays themselves (light tracing or bidirectional only). On the "
+                                           "luminaire's exit surface: that surface glows with the rays' "
+                                           "distribution (every method). The other drawn surfaces of the "
+                                           "luminaire take no part"),
         "assign_source": Param.text("lamp", label="Source for the selection", group="Sources",
                                     description="Used by \"Selection: make it a source\""),
         "method": Param.choice(list(pt_setup.METHODS), "light tracing", label="Method", group="Computation",
