@@ -189,6 +189,18 @@ class PathTracerPlugin(Plugin):
         """A sphere in the block's BSDF."""
         return pt_blocks.preview(request)
 
+    @action("SpeckleBem: write job", description="Writes the rigorous runs of this block's BSDF (job.json and the "
+                                                 "script run_rough_bsdf.py) into its job folder, to run on a "
+                                                 "server; copy the folder back when they are done",
+            block_types=(pt_blocks.SPECKLE,))
+    def specklebem_job(self, ctx):
+        if not pt_blocks.speckle_available():
+            raise UserError("SpeckleBem jobs need RTT-Fusion with adapters.specklebem_rough (R36d).")
+        try:
+            return pt_blocks.write_speckle_job(ctx.workflow(), ctx.target)
+        except pt_blocks.BlockError as e:
+            raise UserError(str(e)) from None
+
     @staticmethod
     def _block_materials(ctx) -> dict:
         """The materials of the workflow's material blocks: name -> table arrays (ADR 0011, M2)."""

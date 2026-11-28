@@ -276,4 +276,69 @@ if ROUGH:
     assert up_light(satin_model, satin_params) > 0
 else:
     print("rtt_fusion without nk/topography (R36c): rough surfaces skipped")
+
+# ---- SpeckleBem on a server (R36d): the block's action writes the job, the block reads the runs back
+if pt_blocks.speckle_available():
+    import json
+
+    from rtt_fusion.adapters import specklebem_rough as sr
+    job_folder = folder / "speckle job"
+    speckle = [
+        {"id": "ag", "type": pt_blocks.NK, "params": {"n": 0.13, "k": 3.0}},
+        {"id": "t", "type": pt_blocks.TOPOGRAPHY, "params": {"kind": "gaussian", "rms": 20.0, "correlation": 1.0}},
+        {"id": "sb", "type": pt_blocks.SPECKLE, "params": {"folder": str(job_folder), "wavelengths": "500",
+                                                           "angles": "0, 30", "seeds": 12, "patch": 8.0}},
+        {"id": "brushed", "type": pt_blocks.MATERIAL, "params": {"name": "rigorous silver"}},
+    ]
+    speckle_links = [{"from": ["ag", "nk"], "to": ["sb", "nk"]},
+                     {"from": ["t", "topography"], "to": ["sb", "topography"]}, link("sb", "brushed")]
+    the_wf = wf(speckle, speckle_links)
+    try:                                                   # nothing written yet
+        pt_blocks.workflow_materials(the_wf)
+        raise AssertionError("not refused")
+    except pt_blocks.BlockError as e:
+        assert "holds no job" in str(e), e
+    cad.wf, cad.target = the_wf, {"block": "sb", "scope": []}
+    message = plugin.specklebem_job(cad)
+    assert "48 runs" in message and sr.SCRIPT in message, message
+    job = json.loads((job_folder / "job.json").read_text())
+    assert job["materials"][0]["eps_im"] < 0 and math.isclose(job["sigma_m"], 20e-9) and math.isclose(job["L_m"], 8e-6)
+    try:
+        pt_blocks.workflow_materials(the_wf)
+        raise AssertionError("not refused")
+    except pt_blocks.BlockError as e:
+        assert "48 runs are missing" in str(e), e
+    # what the server sends back: a mirror part of 0.5 and a Lambertian part of 0.4 (random phases)
+    x, wx = np.polynomial.legendre.leggauss(45)
+    th = (x + 1) * math.pi / 4
+    ph = 2 * math.pi * np.arange(90) / 90
+    tt, pp = np.meshgrid(th, ph, indexing="ij")
+    dirs = np.stack([np.sin(tt) * np.cos(pp), np.sin(tt) * np.sin(pp), -np.cos(tt)], -1).reshape(-1, 3)
+    weights = np.repeat(wx * math.pi / 4 * np.sin(th), 90) * 2 * math.pi / 90
+    rng = np.random.default_rng(2)
+    for case in sr.cases(job):
+        ti = math.radians(case["theta_deg"])
+        lobe = np.exp(-((np.arccos(np.clip(dirs @ [math.sin(ti), 0, -math.cos(ti)], -1, 1)) / 0.07) ** 2))
+        lobe *= math.sqrt(0.5 / float(weights @ lobe ** 2))
+        amp = np.sqrt(0.4 * -dirs[:, 2] / math.pi)
+        far = lobe[:, None] * [1.0, 0, 0] + amp[:, None] * np.exp(2j * math.pi * rng.random((len(dirs), 3))) / math.sqrt(3)
+        out = job_folder / "cases" / case["folder"]
+        out.mkdir(parents=True)
+        np.save(out / "far_dirs.npy", dirs)
+        np.save(out / "far_weights.npy", weights)
+        np.save(out / "far_F.npy", far * math.sqrt(2 * 376.73 * 1e-12))
+        (out / "meta.json").write_text(json.dumps({"eta0": 376.73, "P_inc": 1e-12}))
+    rigorous = pt_blocks.workflow_materials(the_wf)["rigorous silver"]
+    assert abs(rigorous.reflectance[0, 0] - 0.5) < 0.03 and abs(rigorous.scattered_reflectance()[0, 0] - 0.4) < 0.03
+    assert rigorous.provenance["producer"] == "specklebem"
+    answer = plugin.preview_block({"node": speckle[2], "type": pt_blocks.SPECKLE, "model": the_wf["model"]})
+    assert answer["ok"], answer
+    rougher = [dict(n, params={**n["params"], "rms": 30.0}) if n["id"] == "t" else n for n in speckle]
+    try:                                                   # the runs belong to the old surface
+        pt_blocks.workflow_materials(wf(rougher, speckle_links))
+        raise AssertionError("not refused")
+    except pt_blocks.BlockError as e:
+        assert "another job" in str(e), e
+else:
+    print("rtt_fusion without adapters.specklebem_rough (R36d): SpeckleBem skipped")
 print("ok")

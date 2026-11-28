@@ -194,3 +194,9 @@ map) and `pathtracer.rough_surface` (Rayleigh–Rice: coherent reflection with t
 factor, the scattered part from the roughness spectrum, transmission into a dielectric or
 absorption). The preview of an nk block is the polished sphere of the material.
 
+SpeckleBem on a server (M3b, RTT-Fusion R36d): `pathtracer.specklebem` takes the same inputs. Its
+block action *SpeckleBem: write job* writes `job.json` and `run_rough_bsdf.py` into the block's job
+folder (RTT-Fusion `adapters.specklebem_rough.write_job`); the folder is run on a server and copied
+back, and the block reads the result folders as a BSDF (`bsdf_from_runs`, checked against the job's
+fingerprint).
+

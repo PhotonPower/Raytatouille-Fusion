@@ -211,9 +211,12 @@ A rigorous SpeckleBem run of one rough patch takes 26–50 min on a 24-thread de
   a height map; the `topo.*` blocks of D4, now in the pathtracer plugin) and
   `pathtracer.rough_surface` (Rayleigh–Rice, RTT-Fusion `material.rayleigh_rice`). It is also the
   reference the rigorous results are checked against in its range (σ ≪ λ).
-- **M3b – SpeckleBem on a server.** The SpeckleBem plugin writes the cases of a BSDF as a job
-  (SpeckleBem's sweep driver), the maintainer runs it on a server and copies the result folders
-  back; a block reads them into a `Bsdf`.
+- **M3b – SpeckleBem on a server.** The block `pathtracer.specklebem` writes the cases of a BSDF as a
+  job (its action *SpeckleBem: write job*: `job.json` and a script on SpeckleBem's Python API –
+  SpeckleBem's own sweep driver covers Si and Ag at 500 nm only), the maintainer runs it on a server
+  and copies the folder back; the block reads it into a `Bsdf` (RTT-Fusion
+  `adapters.specklebem_rough`). As nothing of SpeckleBem runs inside CAD, the block lives in the
+  pathtracer plugin with the other material blocks instead of a SpeckleBem plugin of its own.
 
 ## Answers of the maintainer (2026-11-28)
 

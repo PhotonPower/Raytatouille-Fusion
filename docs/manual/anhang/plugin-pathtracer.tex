@@ -143,7 +143,8 @@ Name & Kind & Reflectance & Weitere Werte \\
 \section{Blöcke für den Workflow}\label{sec:ref-pt-bloecke}
 
 Datenblöcke (\autoref{sec:pt-materialbloecke}); sie brauchen RTT-Fusion mit dem Datentyp \code{bsdf}
-(R36b), die Blöcke für raue Oberflächen außerdem \code{nk} und \code{topography} (R36c).
+(R36b), die Blöcke für raue Oberflächen außerdem \code{nk} und \code{topography} (R36c), der
+SpeckleBem-Block den Adapter \code{adapters.specklebem\_rough} (R36d).
 
 \begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X@{}}
 \toprule
@@ -156,6 +157,7 @@ Block & Anschlüsse & Parameter \\
 \code{pathtracer.nk} & aus: \code{nk} & \param{n} (1{,}5), \param{k} (0), \param{file} (Tabelle nm, n, k; ersetzt n und k) \\
 \code{pathtracer.topography} & aus: \code{topography} & \param{kind} (\code{gaussian}, \code{exponential}, \code{map}), \param{rms} (nm; 2), \param{correlation} (µm; 1), \param{file} (Höhenkarte, nm), \param{pitch} (µm; 0{,}1) \\
 \code{pathtracer.rough\_surface} & ein: \code{nk}, \code{topography}; aus: \code{bsdf} & \param{wavelengths} (nm; \code{450, 550, 650}), \param{step} (0{,}5 \dots{} 15\,°; 2) \\
+\code{pathtracer.specklebem} & ein: \code{nk}, \code{topography}; aus: \code{bsdf} & \param{folder} (Job-Ordner), \param{wavelengths} (nm; \code{450, 550, 650}), \param{angles} (°; \code{0, 15, 30, 45, 60}), \param{seeds} ($\geq 2$; 8), \param{patch} (µm; 8), \param{mesh} (nm; 0: $\lambda/10$); Aktion \gui{SpeckleBem: write job} im Kontextmenü \\
 \bottomrule
 \end{referenz}
 
