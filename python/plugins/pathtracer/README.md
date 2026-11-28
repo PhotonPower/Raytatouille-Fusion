@@ -200,3 +200,8 @@ folder (RTT-Fusion `adapters.specklebem_rough.write_job`); the folder is run on 
 back, and the block reads the result folders as a BSDF (`bsdf_from_runs`, checked against the job's
 fingerprint).
 
+Coatings (M4a, RTT-Fusion R36e): `pathtracer.particles` (Mie, or CliffordBem averaged over
+orientations) and `pathtracer.coating` (binder with particles on a Lambertian substrate under a
+smooth surface, by adding–doubling). Expensive blocks are cached by their parameters, inputs and
+files (`pt_blocks._CACHE`).
+

@@ -288,6 +288,32 @@ rauerer Oberfläche würde sie mehr streuen, als die glatte Fläche reflektiert;
 wird dann verkleinert, damit die Energie stimmt. Für rauere Flächen und als exakte Referenz ist die
 rigorose Rechnung mit SpeckleBem vorgesehen.
 
+\subsubsection*{Lacke: Pigmente in Bindemittel}
+\index{Lack}\index{Pigment}
+
+Zwei Blöcke beschreiben einen Lack aus Partikeln in einem Bindemittel auf einem Untergrund:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Block & Wirkung \\
+\midrule\endhead
+\code{pathtracer.particles} & wie ein Partikel im Bindemittel streut und absorbiert: Eingang \code{nk} (Pigmentmaterial); \gui{Method} \code{mie} (Kugel, exakt) oder \code{cliffordbem} (Kugel oder Gmsh-Körper, Randelemente, über \gui{Orientations} gemittelt); \gui{Radius} in nm, \gui{Host index} (= Brechzahl des Bindemittels), \gui{Wavelengths}; Ausgang \code{particles} \\
+\code{pathtracer.coating} & der Lack als BSDF: Eingänge \code{binder} (\code{nk}) und \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambert-Untergrund) \\
+\bottomrule
+\end{referenz}
+
+Gerechnet wird mit der Strahlungstransporttheorie für die ebene Schicht (Adding--Doubling): Licht
+tritt durch die glatte Bindemitteloberfläche (ihr Glanz ist der kohärente Anteil), wird an den
+Partikeln gestreut und absorbiert, am Untergrund diffus reflektiert und von innen an der Oberfläche
+teils zurückgeworfen (bis zur Totalreflexion). Die Partikel streuen unabhängig (verdünnt); bei hohen
+Volumenanteilen (über etwa 20--30\,\%) überschätzt das die Streuung.
+
+Ergebnisse teurer Blöcke (Partikel mit CliffordBem: etwa eine Minute je Wellenlänge, Lack, raue
+Oberfläche) behält das Plugin, solange sich Parameter, Eingänge und Dateien nicht ändern. Bei
+CliffordBem ist die Streuung auf etwa 0{,}1\,\% genau; die Absorption schwach absorbierender
+Pigmente nur auf einige Prozent (sie ist die Differenz zweier großer Zahlen); ein Pigment mit
+$k = 0$ absorbiert exakt nicht.
+
 \subsubsection*{Rigoros: SpeckleBem auf einem Server}
 \index{SpeckleBem}
 

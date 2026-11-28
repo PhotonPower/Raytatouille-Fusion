@@ -12,6 +12,13 @@ Blocks with data sockets only (no light), of the data type `bsdf` (rtt_fusion.ma
                             (Rayleigh–Rice; the fast approximation of SpeckleBem, stage M3a)
   pathtracer.specklebem     the BSDF of rigorous SpeckleBem runs on a server (stage M3b): the
                             block's action writes the job, the block reads the results back
+  pathtracer.particles      how one particle scatters in the binder: Mie (spheres) or CliffordBem
+                            (spheres or Gmsh bodies, averaged over orientations) – stage M4a
+  pathtracer.coating        a coating: binder (nk) with particles on a Lambertian substrate under a
+                            smooth surface, by adding–doubling → BSDF
+
+Expensive blocks (particles, coating, rough surface) keep their result while their parameters,
+inputs and files are unchanged (`_CACHE`).
 
 The plugin provides them to the workflow (`provider`), and when it computes it collects the
 material blocks of the document's workflow itself (`workflow_materials`): reading a file or making
@@ -33,9 +40,12 @@ PREFIX = "pathtracer."
 FILE, ANALYTIC, MIX, MATERIAL = (PREFIX + t for t in ("bsdf_file", "bsdf_analytic", "bsdf_mix", "material"))
 NK, TOPOGRAPHY, ROUGH = (PREFIX + t for t in ("nk", "topography", "rough_surface"))
 SPECKLE = PREFIX + "specklebem"
-BSDF_TYPES = (FILE, ANALYTIC, MIX, ROUGH, SPECKLE)
-PRODUCERS = BSDF_TYPES + (NK, TOPOGRAPHY)         # blocks with an output the resolver follows
-TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH, SPECKLE)
+PARTICLES, COATING = PREFIX + "particles", PREFIX + "coating"
+BSDF_TYPES = (FILE, ANALYTIC, MIX, ROUGH, SPECKLE, COATING)
+PRODUCERS = BSDF_TYPES + (NK, TOPOGRAPHY, PARTICLES)   # blocks with an output the resolver follows
+TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH, SPECKLE, PARTICLES, COATING)
+CACHED = (ROUGH, PARTICLES, COATING)
+_CACHE: dict = {}                                       # key -> value of an expensive block
 
 
 class BlockError(ValueError):
@@ -65,6 +75,69 @@ def rough_available() -> bool:
     except ImportError:
         return False
     return {"nk", "topography"} <= DATA_TYPES and hasattr(mt, "rayleigh_rice")
+
+
+def coating_available() -> bool:
+    """Whether RTT-Fusion has particles and coatings (R36e)."""
+    try:
+        from rtt_fusion import coating  # noqa: F401
+        from rtt_fusion.graph.model import DATA_TYPES
+    except ImportError:
+        return False
+    return "particles" in DATA_TYPES and rough_available()
+
+
+def cliffordbem_available() -> bool:
+    try:
+        import cliffordbem  # noqa: F401
+        from rtt_fusion.adapters.cliffordbem import particle_scatter  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def particles_of(node: dict, inputs: dict):
+    """The ParticleScatter of a pathtracer.particles block."""
+    mt = _material_module()
+    params = node.get("params") or {}
+    nk = inputs.get("nk")
+    if nk is None:
+        raise ValueError("the input nk (the particles' material) is needed")
+    lam = np.array(sorted(_numbers(params.get("wavelengths", "450, 550, 650"), "wavelengths"))) / 1000.0
+    n_host = float(params.get("host", 1.5))
+    radius_nm = float(params.get("radius", 120.0))
+    method = str(params.get("method", "mie")).strip().lower()
+    if method == "mie":
+        return mt.mie_particle(nk, n_host, radius_nm * 1e-6, lam)
+    if method == "cliffordbem":
+        if not cliffordbem_available():
+            raise ValueError("CliffordBem (package cliffordbem) is not installed in the plugin's Python")
+        from rtt_fusion.adapters import cliffordbem as cbem
+        shape = str(params.get("shape", "sphere")).strip().lower()
+        mesh = cbem.particle_mesh(shape, radius_nm / 1000.0, int(params.get("level", 3)),
+                                  str(params.get("file", "")).strip())
+        return cbem.particle_scatter(mesh, nk, n_host, lam, orientations=int(params.get("orientations", 26)))
+    raise ValueError(f"method {method!r}: mie or cliffordbem")
+
+
+def coating_of(node: dict, inputs: dict):
+    """The BSDF of a pathtracer.coating block."""
+    from rtt_fusion import coating
+    params = node.get("params") or {}
+    binder, particles = inputs.get("binder"), inputs.get("particles")
+    if binder is None:
+        raise ValueError("the input binder (nk) is needed")
+    lam = particles.wavelength if particles is not None else np.array([0.55])
+    if particles is not None:
+        n_b = np.real(binder.at(lam))
+        if np.max(np.abs(n_b - particles.n_host)) > 1e-3:
+            raise ValueError(f"the particles were computed in a host of index {particles.n_host[0]:g}, the binder "
+                             f"has {n_b[0]:g}: set the particles' host index to the binder's")
+    step = float(params.get("step", 3.0))
+    return coating.coating(binder, particles, float(params.get("fraction", 10.0)) / 100.0,
+                           float(params.get("thickness", 30.0)) * 1e-3, float(params.get("substrate", 0.8)),
+                           np.deg2rad(np.arange(0.0, 90.0, 5.0)), np.deg2rad(np.linspace(0, 90, round(90 / step) + 1)),
+                           np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)))
 
 
 def speckle_available() -> bool:
@@ -175,6 +248,10 @@ def bsdf_of(node: dict, inputs: dict):
                                 np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)))
     if kind == SPECKLE:
         return speckle_bsdf(node, inputs)
+    if kind == PARTICLES:
+        return particles_of(node, inputs)
+    if kind == COATING:
+        return coating_of(node, inputs)
     if kind in (NK, TOPOGRAPHY):
         return value_of(node)
     raise ValueError(f"not a BSDF block: {kind}")
@@ -296,7 +373,41 @@ def rough_types() -> list:
         ParamSpec("mesh", "number", 0.0, unit="nm", minimum=0.0, label="Mesh size", description="0: λ/10"),),
         through=(("bsdf", ("nk", "topography")),),
         description="BSDF of rigorous SpeckleBem runs (server job; Gaussian surfaces)")]
-        if speckle_available() else [])
+        if speckle_available() else []) + (coating_types() if coating_available() else [])
+
+
+def coating_types() -> list:
+    """Particles and coatings (R36e)."""
+    from rtt_fusion.graph.model import Category, NodeType, ParamSpec, data_in, data_out
+    return [
+        NodeType(PARTICLES, Category.DATA, (data_in("nk", "nk", "Material"), data_out("particles", "particles",
+                                                                                         "Particles")), (
+            ParamSpec("method", "choice", "mie", options=("mie", "cliffordbem"), label="Method",
+                      description="mie: spheres, exact; cliffordbem: spheres or Gmsh bodies, averaged over "
+                                  "orientations (boundary elements)"),
+            ParamSpec("radius", "number", 120.0, unit="nm", minimum=1.0, label="Radius",
+                      description="sphere radius; for a Gmsh body the scale of its file in µm is kept"),
+            ParamSpec("host", "number", 1.5, minimum=1.0, label="Host index",
+                      description="the binder's refractive index (must match the coating's binder)"),
+            ParamSpec("wavelengths", "text", "450, 550, 650", unit="nm", label="Wavelengths"),
+            ParamSpec("shape", "choice", "sphere", options=("sphere", "gmsh"), label="Shape (CliffordBem)"),
+            ParamSpec("file", "file", "", label="Gmsh body (CliffordBem)", description="lengths in µm"),
+            ParamSpec("level", "integer", 3, minimum=1, maximum=5, label="Mesh level (CliffordBem sphere)"),
+            ParamSpec("orientations", "integer", 26, minimum=1, maximum=26, label="Orientations (CliffordBem)",
+                      description="1, 6, 14 or 26 (Lebedev)"),),
+            through=(("particles", ("nk",)),),
+            description="How one particle scatters: Mie or CliffordBem (orientation-averaged)"),
+        NodeType(COATING, Category.DATA, (data_in("binder", "nk", "Binder"), data_in("particles", "particles",
+                                                                                     "Particles"),
+                                          data_out("bsdf", "bsdf", "BSDF")), (
+            ParamSpec("fraction", "number", 10.0, unit="%", minimum=0.0, maximum=60.0, label="Volume fraction"),
+            ParamSpec("thickness", "number", 30.0, unit="µm", minimum=0.0, label="Thickness"),
+            ParamSpec("substrate", "number", 0.8, minimum=0.0, maximum=1.0, label="Substrate albedo",
+                      description="Lambertian substrate under the coating"),
+            ParamSpec("step", "number", 3.0, unit="°", minimum=1.0, maximum=15.0, label="Bin size"),),
+            through=(("bsdf", ("binder", "particles")),),
+            description="A coating of particles in a binder on a substrate (adding–doubling)"),
+    ]
 
 
 def _evaluate(ctx, node, socket, inputs):
@@ -329,6 +440,8 @@ def provider():
         evaluators.update({NK: _evaluate, TOPOGRAPHY: _evaluate, ROUGH: _evaluate})
     if speckle_available():
         evaluators[SPECKLE] = _evaluate
+    if coating_available():
+        evaluators.update({PARTICLES: _evaluate, COATING: _evaluate})
     return BlockProvider(node_types(), evaluators)
 
 
@@ -392,13 +505,46 @@ def _resolve(node: dict, nodes: dict, links: list, memo: dict, stack: tuple = ()
     if nid in stack:
         raise BlockError(f"block {nid}: its inputs go round in a circle")
     inputs = _inputs(node, nodes, links, memo, stack + (nid,))
+    key = _key(node, links, memo)
+    memo.setdefault("__keys__", {})[nid] = key
+    if node.get("type") in CACHED and key in _CACHE:
+        memo[nid] = _CACHE[key]
+        return memo[nid]
     try:
         memo[nid] = bsdf_of(node, inputs)
     except BlockError:
         raise
     except Exception as e:  # noqa: BLE001 – the user's data: say which block
         raise BlockError(f"block {node.get('name') or nid} ({node.get('type')}): {e}") from None
+    if node.get("type") in CACHED:
+        if len(_CACHE) >= 64:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key] = memo[nid]
     return memo[nid]
+
+
+def _key(node: dict, links: list, memo: dict) -> str:
+    """What a block's value depends on: its type and parameters, the files they name (with size
+    and time) and the keys of the blocks at its inputs."""
+    import hashlib
+    import json
+    import os
+    nid = str(node.get("id"))
+    params = node.get("params") or {}
+    files = {}
+    for name in ("file", "folder"):
+        path = str(params.get(name, "") or "").strip()
+        if path:
+            try:
+                st = os.stat(path)
+                files[name] = [st.st_size, st.st_mtime_ns]
+            except OSError:
+                files[name] = None
+    keys = memo.get("__keys__", {})
+    ups = sorted([str((lk.get("to") or [None, None])[1]), keys.get(str((lk.get("from") or [None])[0]), "")]
+                 for lk in links if str((lk.get("to") or [None])[0]) == nid)
+    text = json.dumps([node.get("type"), params, files, ups], sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def has_materials(workflow: dict | None) -> bool:
@@ -502,6 +648,8 @@ def preview(request: dict) -> dict:
             node = src
         if node.get("type") == TOPOGRAPHY:
             return dr.unsupported("a topography alone has no sphere: connect it to a rough surface block")
+        if node.get("type") == PARTICLES:
+            return dr.unsupported("particles alone have no sphere: connect them to a coating block")
         value = _resolve(node, nodes, links, {})
         if node.get("type") == NK:                         # the polished surface of the material
             mt = _material_module()
