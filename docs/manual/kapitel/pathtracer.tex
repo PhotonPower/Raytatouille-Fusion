@@ -315,7 +315,7 @@ Zwei Blöcke beschreiben einen Lack aus Partikeln in einem Bindemittel auf einem
 Block & Wirkung \\
 \midrule\endhead
 \code{pathtracer.particles} & wie ein Partikel im Bindemittel streut und absorbiert: Eingang \code{nk} (Pigmentmaterial); \gui{Method} \code{mie} (Kugel, exakt) oder \code{cliffordbem} (Kugel oder Gmsh-Körper, Randelemente, über \gui{Orientations} gemittelt); \gui{Radius} in nm, \gui{Host index} (= Brechzahl des Bindemittels), \gui{Wavelengths}; Ausgang \code{particles} \\
-\code{pathtracer.coating} & der Lack als BSDF: Eingänge \code{binder} (\code{nk}) und \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambert-Untergrund); wahlweise Eingang \code{metal} (\code{nk}: glatter Untergrund, z.\,B. Metall) oder \code{base} (\code{bsdf}: beliebiger undurchsichtiger Untergrund, auch ein anderer Lack) \\
+\code{pathtracer.coating} & der Lack als BSDF: Eingänge \code{binder} (\code{nk}) und \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambert-Untergrund); wahlweise Eingang \code{metal} (\code{nk}: glatter Untergrund, z.\,B. Metall) oder \code{base} (\code{bsdf}: beliebiger undurchsichtiger Untergrund, auch ein anderer Lack); \gui{Surface roughness} (GGX-$\alpha$ der Lackoberfläche, 0 = glänzend) \\
 \bottomrule
 \end{referenz}
 
@@ -334,6 +334,12 @@ den Mehrfachreflexionen zwischen Lackoberfläche und Metall. Ohne Partikel rechn
 Wellenlängen einer Untergrund-BSDF -- deren Farbe bleibt erhalten. Die BSDF des Untergrunds wird so
 verwendet, wie sie für Licht aus Luft gilt; dass das Bindemittel sie etwas ändert, bleibt
 unberücksichtigt.
+
+\gui{Surface roughness} macht die Lackoberfläche rau (Mikrofacetten nach GGX, Rauheit $\alpha$):
+0 ist glatt und glänzend, um 0{,}1 seidenmatt, ab etwa 0{,}3 matt. Der Glanz verteilt sich dann
+in eine breite Keule (kein spiegelnder Anteil mehr), und Licht, das an einer glatten Oberfläche
+durch Totalreflexion gefangen bliebe, kommt leichter heraus. Die raue Oberfläche verliert kein
+Licht (die Mehrfachstreuung zwischen den Facetten ist energieerhaltend berücksichtigt).
 
 Ergebnisse teurer Blöcke (Partikel mit CliffordBem: etwa eine Minute je Wellenlänge, Lack, raue
 Oberfläche) behält das Plugin, solange sich Parameter, Eingänge und Dateien nicht ändern. Bei

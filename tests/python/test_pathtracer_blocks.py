@@ -453,6 +453,12 @@ if pt_blocks.coating_available():
         # still white, diffusely – a little less (the top surface reflects some back into the paint
         # and the clear coat's gloss is added)
         assert 0.5 < glossy.scattered_reflectance()[0].mean() < paint_bsdf.scattered_reflectance()[0].mean() + 1e-9
+        if hasattr(_ct, "interface_flux"):          # a satin clear coat: no gloss left, as white as before
+            satin = [dict(n, params={**n["params"], "roughness": 0.3}) if n["id"] == "top" else n for n in over_paint]
+            matt = pt_blocks.workflow_materials(wf(satin, over_links))["glossy white"]
+            assert np.all(matt.reflectance == 0) and np.all(glossy.reflectance[:, 0] > 0.03)
+            assert abs(matt.scattered_reflectance()[0].mean() - (glossy.scattered_reflectance()[0].mean()
+                                                                 + glossy.reflectance[0].mean())) < 0.05
         both = over_links + [{"from": ["ag", "nk"], "to": ["top", "metal"]}]
         try:
             pt_blocks.workflow_materials(wf(over_paint + [silver], both))

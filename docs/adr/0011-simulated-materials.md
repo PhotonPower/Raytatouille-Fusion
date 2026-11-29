@@ -256,7 +256,10 @@ opaque BSDF (its Fourier modes from the table; also another coating, so layers s
 that is not scattered between the top surface and a specular substrate is diagonal in every mode
 and is moved, in closed form, from the diffuse kernel into the coherent reflectance – a clear coat
 over polished metal stays a mirror (RTT-Fusion R36f, MT19–MT21). A BSDF substrate is used as given
-for light from air. Open in M4b: a rough top surface, birefringent particles (hp-FEM).
+for light from air. Rough top surface: GGX microfacets of roughness α as four interface operators
+(each column scaled to its direction's exact flux; what single scattering on the facets loses is
+given back, so the interface stays lossless – RTT-Fusion R36g, MT22–MT23). Open in M4b:
+birefringent particles (hp-FEM).
 
 ## Stage M6, first part (2026-11-29)
 

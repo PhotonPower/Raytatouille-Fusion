@@ -10,6 +10,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 - **Coatings on any substrate** (ADR 0011, stage M4b): the coating block takes polished metal
   (n,k) or any BSDF – e.g. another coating – under the layer; a clear coat over a mirror stays a
   mirror, a clear coat over a coloured base keeps its colour.
+- **Satin and matt coatings** (ADR 0011, M4b): the coating block's *Surface roughness* (GGX α)
+  makes the coating's surface rough.
 - **Pattern materials** (ADR 0011, stage M6): the workflow block *pattern* lays two materials over
   each face – a checker, stripes or a grey image (PNG) – e.g. a print on a paint or worn places on
   a metal; both kernels (C++ from 0.6.0) and every method.
