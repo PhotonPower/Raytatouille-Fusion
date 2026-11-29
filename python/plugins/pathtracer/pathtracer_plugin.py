@@ -209,6 +209,18 @@ class PathTracerPlugin(Plugin):
         except pt_blocks.BlockError as e:
             raise UserError(str(e)) from None
 
+    @action("hp-FEM: write job", description="Writes the rigorous hp-FEM runs of this particle (job.json and the "
+                                              "script run_hpfem_particle.py) into its job folder, to run on a "
+                                              "server; copy the folder back when they are done",
+            block_types=(pt_blocks.PARTICLES,))
+    def hpfem_job(self, ctx):
+        if not pt_blocks.hpfem_available():
+            raise UserError("hp-FEM jobs need RTT-Fusion with adapters.hpfem_particle (R36h).")
+        try:
+            return pt_blocks.write_particle_job(ctx.workflow(), ctx.target)
+        except pt_blocks.BlockError as e:
+            raise UserError(str(e)) from None
+
     @staticmethod
     def _block_materials(ctx) -> dict:
         """The materials of the workflow's material blocks: name -> table arrays (ADR 0011, M2)."""
