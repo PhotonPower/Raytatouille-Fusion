@@ -145,10 +145,16 @@ def coating_of(node: dict, inputs: dict):
             raise ValueError(f"the particles were computed in a host of index {particles.n_host[0]:g}, the binder "
                              f"has {n_b[0]:g}: set the particles' host index to the binder's")
     step = float(params.get("step", 3.0))
+    rough = {}
+    alpha = float(params.get("roughness", 0.0) or 0.0)
+    if alpha > 0:
+        if not hasattr(coating, "interface_flux"):
+            raise ValueError("this rtt_fusion has only smooth coating surfaces – update it for a rough one")
+        rough = {"roughness": alpha}
     return coating.coating(binder, particles, float(params.get("fraction", 10.0)) / 100.0,
                            float(params.get("thickness", 30.0)) * 1e-3, substrate,
                            np.deg2rad(np.arange(0.0, 90.0, 5.0)), np.deg2rad(np.linspace(0, 90, round(90 / step) + 1)),
-                           np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)))
+                           np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)), **rough)
 
 
 def speckle_available() -> bool:
@@ -433,6 +439,9 @@ def coating_types() -> list:
                       description="Lambertian substrate under the coating – unless a smooth surface (input "
                                   "Substrate n, k, e.g. a metal) or any opaque BSDF (input Substrate BSDF, e.g. "
                                   "another coating) is connected"),
+            ParamSpec("roughness", "number", 0.0, minimum=0.0, maximum=1.0, label="Surface roughness",
+                      description="GGX α of the coating's surface: 0 glossy (smooth), about 0.1 satin, 0.3 and "
+                                  "above matt"),
             ParamSpec("step", "number", 3.0, unit="°", minimum=1.0, maximum=15.0, label="Bin size"),),
             through=(("bsdf", ("binder", "particles", "metal", "base")),),
             description="A coating of particles in a binder on a substrate (adding–doubling)"),

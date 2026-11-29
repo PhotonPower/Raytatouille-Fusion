@@ -225,4 +225,6 @@ Coating substrates (M4b): besides the albedo, the coating block takes a smooth s
 `metal`, an nk block: Fresnel from the binder) or any opaque BSDF (input `base`, e.g. another
 coating: clear coat over base coat). Light not scattered between the top surface and a specular
 substrate stays specular (rtt_fusion `coating.coating`, R36f).
+The coating's surface can be rough (parameter `roughness`, GGX α: about 0.1 satin, 0.3 matt;
+rtt_fusion R36g, lossless).
 
