@@ -430,6 +430,35 @@ if pt_blocks.coating_available():
                                "wavelengths": "550"}) if n["id"] == "pig" else n for n in paint]
         bem_bsdf = pt_blocks.workflow_materials(wf(bem, paint_links))["white paint"]
         assert abs(bem_bsdf.scattered_reflectance()[0, 0] - paint_bsdf.scattered_reflectance()[0, 1]) < 0.01
+    # substrates (M4b): clear coat over polished silver, and a clear coat over the white paint
+    from rtt_fusion import coating as _ct
+    if hasattr(_ct, "fresnel_into"):
+        silver = {"id": "ag", "type": pt_blocks.NK, "params": {"n": 0.12, "k": 3.3}}
+        clear = {"id": "cc", "type": pt_blocks.COATING, "params": {"fraction": 0.0, "thickness": 40.0}}
+        lacquer = [paint[1], silver, clear, {"id": "m", "type": pt_blocks.MATERIAL, "params": {"name": "lacquered silver"}}]
+        lacquer_links = [{"from": ["binder", "nk"], "to": ["cc", "binder"]}, {"from": ["ag", "nk"], "to": ["cc", "metal"]},
+                         link("cc", "m")]
+        lacquered = pt_blocks.workflow_materials(wf(lacquer, lacquer_links))["lacquered silver"]
+        ag = material.RefractiveIndex(np.array([0.55]), np.array([0.12]), np.array([3.3]))
+        direct_ag = ct.coating(binder, None, 0.0, 0.04, ag, np.deg2rad(np.arange(0.0, 90.0, 5.0)),
+                               np.deg2rad(np.linspace(0, 90, 31)), np.deg2rad(np.linspace(0, 180, 61)))
+        assert np.allclose(lacquered.reflectance, direct_ag.reflectance, rtol=1e-12)
+        assert lacquered.reflectance[0, 0] > 0.9 and lacquered.scattered_reflectance().max() < 1e-6  # a mirror
+        over_paint = paint + [dict(clear, id="top"), {"id": "gloss", "type": pt_blocks.MATERIAL,
+                                                       "params": {"name": "glossy white"}}]
+        over_links = paint_links + [{"from": ["binder", "nk"], "to": ["top", "binder"]},
+                                    {"from": ["c", "bsdf"], "to": ["top", "base"]}, link("top", "gloss")]
+        glossy = pt_blocks.workflow_materials(wf(over_paint, over_links))["glossy white"]
+        assert list(glossy.wavelength) == list(paint_bsdf.wavelength)          # the paint's colours stay
+        # still white, diffusely – a little less (the top surface reflects some back into the paint
+        # and the clear coat's gloss is added)
+        assert 0.5 < glossy.scattered_reflectance()[0].mean() < paint_bsdf.scattered_reflectance()[0].mean() + 1e-9
+        both = over_links + [{"from": ["ag", "nk"], "to": ["top", "metal"]}]
+        try:
+            pt_blocks.workflow_materials(wf(over_paint + [silver], both))
+            raise AssertionError("not refused")
+        except pt_blocks.BlockError as e:
+            assert "not both" in str(e), e
 else:
     print("rtt_fusion without coatings (R36e): coatings skipped")
 print("ok")

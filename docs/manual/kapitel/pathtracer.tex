@@ -315,7 +315,7 @@ Zwei Blöcke beschreiben einen Lack aus Partikeln in einem Bindemittel auf einem
 Block & Wirkung \\
 \midrule\endhead
 \code{pathtracer.particles} & wie ein Partikel im Bindemittel streut und absorbiert: Eingang \code{nk} (Pigmentmaterial); \gui{Method} \code{mie} (Kugel, exakt) oder \code{cliffordbem} (Kugel oder Gmsh-Körper, Randelemente, über \gui{Orientations} gemittelt); \gui{Radius} in nm, \gui{Host index} (= Brechzahl des Bindemittels), \gui{Wavelengths}; Ausgang \code{particles} \\
-\code{pathtracer.coating} & der Lack als BSDF: Eingänge \code{binder} (\code{nk}) und \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambert-Untergrund) \\
+\code{pathtracer.coating} & der Lack als BSDF: Eingänge \code{binder} (\code{nk}) und \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambert-Untergrund); wahlweise Eingang \code{metal} (\code{nk}: glatter Untergrund, z.\,B. Metall) oder \code{base} (\code{bsdf}: beliebiger undurchsichtiger Untergrund, auch ein anderer Lack) \\
 \bottomrule
 \end{referenz}
 
@@ -324,6 +324,16 @@ tritt durch die glatte Bindemitteloberfläche (ihr Glanz ist der kohärente Ante
 Partikeln gestreut und absorbiert, am Untergrund diffus reflektiert und von innen an der Oberfläche
 teils zurückgeworfen (bis zur Totalreflexion). Die Partikel streuen unabhängig (verdünnt); bei hohen
 Volumenanteilen (über etwa 20--30\,\%) überschätzt das die Streuung.
+
+Statt der Albedo kann ein anderer Untergrund angeschlossen werden: an \code{metal} ein Brechzahl-Block
+(eine glatte, polierte Fläche -- reflektiert nach Fresnel aus dem Bindemittel heraus, etwa Silber
+oder Aluminium unter Klarlack) oder an \code{base} eine BSDF (gemessen, analytisch oder ein zweiter
+Lack-Block: Klarlack über Basislack). Was zwischen Oberfläche und spiegelndem Untergrund nicht
+gestreut wird, bleibt spiegelnd: Ein Klarlack über poliertem Metall ist wieder ein Spiegel, mit
+den Mehrfachreflexionen zwischen Lackoberfläche und Metall. Ohne Partikel rechnet der Block bei den
+Wellenlängen einer Untergrund-BSDF -- deren Farbe bleibt erhalten. Die BSDF des Untergrunds wird so
+verwendet, wie sie für Licht aus Luft gilt; dass das Bindemittel sie etwas ändert, bleibt
+unberücksichtigt.
 
 Ergebnisse teurer Blöcke (Partikel mit CliffordBem: etwa eine Minute je Wellenlänge, Lack, raue
 Oberfläche) behält das Plugin, solange sich Parameter, Eingänge und Dateien nicht ändern. Bei

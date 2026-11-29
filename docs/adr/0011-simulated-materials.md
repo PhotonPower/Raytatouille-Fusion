@@ -249,6 +249,15 @@ The spatial variation over the exit stays with the ray set (light tracing, bidir
 too (a 4-D near field) is left until a luminaire needs it. The `pathtracer.render` block is deferred:
 an evaluated block has no access to the CAD model, and the plugin's actions already render it.
 
+## Stage M4b, first part (2026-11-29)
+
+Substrates of the coating: a smooth surface of complex index (Fresnel from the binder) or any
+opaque BSDF (its Fourier modes from the table; also another coating, so layers stack). The light
+that is not scattered between the top surface and a specular substrate is diagonal in every mode
+and is moved, in closed form, from the diffuse kernel into the coherent reflectance – a clear coat
+over polished metal stays a mirror (RTT-Fusion R36f, MT19–MT21). A BSDF substrate is used as given
+for light from air. Open in M4b: a rough top surface, birefringent particles (hp-FEM).
+
 ## Stage M6, first part (2026-11-29)
 
 Spatial variation as a choice between two materials at each hit, with the probability w(u, v) of a
