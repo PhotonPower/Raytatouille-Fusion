@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-29
+
 ### Added
 - **Coatings on any substrate** (ADR 0011, stage M4b): the coating block takes polished metal
   (n,k) or any BSDF – e.g. another coating – under the layer; a clear coat over a mirror stays a
@@ -149,6 +151,10 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   checkout in an older build keep their fields).
 
 ### Changed
+- **Companion releases**: the material blocks of the Path Tracer need RTT-Fusion 0.6.0 (older ones
+  report what they lack); the C++ kernel draws pattern materials from PathTracer 0.6.0 (before, the
+  NumPy kernel does). Plugin versions: Path Tracer 0.3.0, Raytracer 0.2.0, Workflow 0.2.0,
+  FourierGrating 0.2.0, hp-FEM 0.5.0.
 - Built against Nurbforge 0.18.0.
 - **The node workflow is a model (version 2) only** – an old document whose workflow is a socket
   graph (version 1) is converted into a model when it is opened (Workflow plugin, *Convert to

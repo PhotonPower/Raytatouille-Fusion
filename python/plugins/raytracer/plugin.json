@@ -1,7 +1,7 @@
 {
   "id": "raytracer",
   "name": "Raytracer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 1,
   "entry": "raytracer_plugin:RaytracerPlugin",
   "requires": ["numpy", "raytatouille>=0.9", "rtt_fusion>=0.5.1 (rtt-fusion)", "fieldtracing>=0.2 (photonpower-fieldtracing)"],

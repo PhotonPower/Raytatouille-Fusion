@@ -1,7 +1,7 @@
 {
   "id": "hpfem",
   "name": "hp-FEM",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "api": 1,
   "entry": "hpfem_plugin:HpFemPlugin",
   "requires": ["numpy", "hpfem>=0.5"],
