@@ -221,3 +221,8 @@ the faces' normalised (u, v) – checker, stripes or a grey image (PNG read by `
 library needed, or .npy). Both kernels resolve it at each hit (`Materials.pick_pattern`; C++ from
 0.6.0): a with the probability w(u, v), else b – unbiased for every method.
 
+Coating substrates (M4b): besides the albedo, the coating block takes a smooth substrate (input
+`metal`, an nk block: Fresnel from the binder) or any opaque BSDF (input `base`, e.g. another
+coating: clear coat over base coat). Light not scattered between the top surface and a specular
+substrate stays specular (rtt_fusion `coating.coating`, R36f).
+

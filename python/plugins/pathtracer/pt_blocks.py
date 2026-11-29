@@ -14,7 +14,7 @@ Blocks with data sockets only (no light), of the data type `bsdf` (rtt_fusion.ma
                             block's action writes the job, the block reads the results back
   pathtracer.particles      how one particle scatters in the binder: Mie (spheres) or CliffordBem
                             (spheres or Gmsh bodies, averaged over orientations) – stage M4a
-  pathtracer.coating        a coating: binder (nk) with particles on a Lambertian substrate under a
+  pathtracer.coating        a coating: binder (nk) with particles on a substrate (albedo, n,k or BSDF) under a
                             smooth surface, by adding–doubling → BSDF
   pathtracer.pattern        a material made of two others over the faces' (u, v): checker, stripes or
                             a grey image (stage M6); no sockets – it names its materials
@@ -130,6 +130,14 @@ def coating_of(node: dict, inputs: dict):
     binder, particles = inputs.get("binder"), inputs.get("particles")
     if binder is None:
         raise ValueError("the input binder (nk) is needed")
+    metal, base = inputs.get("metal"), inputs.get("base")
+    if metal is not None and base is not None:
+        raise ValueError("connect one substrate: n,k (a smooth surface) or a BSDF, not both")
+    substrate = metal if metal is not None else base
+    if substrate is not None and not hasattr(coating, "fresnel_into"):
+        raise ValueError("this rtt_fusion has only Lambertian substrates – update it for n,k or BSDF substrates")
+    if substrate is None:
+        substrate = float(params.get("substrate", 0.8))
     lam = particles.wavelength if particles is not None else np.array([0.55])
     if particles is not None:
         n_b = np.real(binder.at(lam))
@@ -138,7 +146,7 @@ def coating_of(node: dict, inputs: dict):
                              f"has {n_b[0]:g}: set the particles' host index to the binder's")
     step = float(params.get("step", 3.0))
     return coating.coating(binder, particles, float(params.get("fraction", 10.0)) / 100.0,
-                           float(params.get("thickness", 30.0)) * 1e-3, float(params.get("substrate", 0.8)),
+                           float(params.get("thickness", 30.0)) * 1e-3, substrate,
                            np.deg2rad(np.arange(0.0, 90.0, 5.0)), np.deg2rad(np.linspace(0, 90, round(90 / step) + 1)),
                            np.deg2rad(np.linspace(0, 180, round(180 / step) + 1)))
 
@@ -416,13 +424,17 @@ def coating_types() -> list:
             description="How one particle scatters: Mie or CliffordBem (orientation-averaged)"),
         NodeType(COATING, Category.DATA, (data_in("binder", "nk", "Binder"), data_in("particles", "particles",
                                                                                      "Particles"),
+                                          data_in("metal", "nk", "Substrate n, k"),
+                                          data_in("base", "bsdf", "Substrate BSDF"),
                                           data_out("bsdf", "bsdf", "BSDF")), (
             ParamSpec("fraction", "number", 10.0, unit="%", minimum=0.0, maximum=60.0, label="Volume fraction"),
             ParamSpec("thickness", "number", 30.0, unit="µm", minimum=0.0, label="Thickness"),
             ParamSpec("substrate", "number", 0.8, minimum=0.0, maximum=1.0, label="Substrate albedo",
-                      description="Lambertian substrate under the coating"),
+                      description="Lambertian substrate under the coating – unless a smooth surface (input "
+                                  "Substrate n, k, e.g. a metal) or any opaque BSDF (input Substrate BSDF, e.g. "
+                                  "another coating) is connected"),
             ParamSpec("step", "number", 3.0, unit="°", minimum=1.0, maximum=15.0, label="Bin size"),),
-            through=(("bsdf", ("binder", "particles")),),
+            through=(("bsdf", ("binder", "particles", "metal", "base")),),
             description="A coating of particles in a binder on a substrate (adding–doubling)"),
     ]
 
