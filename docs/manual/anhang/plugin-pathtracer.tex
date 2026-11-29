@@ -155,6 +155,7 @@ Block & Anschlüsse & Parameter \\
 \code{pathtracer.bsdf\_analytic} & aus: \code{bsdf} & \param{model} (\code{lambert}, \code{metal}), \param{value} (Zahl oder \code{nm:Wert, …}; Standard 0{,}8), \param{roughness} (0{,}01 \dots{} 1; 0{,}3), \param{step} (0{,}5 \dots{} 15\,°; 2) \\
 \code{pathtracer.bsdf\_mix} & ein: \code{a}, \code{b}; aus: \code{bsdf} & \param{weight} (Anteil von \code{b}, 0 \dots{} 1; 0{,}5) \\
 \code{pathtracer.material} & ein: \code{bsdf} & \param{name} (leer: Name des Blocks) \\
+\code{pathtracer.pattern} & -- & \param{name}, \param{a}, \param{b} (Materialnamen), \param{type} (\code{checker}, \code{stripes}, \code{image}), \param{repeat\_u}, \param{repeat\_v} (8), \param{duty} (0{,}5), \param{across} (\code{u}, \code{v}), \param{file} (PNG oder \code{.npy}) \\
 \code{pathtracer.nk} & aus: \code{nk} & \param{n} (1{,}5), \param{k} (0), \param{file} (Tabelle nm, n, k; ersetzt n und k) \\
 \code{pathtracer.topography} & aus: \code{topography} & \param{kind} (\code{gaussian}, \code{exponential}, \code{map}), \param{rms} (nm; 2), \param{correlation} (µm; 1), \param{file} (Höhenkarte, nm), \param{pitch} (µm; 0{,}1) \\
 \code{pathtracer.rough\_surface} & ein: \code{nk}, \code{topography}; aus: \code{bsdf} & \param{wavelengths} (nm; \code{450, 550, 650}), \param{step} (0{,}5 \dots{} 15\,°; 2) \\

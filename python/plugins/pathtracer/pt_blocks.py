@@ -16,6 +16,8 @@ Blocks with data sockets only (no light), of the data type `bsdf` (rtt_fusion.ma
                             (spheres or Gmsh bodies, averaged over orientations) – stage M4a
   pathtracer.coating        a coating: binder (nk) with particles on a Lambertian substrate under a
                             smooth surface, by adding–doubling → BSDF
+  pathtracer.pattern        a material made of two others over the faces' (u, v): checker, stripes or
+                            a grey image (stage M6); no sockets – it names its materials
 
 Expensive blocks (particles, coating, rough surface) keep their result while their parameters,
 inputs and files are unchanged (`_CACHE`).
@@ -41,9 +43,10 @@ FILE, ANALYTIC, MIX, MATERIAL = (PREFIX + t for t in ("bsdf_file", "bsdf_analyti
 NK, TOPOGRAPHY, ROUGH = (PREFIX + t for t in ("nk", "topography", "rough_surface"))
 SPECKLE = PREFIX + "specklebem"
 PARTICLES, COATING = PREFIX + "particles", PREFIX + "coating"
+PATTERN = PREFIX + "pattern"
 BSDF_TYPES = (FILE, ANALYTIC, MIX, ROUGH, SPECKLE, COATING)
 PRODUCERS = BSDF_TYPES + (NK, TOPOGRAPHY, PARTICLES)   # blocks with an output the resolver follows
-TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH, SPECKLE, PARTICLES, COATING)
+TYPES_ALL = (FILE, ANALYTIC, MIX, MATERIAL, NK, TOPOGRAPHY, ROUGH, SPECKLE, PARTICLES, COATING, PATTERN)
 CACHED = (ROUGH, PARTICLES, COATING)
 _CACHE: dict = {}                                       # key -> value of an expensive block
 
@@ -331,6 +334,20 @@ def node_types() -> list:
             ParamSpec("name", "text", "", label="Material name",
                       description="what the attribute pt.material of objects refers to (empty: the block's name)"),),
             description="A material of the Path Tracer from the BSDF at its input"),
+        NodeType(PATTERN, Category.DATA, (), (
+            ParamSpec("name", "text", "", label="Material name",
+                      description="what the attribute pt.material of objects refers to (empty: the block's name)"),
+            ParamSpec("a", "text", "white", label="Material a", description="a material of the table or a block"),
+            ParamSpec("b", "text", "black", label="Material b"),
+            ParamSpec("type", "choice", "checker", options=("checker", "stripes", "image"), label="Pattern"),
+            ParamSpec("repeat_u", "number", 8.0, minimum=0.001, label="Repeats along u",
+                      description="checker: squares along u; stripes: stripes"),
+            ParamSpec("repeat_v", "number", 8.0, minimum=0.001, label="Repeats along v"),
+            ParamSpec("duty", "number", 0.5, minimum=0.0, maximum=1.0, label="Share of a (stripes)"),
+            ParamSpec("across", "choice", "u", options=("u", "v"), label="Stripes across"),
+            ParamSpec("file", "file", "", label="Image (PNG or .npy)",
+                      description="grey value = share of a; u to the right, v upwards over each face"),),
+            description="Two materials over the faces' (u, v): checker, stripes or an image"),
     ] + (rough_types() if rough_available() else [])
 
 
@@ -435,7 +452,8 @@ def provider():
     if not available():
         return None
     from rtt_fusion.graph.remote import BlockProvider
-    evaluators = {FILE: _evaluate, ANALYTIC: _evaluate, MIX: _evaluate, MATERIAL: _material_sink}
+    evaluators = {FILE: _evaluate, ANALYTIC: _evaluate, MIX: _evaluate, MATERIAL: _material_sink,
+                  PATTERN: _material_sink}
     if rough_available():
         evaluators.update({NK: _evaluate, TOPOGRAPHY: _evaluate, ROUGH: _evaluate})
     if speckle_available():
@@ -547,6 +565,12 @@ def _key(node: dict, links: list, memo: dict) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def has_patterns(workflow: dict | None) -> bool:
+    """Whether the workflow has pattern blocks (not muted)."""
+    model = (workflow or {}).get("model") or {}
+    return any(n.get("type") == PATTERN and not n.get("muted") for ns, _ in _containers(model) for n in ns)
+
+
 def has_materials(workflow: dict | None) -> bool:
     """Whether the workflow has material blocks (not muted) – without computing them."""
     model = (workflow or {}).get("model") or {}
@@ -573,6 +597,31 @@ def workflow_materials(workflow: dict | None) -> dict:
             if name in out:
                 raise BlockError(f"two material blocks are called {name!r}")
             out[name] = _resolve(source, nodes, links, memo)
+    return out
+
+
+def workflow_patterns(workflow: dict | None) -> list[dict]:
+    """The pattern materials of the workflow's pathtracer.pattern blocks (not muted), as rows of the
+    material table (kind pattern). BlockError for a block that cannot give its pattern."""
+    import pt_image
+    out = []
+    model = (workflow or {}).get("model") or {}
+    for nodes_list, _ in _containers(model):
+        for n in nodes_list:
+            if n.get("type") != PATTERN or n.get("muted"):
+                continue
+            params = n.get("params") or {}
+            spec = {k: params.get(k) for k in ("type", "repeat_u", "repeat_v", "duty", "across") if k in params}
+            if str(params.get("type", "checker")).strip().lower() == "image":
+                path = str(params.get("file", "")).strip()
+                if not path:
+                    raise BlockError(f"pattern block {material_name(n)!r}: choose its image")
+                try:
+                    spec["image"] = pt_image.grey(path)
+                except (OSError, ValueError) as e:
+                    raise BlockError(f"pattern block {material_name(n)!r}: {path}: {e}") from None
+            out.append({"name": material_name(n), "kind": "pattern", "a": str(params.get("a", "")).strip(),
+                        "b": str(params.get("b", "")).strip(), "pattern": spec, "spectrum": []})
     return out
 
 

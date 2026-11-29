@@ -222,8 +222,16 @@ class PathTracerPlugin(Plugin):
         return {name: pt_blocks.table_of(b) for name, b in found.items()}
 
     def _params(self, ctx) -> dict:
-        """The panel's parameters plus the workflow's materials (key workflow_materials)."""
-        return {**ctx.params, "workflow_materials": self._block_materials(ctx)}
+        """The panel's parameters plus the workflow's materials (keys workflow_materials,
+        workflow_patterns)."""
+        patterns = []
+        read = getattr(ctx, "workflow", None)
+        if read is not None and pt_blocks.available():
+            try:
+                patterns = pt_blocks.workflow_patterns(read())
+            except pt_blocks.BlockError as e:
+                raise UserError(f"Workflow: {e}") from None
+        return {**ctx.params, "workflow_materials": self._block_materials(ctx), "workflow_patterns": patterns}
 
     @staticmethod
     def _native(ctx, params: dict | None = None) -> bool:
@@ -239,6 +247,15 @@ class PathTracerPlugin(Plugin):
             blocks = read is not None and pt_blocks.has_materials(read())
         tabulated = any(str(m.get("kind", "")).strip().lower() == "tabulated" for m in params["materials"]) or \
             bool(blocks)
+        patterned = bool(params.get("workflow_patterns"))
+        if params.get("workflow_patterns") is None:         # (not read here: only whether there are any)
+            read = getattr(ctx, "workflow", None)
+            patterned = read is not None and pt_blocks.has_patterns(read())
+        if choice == "C++" and patterned and not pt_native.supports("patterns"):
+            raise UserError(f"The C++ kernel {pt_native.version()} has no pattern materials yet: choose the kernel "
+                            "NumPy or automatic.")
+        if patterned and not pt_native.supports("patterns"):
+            return False
         ray_sets = any(str(r.get("rays", "") or "").strip() for r in params["sources"])
         if choice == "C++" and ray_sets and not pt_native.supports("rays"):
             raise UserError(f"The C++ kernel {pt_native.version()} has no ray-file sources yet: choose the kernel "
@@ -263,7 +280,7 @@ class PathTracerPlugin(Plugin):
     def set_material(self, ctx):
         name = ctx.params["assign_material"].strip()
         if name not in [str(m.get("name", "")).strip() for m in ctx.params["materials"]] + \
-                list(self._block_materials(ctx)):
+                list(self._block_materials(ctx)) + [r["name"] for r in self._params(ctx)["workflow_patterns"]]:
             raise UserError(f"The material {name!r} is neither in the table of materials nor a material block "
                             f"of the workflow.")
         found = self._selected(ctx, _SURFACES)

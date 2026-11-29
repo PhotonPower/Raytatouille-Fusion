@@ -24,6 +24,12 @@ pairs, the first / last value outside them.
   tabulated    a BSDF from a table (a `.bsdf` file: simulated or measured, see pt_table): mirror
                reflection and refraction plus a diffuse part, on a grid of incidence angles and
                wavelengths
+  pattern      two other materials a and b over the faces' normalised (u, v): a where the pattern's
+               weight w(u, v) is 1, b where it is 0, in between a with probability w at each hit
+               (`pick_pattern`, before eval / sample: they never see a pattern). The pattern: checker
+               (repeat_u × repeat_v squares), stripes (repeat_u stripes across u – or v – with the
+               share duty of a) or an image (grey values 0 … 1 over u to the right, v upwards).
+               Glass, frosted glass and detectors cannot be in a pattern (bodies of one medium).
 
 mirror and glass scatter into single directions ("specular"); they cannot be connected to
 other points, only followed."""
@@ -36,8 +42,8 @@ import numpy as np
 
 import pt_table
 
-ABSORBER, DIFFUSE, MIRROR, GLOSSY, GLASS, DETECTOR, METAL, FROSTED, TABULATED = range(9)
-KINDS = ["absorber", "diffuse", "mirror", "glossy", "glass", "detector", "metal", "frosted", "tabulated"]
+ABSORBER, DIFFUSE, MIRROR, GLOSSY, GLASS, DETECTOR, METAL, FROSTED, TABULATED, PATTERN = range(10)
+KINDS = ["absorber", "diffuse", "mirror", "glossy", "glass", "detector", "metal", "frosted", "tabulated", "pattern"]
 
 
 @dataclass
@@ -57,6 +63,7 @@ class Materials:
     rho_table: np.ndarray | None = None  # reflectance [material, wavelength]
     absorb_table: np.ndarray | None = None
     tables: dict | None = None           # tabulated: material number -> pt_table.Table
+    patterns: dict | None = None         # pattern: material number -> (a, b, spec dict)
 
     @staticmethod
     def from_rows(rows: list[dict]) -> "Materials":
@@ -68,6 +75,7 @@ class Materials:
         cols: dict[str, list[float]] = {k: [] for k in ("kind", "rho", "tau", "exp", "ior", "abs", "abbe", "alpha")}
         spectra = []
         tables = {}
+        patterns = {}
         for row in rows:
             name = str(row.get("name", "")).strip()
             kind = str(row.get("kind", "diffuse")).strip().lower()
@@ -103,6 +111,9 @@ class Materials:
                                      + ("that are not negative" if kind in ("glass", "frosted") else
                                         "in 0 … 1 (with the transmittance)"))
             spectra.append(pairs or None)
+            if kind == "pattern":
+                patterns[len(names)] = (str(row.get("a", "")).strip(), str(row.get("b", "")).strip(),
+                                        _pattern_spec(name, row.get("pattern") or {}))
             if kind == "tabulated":
                 if not isinstance(row.get("table"), dict):
                     raise ValueError(f"material {name!r}: a tabulated material needs its BSDF file")
@@ -121,7 +132,8 @@ class Materials:
             cols["abs"].append(absorb)
         return Materials(np.asarray(cols["kind"], dtype=np.int64), np.asarray(cols["rho"]), np.asarray(cols["tau"]),
                          np.asarray(cols["exp"]), np.asarray(cols["ior"]), np.asarray(cols["abs"]), names,
-                         np.asarray(cols["abbe"]), spectra, np.asarray(cols["alpha"]), tables=tables or None)
+                         np.asarray(cols["abbe"]), spectra, np.asarray(cols["alpha"]), tables=tables or None,
+                         patterns=_resolve_patterns(patterns, names, cols["kind"]) or None)
 
     def wavelengths(self, nm) -> np.ndarray:
         """Sets and returns the refractive index of every material at the wavelengths (nm):
@@ -154,6 +166,19 @@ class Materials:
         if channel is None or self.absorb_table is None:
             return self.absorption[m]
         return self.absorb_table[m, channel]
+
+    def pick_pattern(self, m: np.ndarray, uv: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """The material at hits on faces of a pattern material: a with the probability w(u, v), else b
+        (unbiased for every method – the choice depends on the point only)."""
+        if not self.patterns:
+            return m
+        out = np.array(m, copy=True)
+        for k, (a, b, spec) in self.patterns.items():
+            rows = np.nonzero(m == k)[0]
+            if rows.size:
+                w = pattern_weight(spec, uv[rows, 0], uv[rows, 1])
+                out[rows] = np.where(rng.random(rows.size) < w, a, b)
+        return out
 
     def specular(self, m: np.ndarray) -> np.ndarray:
         """Materials that scatter only into single directions (no connections end on them). A
@@ -426,3 +451,60 @@ def cone(axis: np.ndarray, sin_max: np.ndarray, u1: np.ndarray, u2: np.ndarray):
     around each axis, and their cosines."""
     cos = np.sqrt(1 - sin_max ** 2 * u1)
     return _around(axis, cos, 2 * np.pi * u2), cos
+
+
+# ---------------------------------------------------------------------------------- patterns
+def _pattern_spec(name: str, spec: dict) -> dict:
+    """A pattern's parameters, checked: type checker | stripes | image."""
+    kind = str(spec.get("type", "checker")).strip().lower()
+    out = {"type": kind, "repeat_u": float(spec.get("repeat_u", 8)), "repeat_v": float(spec.get("repeat_v", 8)),
+           "duty": float(spec.get("duty", 0.5)), "across": str(spec.get("across", "u")).strip().lower()}
+    if kind not in ("checker", "stripes", "image"):
+        raise ValueError(f"material {name!r}: pattern type {kind!r} (checker, stripes or image)")
+    if out["repeat_u"] <= 0 or out["repeat_v"] <= 0 or not 0 <= out["duty"] <= 1 or out["across"] not in ("u", "v"):
+        raise ValueError(f"material {name!r}: repeats above 0, duty in 0 … 1, stripes across u or v")
+    if kind == "image":
+        image = np.asarray(spec.get("image"), dtype=float)
+        if image.ndim != 2 or min(image.shape) < 1 or np.any(image < 0) or np.any(image > 1):
+            raise ValueError(f"material {name!r}: the pattern's image needs grey values 0 … 1")
+        out["image"] = image
+    return out
+
+
+def _resolve_patterns(patterns: dict, names: list, kinds: list) -> dict:
+    out = {}
+    for k, (a, b, spec) in patterns.items():
+        idx = []
+        for part in (a, b):
+            if part not in names:
+                raise ValueError(f"material {names[k]!r}: its material {part!r} is not defined")
+            j = names.index(part)
+            if KINDS[kinds[j]] in ("glass", "frosted", "detector", "pattern"):
+                raise ValueError(f"material {names[k]!r}: a pattern cannot contain {KINDS[kinds[j]]} ({part!r})")
+            idx.append(j)
+        out[k] = (idx[0], idx[1], spec)
+    return out
+
+
+def pattern_weight(spec: dict, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """w(u, v) in 0 … 1: the share of material a at the normalised (u, v)."""
+    u = np.clip(np.asarray(u, dtype=float), 0.0, 1.0)
+    v = np.clip(np.asarray(v, dtype=float), 0.0, 1.0)
+    kind = spec["type"]
+    if kind == "checker":
+        cells = np.floor(np.minimum(u * spec["repeat_u"], np.ceil(spec["repeat_u"]) - 1e-9)) + \
+            np.floor(np.minimum(v * spec["repeat_v"], np.ceil(spec["repeat_v"]) - 1e-9))
+        return np.where(cells % 2 == 0, 1.0, 0.0)
+    if kind == "stripes":
+        t = (u if spec["across"] == "u" else v) * spec["repeat_u"]
+        return np.where(t - np.floor(t) < spec["duty"], 1.0, 0.0)
+    image = spec["image"]                                # rows: v from top (1) to bottom (0); columns: u
+    h, w = image.shape
+    x = u * (w - 1)
+    y = (1 - v) * (h - 1)
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    x1, y1 = np.minimum(x0 + 1, w - 1), np.minimum(y0 + 1, h - 1)
+    fx, fy = x - x0, y - y0
+    return (image[y0, x0] * (1 - fx) * (1 - fy) + image[y0, x1] * fx * (1 - fy) +
+            image[y1, x0] * (1 - fx) * fy + image[y1, x1] * fx * fy)
+

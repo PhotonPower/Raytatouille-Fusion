@@ -129,7 +129,7 @@ def _walk(scene, sensor, path: Path, start: dict, beta0: np.ndarray, rng, radian
             break
         p = o + t[:, None] * dk
         dist2 = np.sum((p - path.p[k - 1, idx]) ** 2, axis=1)
-        m = scene.tri_material[tri]
+        m = mats.pick_pattern(scene.tri_material[tri], uv, rng)   # a pattern: a or b at this point
         b = beta[idx]
         glassy = scene.tri_glassy[tri]
         top = np.where(held[idx] > 0, media[idx, np.maximum(held[idx] - 1, 0)], -1)

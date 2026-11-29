@@ -161,6 +161,26 @@ if pt_native.supports("rays"):
                                seed=SEED)
         assert abs(got["values"].sum() / reference["values"].sum() - 1) < 0.04, (method, got["values"].sum(),
                                                                                reference["values"].sum())
+# ---- pattern materials (from version 0.6.0): a checker floor gives the same light with both kernels
+if pt_native.supports("patterns"):
+    import pt_bsdf
+    pat_params = {**params, "workflow_patterns": [
+        {"name": "board", "kind": "pattern", "a": "white", "b": "black", "spectrum": [],
+         "pattern": {"type": "checker", "repeat_u": 3, "repeat_v": 5}},
+        {"name": "fade", "kind": "pattern", "a": "white", "b": "black", "spectrum": [],
+         "pattern": {"type": "image", "image": np.linspace(0, 1, 12).reshape(3, 4)}}]}
+    for floor_pattern in ("board", "fade"):
+        pat_model = [{**e, "attributes": {**e["attributes"], "pt.material": floor_pattern}} if e["id"] == 11 else e
+                     for e in model if e["id"] in (11, 12, 18)]
+        numpy_pat = pt_setup.build_scene(pat_model, pat_params)
+        native_pat = pt_native.build_scene(pat_model, pat_params)
+        faces_p = pt_setup.sensor_faces(numpy_pat, [18])            # the gauge above the floor sees it
+        reference = pt_integrator.render(numpy_pat, pt_scene.TexelSensor(numpy_pat, faces_p, 3), "light", 150_000, 4,
+                                         seed=SEED)
+        for method in ("light", "path", "bidir"):
+            got = pt_native.render(native_pat, pt_native.texel_sensor(native_pat, faces_p, 3), method, 400_000, 4,
+                                   seed=SEED)
+            assert abs(got["values"].sum() / reference["values"].sum() - 1) < 0.04, (floor_pattern, method)
 numpy_camera = pt_scene.Camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 native_camera = pt_native.camera((0, -250, 150), (0, 0, 20), (0, 0, 1), 40.0, 4, 3)
 for method, samples in (("path", 60_000), ("bidir", 40_000)):       # (bidirectional also finds the bulb's light

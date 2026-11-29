@@ -288,6 +288,23 @@ rauerer Oberfläche würde sie mehr streuen, als die glatte Fläche reflektiert;
 wird dann verkleinert, damit die Energie stimmt. Für rauere Flächen und als exakte Referenz ist die
 rigorose Rechnung mit SpeckleBem vorgesehen.
 
+\subsubsection*{Muster: zwei Materialien über die Fläche}
+\index{Material!Muster}\index{Muster}
+
+Der Block \code{pathtracer.pattern} verteilt zwei Materialien -- \gui{Material a} und
+\gui{Material b}, Namen aus der Tabelle oder von Material-Blöcken -- über die normierten
+Flächenparameter $(u, v)$ jeder Fläche, die ihn als Material trägt: \gui{Pattern} \code{checker}
+(Schachbrett aus \gui{Repeats along u} $\times$ \gui{Repeats along v} Feldern), \code{stripes}
+(\gui{Repeats along u} Streifen quer zu \gui{Stripes across}, Anteil \gui{Share of a} je Streifen)
+oder \code{image} (ein Graubild als PNG oder \code{.npy}: Grauwert = Anteil von a; $u$ nach rechts,
+$v$ nach oben, zwischen den Bildpunkten linear). Der Name des Blocks (\gui{Material name}) wird wie
+jedes Material zugewiesen. Bei jedem Treffer wählt der Path Tracer a mit der Wahrscheinlichkeit des
+Gewichts, sonst b -- im Mittel genau die Mischung, mit jedem Verfahren.
+
+Glas, mattiertes Glas, Detektoren und andere Muster können nicht Teil eines Musters sein. Wie das
+Muster auf einer Fläche liegt, hängt von deren Parametrisierung ab ($u$ und $v$ von 0 bis 1 über
+die Fläche); auf einem Körper hat jede Fläche ihr eigenes $(u, v)$.
+
 \subsubsection*{Lacke: Pigmente in Bindemittel}
 \index{Lack}\index{Pigment}
 
