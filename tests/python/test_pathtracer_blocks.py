@@ -41,7 +41,8 @@ plugin = PathTracerPlugin()
 # ---- the catalogue: four data-only blocks, readable by the engine
 catalogue = plugin.blocks()
 ROUGH = pt_blocks.rough_available()
-expected = list(pt_blocks.TYPES_ALL[:4]) + ([pt_blocks.NK, pt_blocks.TOPOGRAPHY, pt_blocks.ROUGH] if ROUGH else []) \
+expected = list(pt_blocks.TYPES_ALL[:4]) + [pt_blocks.PATTERN] \
+    + ([pt_blocks.NK, pt_blocks.TOPOGRAPHY, pt_blocks.ROUGH] if ROUGH else []) \
     + ([pt_blocks.SPECKLE] if pt_blocks.speckle_available() else []) \
     + ([pt_blocks.PARTICLES, pt_blocks.COATING] if pt_blocks.coating_available() else [])
 assert [e["type"] for e in catalogue] == expected
@@ -206,6 +207,39 @@ try:
     raise AssertionError("not refused")
 except UserError as e:
     assert str(e).startswith("Workflow:") and "no BSDF block" in str(e), e
+
+# ---- pattern blocks (M6): two materials over (u, v) – here the white block material and the table's
+# black, as stripes and as a PNG; the plugin takes them as materials of the table
+import struct  # noqa: E402
+import zlib  # noqa: E402
+
+grey_png = np.array([[255, 0], [0, 255]], dtype=np.uint8)
+raw = b"".join(b"\x00" + bytes(row) for row in grey_png)
+(folder / "board.png").write_bytes(
+    b"\x89PNG\r\n\x1a\n"
+    + b"".join(struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+               for kind, body in ((b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 0, 0, 0, 0)),
+                                  (b"IDAT", zlib.compress(raw)), (b"IEND", b""))))
+patterns = [{"id": "p1", "type": pt_blocks.PATTERN, "params": {"name": "zebra", "a": "white block", "b": "black",
+                                                              "type": "stripes", "repeat_u": 10, "duty": 0.5}},
+            {"id": "p2", "type": pt_blocks.PATTERN, "params": {"name": "tiles", "a": "white block", "b": "black",
+                                                              "type": "image", "file": str(folder / "board.png")}}]
+rows_p = pt_blocks.workflow_patterns(wf(nodes + patterns, links))
+assert [r["name"] for r in rows_p] == ["zebra", "tiles"] and rows_p[1]["pattern"]["image"].shape == (2, 2)
+assert pt_blocks.has_patterns(wf(patterns, [])) and not pt_blocks.has_patterns(wf(nodes, links))
+zebra_model = [{**model[0], "attributes": {"pt.material": "zebra"}}] + model[1:]
+zebra_params = {**params, "workflow_patterns": rows_p}
+assert abs(up_light(zebra_model, zebra_params) / plain - 0.5) < 0.03      # half white block, half black
+cad.wf = wf(nodes + patterns, links)
+p["assign_material"] = "tiles"
+cad.selection = [13]
+assert plugin.set_material(cad) == "1 object(s): material tiles"
+broken = [dict(patterns[1], params={**patterns[1]["params"], "file": str(folder / "none.png")})]
+try:
+    pt_blocks.workflow_patterns(wf(broken, []))
+    raise AssertionError("not refused")
+except pt_blocks.BlockError as e:
+    assert "none.png" in str(e), e
 
 # ---- previews: a sphere in the BSDF, brighter where the sun shines; a material block shows its input
 answer = plugin.preview_block({"node": nodes[1], "type": pt_blocks.MATERIAL, "model": wf(nodes, links)["model"]})

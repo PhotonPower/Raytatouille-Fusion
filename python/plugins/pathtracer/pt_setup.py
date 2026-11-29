@@ -323,6 +323,7 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
     rows = [{**row, "spectrum": parse_values(row.get("spectrum", ""))} for row in params["materials"]]
     for name, table in (params.get("workflow_materials") or {}).items():   # material blocks of the workflow
         rows.append({"name": name, "kind": "tabulated", "table": table, "spectrum": []})
+    rows.extend(params.get("workflow_patterns") or [])                   # pattern blocks (after their parts)
     for row in rows:
         if "table" in row:
             continue

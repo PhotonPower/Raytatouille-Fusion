@@ -7,6 +7,9 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Pattern materials** (ADR 0011, stage M6): the workflow block *pattern* lays two materials over
+  each face – a checker, stripes or a grey image (PNG) – e.g. a print on a paint or worn places on
+  a metal; both kernels (C++ from 0.6.0) and every method.
 - **The luminaire's exit surface glows**: a source with a *Ray file* assigned to the luminaire's exit
   surface makes that surface emit with the rays' angular distribution – path tracing sees the
   Raytatouille luminaire too, and the camera image shows its glowing exit.

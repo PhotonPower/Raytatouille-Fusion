@@ -249,6 +249,16 @@ The spatial variation over the exit stays with the ray set (light tracing, bidir
 too (a 4-D near field) is left until a luminaire needs it. The `pathtracer.render` block is deferred:
 an evaluated block has no access to the CAD model, and the plugin's actions already render it.
 
+## Stage M6, first part (2026-11-29)
+
+Spatial variation as a choice between two materials at each hit, with the probability w(u, v) of a
+pattern over the face's normalised parameters (checker, stripes, grey image): unbiased for every
+method, as the probability depends on the point only (all strategies sample the choice alike); the
+kernels' eval and sample stay as they are (`Materials.pick_pattern` / `Materials::pick`, C++ 0.6.0;
+block `pathtracer.pattern`). Not baked textures of a BSDF as D9 first thought: mixing materials
+covers prints, wear and two-tone surfaces with no new BSDF data. Orientation fields for
+anisotropic BSDFs and sparkle remain open.
+
 ## Answers of the maintainer (2026-11-28)
 
 1. Rough surfaces first: M3 (SpeckleBem) before M4 (hp-FEM particles).

@@ -216,3 +216,8 @@ glows with the rays' angular distribution (`pt_setup.rays_distribution`, theta f
 phi as both kernels measure it; even luminance over the surface), a measured surface source that every
 method sees, also path tracing.
 
+Pattern materials (M6): the block `pathtracer.pattern` names two materials a and b and a pattern over
+the faces' normalised (u, v) – checker, stripes or a grey image (PNG read by `pt_image`, no imaging
+library needed, or .npy). Both kernels resolve it at each hit (`Materials.pick_pattern`; C++ from
+0.6.0): a with the probability w(u, v), else b – unbiased for every method.
+
