@@ -110,8 +110,18 @@ def particles_of(node: dict, inputs: dict):
     n_host = float(params.get("host", 1.5))
     radius_nm = float(params.get("radius", 120.0))
     method = str(params.get("method", "mie")).strip().lower()
+    extraordinary = inputs.get("extraordinary")
+    if method == "hpfem":
+        return hpfem_particle(node, inputs)
     if method == "mie":
+        if extraordinary is not None:                   # uniaxial: three Mie spheres (exact if small)
+            if not hasattr(mt, "birefringent_particle"):
+                raise ValueError("this rtt_fusion has no birefringent particles – update it")
+            return mt.birefringent_particle([nk, nk, extraordinary], n_host, radius_nm * 1e-6, lam)
         return mt.mie_particle(nk, n_host, radius_nm * 1e-6, lam)
+    if extraordinary is not None:
+        raise ValueError("CliffordBem is for isotropic particles: for a birefringent one choose mie (approximation) "
+                         "or hpfem (rigorous, a server job)")
     if method == "cliffordbem":
         if not cliffordbem_available():
             raise ValueError("CliffordBem (package cliffordbem) is not installed in the plugin's Python")
@@ -120,7 +130,46 @@ def particles_of(node: dict, inputs: dict):
         mesh = cbem.particle_mesh(shape, radius_nm / 1000.0, int(params.get("level", 3)),
                                   str(params.get("file", "")).strip())
         return cbem.particle_scatter(mesh, nk, n_host, lam, orientations=int(params.get("orientations", 26)))
-    raise ValueError(f"method {method!r}: mie or cliffordbem")
+    raise ValueError(f"method {method!r}: mie, cliffordbem or hpfem")
+
+
+def hpfem_available() -> bool:
+    """Whether RTT-Fusion has the hp-FEM particle adapter (R36h)."""
+    try:
+        from rtt_fusion.adapters import hpfem_particle  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def particle_job_of(node: dict, inputs: dict):
+    """The hp-FEM job of a pathtracer.particles block (RTT-Fusion's ParticleJob): ordinary index
+    twice, the extraordinary one (or the ordinary again: isotropic) along the third axis."""
+    from rtt_fusion.adapters import hpfem_particle as hp
+    params = node.get("params") or {}
+    nk = inputs.get("nk")
+    if nk is None:
+        raise ValueError("the input nk (the particles' material) is needed")
+    ne = inputs.get("extraordinary") or nk
+    lam = tuple(v / 1000.0 for v in sorted(_numbers(params.get("wavelengths", "450, 550, 650"), "wavelengths")))
+    return hp.ParticleJob((nk, nk, ne), float(params.get("host", 1.5)), float(params.get("radius", 120.0)) / 1000.0,
+                          lam, orientations=int(params.get("orientations", 26)), cells=int(params.get("cells", 2)),
+                          order=int(params.get("order", 3)))
+
+
+def hpfem_particle(node: dict, inputs: dict):
+    """The particle of the finished hp-FEM runs in the block's folder – if they belong to its job."""
+    if not hpfem_available():
+        raise ValueError("hp-FEM particles need RTT-Fusion with adapters.hpfem_particle (R36h)")
+    from pathlib import Path
+
+    from rtt_fusion.adapters import hpfem_particle as hp
+    job = particle_job_of(node, inputs)
+    folder = str((node.get("params") or {}).get("folder", "")).strip()
+    if not folder or not (Path(folder) / "job.json").exists():
+        raise ValueError("no hp-FEM results yet: choose a job folder, write the job with the block's action "
+                         "\"hp-FEM: write job\", run it on a server and copy the folder back")
+    return hp.particle_from_runs(folder, fingerprint=job.fingerprint())
 
 
 def coating_of(node: dict, inputs: dict):
@@ -411,11 +460,14 @@ def coating_types() -> list:
     """Particles and coatings (R36e)."""
     from rtt_fusion.graph.model import Category, NodeType, ParamSpec, data_in, data_out
     return [
-        NodeType(PARTICLES, Category.DATA, (data_in("nk", "nk", "Material"), data_out("particles", "particles",
-                                                                                         "Particles")), (
-            ParamSpec("method", "choice", "mie", options=("mie", "cliffordbem"), label="Method",
-                      description="mie: spheres, exact; cliffordbem: spheres or Gmsh bodies, averaged over "
-                                  "orientations (boundary elements)"),
+        NodeType(PARTICLES, Category.DATA, (data_in("nk", "nk", "Material"),
+                                            data_in("extraordinary", "nk", "Extraordinary n, k"),
+                                            data_out("particles", "particles", "Particles")), (
+            ParamSpec("method", "choice", "mie", options=("mie", "cliffordbem", "hpfem"), label="Method",
+                      description="mie: spheres, exact (birefringent: three Mie spheres, an approximation exact for "
+                                  "small ones); cliffordbem: spheres or Gmsh bodies, averaged over orientations "
+                                  "(boundary elements); hpfem: birefringent spheres, rigorous (finite elements, a "
+                                  "server job – action \"hp-FEM: write job\")"),
             ParamSpec("radius", "number", 120.0, unit="nm", minimum=1.0, label="Radius",
                       description="sphere radius; for a Gmsh body the scale of its file in µm is kept"),
             ParamSpec("host", "number", 1.5, minimum=1.0, label="Host index",
@@ -424,10 +476,17 @@ def coating_types() -> list:
             ParamSpec("shape", "choice", "sphere", options=("sphere", "gmsh"), label="Shape (CliffordBem)"),
             ParamSpec("file", "file", "", label="Gmsh body (CliffordBem)", description="lengths in µm"),
             ParamSpec("level", "integer", 3, minimum=1, maximum=5, label="Mesh level (CliffordBem sphere)"),
-            ParamSpec("orientations", "integer", 26, minimum=1, maximum=26, label="Orientations (CliffordBem)",
-                      description="1, 6, 14 or 26 (Lebedev)"),),
-            through=(("particles", ("nk",)),),
-            description="How one particle scatters: Mie or CliffordBem (orientation-averaged)"),
+            ParamSpec("orientations", "integer", 26, minimum=1, maximum=26, label="Orientations (CliffordBem, hp-FEM)",
+                      description="1, 6, 14 or 26 (Lebedev)"),
+            ParamSpec("cells", "integer", 2, minimum=1, maximum=8, label="Cells per radius (hp-FEM)",
+                      description="at least; raised where the wavelength needs more"),
+            ParamSpec("order", "integer", 3, minimum=1, maximum=5, label="Element order (hp-FEM)"),
+            ParamSpec("folder", "text", "", label="Job folder (hp-FEM)",
+                      description="where the action \"hp-FEM: write job\" writes the job and where the results "
+                                  "copied back from the server are read"),),
+            through=(("particles", ("nk", "extraordinary")),),
+            description="How one particle scatters: Mie, CliffordBem or hp-FEM (orientation-averaged); "
+                        "birefringent with an extraordinary index"),
         NodeType(COATING, Category.DATA, (data_in("binder", "nk", "Binder"), data_in("particles", "particles",
                                                                                      "Particles"),
                                           data_in("metal", "nk", "Substrate n, k"),
@@ -509,6 +568,31 @@ def _inputs(node: dict, nodes: dict, links: list, memo: dict, stack: tuple = ())
             if src is not None and src.get("type") in PRODUCERS and not src.get("muted"):
                 out[str(to[1])] = _resolve(src, nodes, links, memo, stack)
     return out
+
+
+def write_particle_job(workflow: dict, target: dict) -> str:
+    """Writes the hp-FEM job of the particles block `target` ({"block", "scope"}); returns a message."""
+    from rtt_fusion.adapters import hpfem_particle as hp
+    model = (workflow or {}).get("model") or {}
+    for nodes_list, links in _containers(model):
+        node = next((n for n in nodes_list if str(n.get("id")) == str(target.get("block"))), None)
+        if node is None:
+            continue
+        nodes = {str(n.get("id")): n for n in nodes_list}
+        try:
+            job = particle_job_of(node, _inputs(node, nodes, links, {}))
+        except BlockError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise BlockError(f"block {node.get('name') or node.get('id')}: {e}") from None
+        folder = str((node.get("params") or {}).get("folder", "")).strip()
+        if not folder:
+            raise BlockError("choose the block's job folder first (parameter Job folder)")
+        hp.write_job(job, folder)
+        return (f"hp-FEM job: {len(job.wavelengths)} wavelength(s) × {job.orientations} orientations in {folder} – on "
+                f"the server: python {hp.SCRIPT} in that folder (minutes to hours and several GB per wavelength), "
+                "then copy the folder back")
+    raise BlockError(f"the block {target.get('block')} is gone – check the workflow")
 
 
 def write_speckle_job(workflow: dict, target: dict) -> str:

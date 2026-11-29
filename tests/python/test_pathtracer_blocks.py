@@ -465,6 +465,56 @@ if pt_blocks.coating_available():
             raise AssertionError("not refused")
         except pt_blocks.BlockError as e:
             assert "not both" in str(e), e
+    # birefringent pigments (M4b): an extraordinary index makes the particle uniaxial – Mie gives the
+    # three-sphere approximation, hp-FEM the rigorous result as a server job
+    if pt_blocks.hpfem_available():
+        import json as _json
+
+        from rtt_fusion.adapters import hpfem_particle as hp
+        calcite = paint + [{"id": "ne", "type": pt_blocks.NK, "params": {"n": 2.9, "k": 0.0}}]
+        calcite_links = paint_links + [{"from": ["ne", "nk"], "to": ["pig", "extraordinary"]}]
+        biref = pt_blocks.workflow_materials(wf(calcite, calcite_links))["white paint"]
+        ne_index = material.RefractiveIndex(np.array([0.55]), np.array([2.9]), np.array([0.0]))
+        direct_b = ct.coating(binder, material.birefringent_particle([tio2, tio2, ne_index], 1.5, 1.2e-4,
+                                                                     np.array([0.45, 0.55, 0.65])),
+                              0.1, 0.03, 0.1, np.deg2rad(np.arange(0.0, 90.0, 5.0)),
+                              np.deg2rad(np.linspace(0, 90, 31)), np.deg2rad(np.linspace(0, 180, 61)))
+        assert np.allclose(biref.brdf, direct_b.brdf, rtol=1e-10, atol=0)
+        assert not np.allclose(biref.brdf, paint_bsdf.brdf, rtol=1e-3)            # the birefringence counts
+        clifford = [dict(n, params={**n["params"], "method": "cliffordbem"}) if n["id"] == "pig" else n for n in calcite]
+        try:
+            pt_blocks.workflow_materials(wf(clifford, calcite_links))
+            raise AssertionError("not refused")
+        except pt_blocks.BlockError as e:
+            assert "isotropic" in str(e), e
+        hp_folder = folder / "hpfem job"
+        rigorous = [dict(n, params={**n["params"], "method": "hpfem", "orientations": 6, "folder": str(hp_folder)})
+                    if n["id"] == "pig" else n for n in calcite]
+        try:
+            pt_blocks.workflow_materials(wf(rigorous, calcite_links))
+            raise AssertionError("no results yet")
+        except pt_blocks.BlockError as e:
+            assert "hp-FEM: write job" in str(e), e
+        message = plugin.hpfem_job(type("Ctx", (), {"workflow": lambda self: wf(rigorous, calcite_links),
+                                                     "target": {"block": "pig"}})())
+        assert "3 wavelength(s) × 6 orientations" in message and (hp_folder / hp.SCRIPT).exists(), message
+        job_d = _json.loads((hp_folder / "job.json").read_text())
+        x, wx = np.polynomial.legendre.leggauss(31)
+        for case in job_d["cases"]:                      # results as the server writes them (made up here)
+            intensity = 1e-14 * (1 + x) ** 2
+            out = hp_folder / "cases" / case["folder"]
+            out.mkdir(parents=True)
+            out.joinpath("result.json").write_text(_json.dumps({
+                "mu": x.tolist(), "intensity_m2_sr": intensity.tolist(), "sigma_ext_m2": 0.0,
+                "sigma_sca_m2": 2 * np.pi * float(wx @ intensity), "dofs": 1, "fingerprint": job_d["fingerprint"]}))
+        from_server = pt_blocks.workflow_materials(wf(rigorous, calcite_links))["white paint"]
+        assert from_server.brdf is not None and from_server.scattered_reflectance()[0].mean() > 0.3
+        changed = [dict(n, params={**n["params"], "order": 2}) if n["id"] == "pig" else n for n in rigorous]
+        try:
+            pt_blocks.workflow_materials(wf(changed, calcite_links))
+            raise AssertionError("not refused")
+        except pt_blocks.BlockError as e:
+            assert "another job" in str(e), e
 else:
     print("rtt_fusion without coatings (R36e): coatings skipped")
 print("ok")

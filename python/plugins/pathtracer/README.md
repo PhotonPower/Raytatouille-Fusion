@@ -228,3 +228,9 @@ substrate stays specular (rtt_fusion `coating.coating`, R36f).
 The coating's surface can be rough (parameter `roughness`, GGX α: about 0.1 satin, 0.3 matt;
 rtt_fusion R36g, lossless).
 
+Birefringent pigments (M4b): the particles block's input `extraordinary` (an nk block) makes the
+particle uniaxial (`nk` the ordinary index). Method mie: three Mie spheres (rtt_fusion
+`material.birefringent_particle`, exact for small particles); method hpfem: rigorous with hp-FEM,
+orientation-averaged, as a server job (action "hp-FEM: write job", `adapters.hpfem_particle`;
+results read back from the job folder).
+

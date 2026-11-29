@@ -258,8 +258,14 @@ and is moved, in closed form, from the diffuse kernel into the coherent reflecta
 over polished metal stays a mirror (RTT-Fusion R36f, MT19–MT21). A BSDF substrate is used as given
 for light from air. Rough top surface: GGX microfacets of roughness α as four interface operators
 (each column scaled to its direction's exact flux; what single scattering on the facets loses is
-given back, so the interface stays lossless – RTT-Fusion R36g, MT22–MT23). Open in M4b:
-birefringent particles (hp-FEM).
+given back, so the interface stays lossless – RTT-Fusion R36g, MT22–MT23). Birefringent
+particles: uniaxial spheres (ordinary index twice, extraordinary once), as three Mie spheres
+(exact in the Rayleigh limit: the polarisability tensor is diagonal in the crystal frame) or with
+hp-FEM averaged over Lebedev orientations – a server job like SpeckleBem's, as a well resolved
+3-D finite-element run needs a few 10⁵ unknowns per wavelength (RTT-Fusion R36h, MT24–MT26).
+The hp-FEM comparisons (Mie, Rayleigh limit; MT26) need a server run and are still pending –
+until then the hp-FEM path is unvalidated. Bodies other than spheres in hp-FEM (Gmsh) remain
+open.
 
 ## Stage M6, first part (2026-11-29)
 
