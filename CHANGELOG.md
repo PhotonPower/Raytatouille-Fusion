@@ -15,6 +15,16 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   calibration of V on a normal, from the model or ideal; both stacks read at the carrier frequency
   itself. *Set up EHT*: the paper's gold grating on quartz glass with a quartz normal (H 25 nm off on
   gold, h within 0.1 nm).
+- **Confocal microscopy plugin** (`confocal`): a point-scanning confocal microscope with a z-scan,
+  built on an objective's Raytatouille system (e.g. the Zeiss 100×/0.95 of DE 103 16 415 A1).
+  Block *confocal.objective* (pupil, best focus, wavefront, axial FWHM), *confocal.scan* with two
+  models – the **pupil model** (the axial response of a tilted plane mirror for an ideal pinhole,
+  each pixel from its local height and slope: a whole field in seconds) and the **ray model** (the
+  double pass over the real topography along a line: curvature and edges in) – and
+  *confocal.height_map* (parabola, centroid, peak, sinc² fit); the comparison is *kli.compare*.
+  Action *Set up confocal scan* measures the sample of the workflow's interferometer. On the
+  Linnik's sample: 0.5 nm rms (pupil model), the rays show the bump 6 nm lower and the groove
+  9 nm shallower (curvature).
 - **White-light interferometry plugin** (`kli`, concept KL-Interferometrie of RTT-Fusion): the
   height map of a sample from the z-scan of a short-coherence interferometer in the node workflow
   (block *kli.height_map*: envelope centroid or peak, frequency-domain phase, envelope + phase;

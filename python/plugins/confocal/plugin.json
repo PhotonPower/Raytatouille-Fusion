@@ -1,0 +1,9 @@
+{
+  "id": "confocal",
+  "name": "Confocal microscopy",
+  "version": "0.1.0",
+  "api": 1,
+  "entry": "confocal_plugin:ConfocalPlugin",
+  "requires": ["numpy", "scipy", "raytatouille>=1.0", "rtt_fusion>=0.6.1 (rtt-fusion)"],
+  "description": "Point-scanning confocal microscopy with a z-scan, from the objective's Raytatouille system: the axial response of the pinhole (pupil model: the whole field from local height and slope; rays: the double pass over the topography along a line), the height map and the comparison with the topography (kli.compare)."
+}
