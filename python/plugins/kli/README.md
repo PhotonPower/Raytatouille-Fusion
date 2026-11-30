@@ -32,7 +32,7 @@ blocks need RTT-Fusion with height maps (`graph.heightmap`, after 0.6.1).
 
 | Type | In → out | |
 |---|---|---|
-| `kli.height_map` | scan (`result`) → height (`height_map`), contrast (image view) | height per pixel; `method`: `envelope_centroid`, `envelope_peak`, `phase` (frequency domain), `envelope_phase`; pixels that are dark, not lit in every position (`edge`), of low contrast (`min_contrast`) or with fringes at an end of the scan get NaN; `file`: save heights, contrast and stack as `.npz` |
+| `kli.height_map` | scan (`result`) → height (`height_map`), contrast (image view) | height per pixel; `method`: `envelope_centroid`, `envelope_peak`, `phase` (frequency domain), `envelope_phase`; pixels that are dark, at the edge of the light (below 80 % of their brightest neighbour), with fringes at an end of the scan, not lit in every position (background falls by more than `edge`), of low contrast (`min_contrast`) or – phase methods – of uncertain fringe order (envelope and phase more than a quarter fringe apart) get NaN; `file`: save heights, contrast and stack as `.npz` |
 | `kli.correlogram` | scan → curves | signal and envelope at (u, v) on the camera, `size` × `size` averaged |
 | `kli.compare` | height, reference (`height_map`, optional) → difference (`height_map`), profile | piston (and with `tilt` the plane) removed; rms and peak-to-valley in the profile's title; the reference from the input, from `grid` (Set topography) or a file (nm, centred, `pitch`) |
 
@@ -51,6 +51,14 @@ reference cases a–e of the concept against closed forms (plane, tilt to 1 %, b
 fringe period λ/2 and λ/(2 cos θ)), equidistant wavenumbers and their repetition, dropped
 pixels, the blocks through the engine's remote evaluator, the actions on a Linnik-like workflow,
 and a Michelson computed by the real engine with a tilted mirror (slope to 1 %, plane to 1 nm).
+
+## Checked on the concept's Linnik
+
+`wli_linnik_de10316415.rttf` (NA 0.95, 61 positions over ±1.5 µm, magnification −100, a 200 nm
+bump and a 100 nm groove): 80 % of the lit pixels get a height, 92 % on bump and groove; the
+deviation from the topography (rms, mean removed) is 1.0 nm with `phase` and `envelope_phase`,
+9 nm with the envelope methods, no fringe-order jumps. With the 15 weighted wavelengths of *Set
+spectrum* instead of the example's 9 unweighted ones: 1.3 nm and 10–12 nm.
 
 ## Not yet
 

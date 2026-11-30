@@ -98,11 +98,30 @@ Beleuchtung schon: die Phasenverfahren brauchen keine Aperturkorrektur. Der Phas
 bei der Reflexion hängt aber vom Material ab -- an einem Übergang zwischen zwei Materialien
 messen die Phasenverfahren ihn als Höhenstufe, die Hüllkurve kaum.
 
-Ein Pixel bekommt keine Höhe, wenn es dunkel ist, wenn seine Streifen an einem Ende des Scans
-liegen, wenn sein Hintergrund (eine Parabel in $z$, nach kleinsten Quadraten) über den Scan um mehr
-als \param{edge} schwankt -- es ist nicht in jeder Stellung voll beleuchtet -- oder wenn sein
-Streifenkontrast (Spitze der Hüllkurve durch den mittleren Hintergrund) unter
-\param{min\_contrast} liegt. Das Protokoll nennt, wie viele Pixel aus welchem Grund fehlen.
+Ein Pixel bekommt keine Höhe, wenn es
+\begin{itemize}
+  \item dunkel ist (unter 0,1\,\% des hellsten Pixels),
+  \item \emph{am Rand des Lichts} liegt: sein Hintergrund (eine Parabel in $z$, nach kleinsten
+    Quadraten) erreicht keine 80\,\% seines hellsten Nachbarn -- der Rand des Leuchtfelds schneidet
+    es an,
+  \item seine Streifen an einem Ende des Scans liegen,
+  \item \emph{nicht in jeder Stellung beleuchtet} ist: sein Hintergrund fällt irgendwo im Scan um
+    mehr als \param{edge} unter sein Maximum (das Bild der Leuchtfeldblende verschwimmt, während
+    die Probe aus dem Fokus fährt),
+  \item sein Streifenkontrast (Spitze der Hüllkurve durch den mittleren Hintergrund) unter
+    \param{min\_contrast} liegt, oder
+  \item -- bei den Phasenverfahren -- seine \emph{Streifenordnung unsicher} ist: Hüllkurve und
+    Phase liegen mehr als eine Viertel-Streifenperiode auseinander.
+\end{itemize}
+Das Protokoll nennt, wie viele Pixel aus welchem Grund fehlen.
+
+\paragraph{Am Beispiel geprüft.} Der Linnik \datei{wli\_linnik\_de10316415.rttf} (NA 0,95, 61
+Stellungen über $\pm 1{,}5$\,µm, Maßstab $-100$) mit Kuppe (200\,nm) und Rille (100\,nm): Von den
+beleuchteten Pixeln bekommen gut 80\,\% eine Höhe, auf Kuppe und Rille 92\,\%. Die Abweichung von
+der Topografie (RMS, nach Abzug des Mittelwerts) beträgt mit \code{phase} und
+\code{envelope\_phase} 1,0\,nm, mit den Hüllkurven-Verfahren 9\,nm; keine Sprünge der
+Streifenordnung. Mit 15 Wellenlängen nach \gui{Set spectrum} statt der 9 ungewichteten des Beispiels
+sind es 1,3 und 10--12\,nm.
 
 \section{Blöcke}\label{sec:wli-bloecke}
 

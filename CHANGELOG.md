@@ -17,6 +17,15 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   behind a sweep. Needs RTT-Fusion with height maps (after 0.6.1) for the blocks. Manual chapter
   *Weißlicht-Interferometrie*.
 
+### Fixed
+- **White-light interferometry: pixels without height** – the edge test dropped half of the lit
+  pixels of the concept's Linnik, among them the tops of its bump and groove: the image of the
+  field stop blurs while the sample moves out of focus, and a 5 % change of the background was
+  too strict. A pixel is now dropped when its background *falls* by more than `edge` (default
+  0.3) of its maximum, when it lies at the edge of the light (below 80 % of its brightest
+  neighbour) or – phase methods – when envelope and phase disagree on the fringe order. On the
+  Linnik: 80 % of the lit pixels with height instead of 43 %, 1.0 nm rms deviation (phase).
+
 ## [1.4.0] - 2026-11-30
 
 ### Added

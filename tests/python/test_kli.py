@@ -144,23 +144,34 @@ _, e_na = heights(ks.scan_of(Z, synthetic(-topo, Z, LAM, W, cos_t=np.sqrt(1 - (n
 assert e_na.valid.all()
 assert abs(ks.mean_cos(0.8) - (2 / 3) * (1 - 0.6 ** 3) / 0.64) < 1e-12 and ks.mean_cos(0.0) == 1.0
 
-# ---- pixels without height: dark, not lit in every position, low contrast, fringes at the scan's end
+# ---- pixels without height: dark, at the edge of the light, fringes at the scan's end, not lit in
+# every position, low contrast, fringe order uncertain (phase methods)
 bg = np.ones((len(Z), NY, NX))
 bg[:, :, 0] = 0.0  # dark column
-bg[:, 1, :] = np.linspace(1.0, 0.5, len(Z))[:, None]  # row 1: the light fades over the scan
+bg[:, 1, :] = np.linspace(1.0, 0.65, len(Z))[:, None]  # row 1: the light falls by 35 % over the scan
+bg[:, 12, 12] = 0.5  # half as bright as its neighbours: cut by the edge of the light
 zs = np.zeros((NY, NX))
 zs[5, 5] = Z[-1]  # equal paths at the very end
 frames = synthetic(zs, Z, LAM, W, background=bg)
 frames = [f.copy() for f in frames]
 low = synthetic(np.zeros((1, 1)), Z, LAM, W, contrast=0.2)
-for f, g in zip(frames, low):
+flipped = synthetic(np.zeros((1, 1)), Z, LAM, W, contrast=-1.0)  # a phase jump of π: same envelope
+for f, g, h in zip(frames, low, flipped):
     f[7, 7] = g[0, 0]
-ev = ks.evaluate(ks.scan_of(Z, frames, EXTENT), "envelope_centroid")
-assert not ev.valid[:, 0].any() and not ev.valid[1, 1:].any() and not ev.valid[5, 5] and not ev.valid[7, 7]
-assert ev.dropped["dark"] == NY - 1 and ev.dropped["not lit in every position"] == NX  # (1, 0) fades
-assert ev.dropped["low contrast"] == 1 and ev.dropped["fringes at the end of the scan"] == 1
+    f[15, 15] = h[0, 0]
+scan_v = ks.scan_of(Z, frames, EXTENT)
+ev = ks.evaluate(scan_v, "envelope_centroid")
+assert not ev.valid[:, 0].any() and not ev.valid[1, :].any() and not ev.valid[5, 5] and not ev.valid[7, 7]
+assert not ev.valid[12, 12] and ev.valid[15, 15] and ev.valid[11, 12] and ev.valid[2, 3]
+assert ev.dropped["dark"] == NY - 1 and ev.dropped["not lit in every position"] == NX  # (1, 0) falls
+assert ev.dropped["at the edge of the light"] == 1 and ev.dropped["low contrast"] == 1
+assert ev.dropped["fringes at the end of the scan"] == 1 and ev.dropped["fringe order uncertain"] == 0
 assert abs(ev.contrast[7, 7] - 0.2) < 0.02 and abs(ev.contrast[3, 3] - 1.0) < 0.02
 assert "without height" in ev.note() and np.isnan(ev.zero[7, 7])
+for method in ("phase", "envelope_phase"):  # the phase is off by half a fringe from the envelope
+    ev = ks.evaluate(scan_v, method)
+    assert not ev.valid[15, 15] and ev.dropped["fringe order uncertain"] == 1, (method, ev.dropped)
+assert ks.evaluate(scan_v, "phase", edge=0.4).dropped["not lit in every position"] == 0
 
 # ---- camera → sample: magnification −2 turns both axes, mirror x
 vals = np.arange(6.0).reshape(2, 3)

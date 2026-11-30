@@ -25,8 +25,17 @@ Methods (`evaluate`):
 The fringe frequency q is read from the data (it already contains cos θ), so the phase methods
 need no aperture factor. The trend of a pixel (its incoherent background, a quadratic in z fitted
 by least squares – the fringes average out) gives the contrast (envelope peak over mean
-background) and the edge test (a pixel whose background changes by more than `edge` of its mean
-over the scan is not lit in every position).
+background).
+
+A pixel gets no height when it is dark; at the edge of the light (its background below 80 % of that
+of its brightest neighbour: a pixel the edge of the illuminated field cuts); when its fringes lie
+at an end of the scan; when it is not lit in every position (its background falls somewhere in
+the scan by more than `edge` of its maximum – the image of the field stop blurs while the sample
+moves out of focus); when its contrast is below `min_contrast`; and, for the phase methods, when
+the fringe order is uncertain (envelope and phase differ by more than a quarter of a fringe).
+The thresholds were chosen on the Linnik of the concept (NA 0.95, scan ±1.5 µm): there the edge
+pixels are the only ones whose fringe order fails, and the blur of the field edge changes the
+background of the outer field by 10–50 %, of the inner one by about 1 %.
 """
 
 from __future__ import annotations
@@ -189,8 +198,20 @@ def _fine(z0, coarse, a, q0):
     return np.where(q0 > 0, z0 + (2 * np.pi * m - a) / q, coarse)
 
 
+#: a pixel whose background is below this share of its brightest neighbour's is cut by the edge of the light
+#: (on the Linnik of the concept: good pixels reach 0.91 or more, the cut ones 0.39 … 0.8)
+EDGE_OF_LIGHT = 0.8
+
+
+def _brightest_neighbour(mean: np.ndarray) -> np.ndarray:
+    """The largest value of the 3 × 3 neighbourhood of every pixel (the pixel included)."""
+    padded = np.pad(mean, 1, mode="edge")
+    ny, nx = mean.shape
+    return np.max([padded[1 + a:1 + a + ny, 1 + b:1 + b + nx] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
+
+
 def evaluate(scan: Scan, method: str = "envelope_centroid", threshold: float = 0.25,
-             min_contrast: float = 0.5, edge: float = 0.05) -> Evaluation:
+             min_contrast: float = 0.5, edge: float = 0.3) -> Evaluation:
     """Positions of equal paths z* (mm) for every pixel of a scan, with contrast and validity."""
     if method not in METHODS:
         raise SignalError(f"method {method!r}: one of {', '.join(METHODS)}")
@@ -202,10 +223,13 @@ def evaluate(scan: Scan, method: str = "envelope_centroid", threshold: float = 0
     power = env * env
     mean = background.mean(axis=0)
     brightest = float(mean.max()) if mean.size else 0.0
-    lit = mean > 1e-6 * brightest if brightest > 0 else np.zeros_like(mean, dtype=bool)
+    lit = mean > 1e-3 * brightest if brightest > 0 else np.zeros_like(mean, dtype=bool)
     safe = np.where(lit, mean, 1.0)
     contrast = np.where(lit, np.clip(env.max(axis=0) / safe, 0.0, 1.0), 0.0)
-    swing = np.where(lit, np.ptp(background, axis=0) / safe, np.inf)
+    lowest, highest = background.min(axis=0), background.max(axis=0)
+    fall = np.where(lit, 1.0 - lowest / np.where(highest > 0, highest, 1.0), np.inf)
+    rim = mean < EDGE_OF_LIGHT * _brightest_neighbour(mean.reshape(ny, nx)).reshape(-1)
+    order_ok = np.ones_like(lit)
 
     if method == "envelope_centroid":
         zero = _envelope_centroid(scan.z, power, threshold)
@@ -220,19 +244,23 @@ def evaluate(scan: Scan, method: str = "envelope_centroid", threshold: float = 0
             zref = np.full(sig.shape[1], 0.5 * (scan.z[0] + scan.z[-1]))
             coarse, a, q0 = _phase_fit(scan.z, ac, threshold, zref)
         zero = _fine(zref, coarse, a, q0)
+        envelope = zref if method == "envelope_phase" else _envelope_centroid(scan.z, power, threshold)
+        quarter = np.where(q0 > 0, 0.5 * np.pi / np.where(q0 > 0, q0, 1.0), 0.0)  # a quarter fringe
+        order_ok = np.abs(zero - envelope) <= quarter
 
     # fringes at an end of the scan first (the envelope there above half its peak): half a packet
     # also spoils the background's fit
     top = power.max(axis=0)
     inside = (power[0] < 0.5 * top) & (power[-1] < 0.5 * top) & (zero >= scan.z[0]) & (zero <= scan.z[-1])
-    steady = swing <= edge
-    dropped = {
-        "dark": int((~lit).sum()),
-        "fringes at the end of the scan": int((lit & ~inside).sum()),
-        "not lit in every position": int((lit & inside & ~steady).sum()),
-        "low contrast": int((lit & inside & steady & (contrast < min_contrast)).sum()),
-    }
-    valid = lit & inside & steady & (contrast >= min_contrast)
+    steady = fall <= edge
+    dropped = {}
+    left = np.ones_like(lit)
+    for why, ok in (("dark", lit), ("at the edge of the light", ~rim), ("fringes at the end of the scan", inside),
+                    ("not lit in every position", steady), ("low contrast", contrast >= min_contrast),
+                    ("fringe order uncertain", order_ok)):
+        dropped[why] = int((left & ~ok).sum())
+        left &= ok
+    valid = left
     return Evaluation(np.where(valid, zero, np.nan).reshape(ny, nx), contrast.reshape(ny, nx),
                       valid.reshape(ny, nx), dropped)
 

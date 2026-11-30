@@ -995,7 +995,7 @@ Schritte) zu einer Höhenkarte auf der Probe aus (\autoref{sec:wli-verfahren}).
 \param{method} & Auswahl & envelope\_centroid & -- & \code{envelope\_centroid}, \code{envelope\_peak}, \code{phase}, \code{envelope\_phase}. \\
 \param{threshold} & Zahl & 0,25 & 0,01 … 0,99 & Anteil der Spitze der Hüllkurve (Leistung), ab dem eine Stellung in den Schwerpunkt eingeht; bei den Phasenverfahren: des Spektrums. \\
 \param{min\_contrast} & Zahl & 0,5 & 0 … 1 & Pixel mit geringerem Streifenkontrast bekommen keine Höhe. \\
-\param{edge} & Zahl & 0,05 & 0 … 1 & Pixel, deren Hintergrund über den Scan um mehr als diesen Anteil schwankt, bekommen keine Höhe. \\
+\param{edge} & Zahl & 0,3 & 0 … 1 & Pixel, deren Hintergrund irgendwo im Scan um mehr als diesen Anteil unter sein Maximum fällt, bekommen keine Höhe. \\
 \param{magnification} & Zahl & 1 & -- & Kamera → Probe; negativ für ein umgekehrtes Bild. \\
 \param{flip\_x} & Ja/Nein & nein & -- & Bild gespiegelt (z.\,B. durch einen Strahlteiler). \\
 \param{sign} & Auswahl & minus\_sag & -- & \code{minus\_sag}: Höhe zum Licht hin ($-$Pfeilhöhe, $+z^*$); \code{sag}: die Pfeilhöhe. \\
