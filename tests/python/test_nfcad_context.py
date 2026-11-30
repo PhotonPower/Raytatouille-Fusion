@@ -14,8 +14,8 @@ class OlderHost:
         self.wf, self.sets = wf, 0
 
     def request(self, method, args):
-        if method == "workflow.fields":
-            raise RuntimeError("unknown method workflow.fields")
+        if method in ("workflow.fields", "materials.set"):
+            raise RuntimeError(f"unknown method {method}")
         if method == "workflow.get":
             return self.wf
         if method == "workflow.set":
@@ -38,4 +38,20 @@ assert nodes[0]["fields"] == fields and nodes[0]["params"] == {"f": 50}
 assert all(v["nodes"][0]["fields"] == fields for v in nodes[1]["variants"].values())
 assert ctx.set_block_fields(blocks) == 0 and ctx._host.sets == 1  # unchanged: not written again
 assert ctx.set_block_fields([]) == 0
+
+# set_materials: False with a CAD before 1.4 (no request materials.set); names become {"name": …}
+ctx._host = OlderHost({})
+assert ctx.set_materials(["white"]) is False
+
+
+class Host14:
+    def request(self, method, args):
+        assert method == "materials.set"
+        self.got = args
+        return 1
+
+
+ctx._host = Host14()
+assert ctx.set_materials(["white", {"name": "glass", "kind": "glass"}]) is True
+assert ctx._host.got == {"materials": [{"name": "white"}, {"name": "glass", "kind": "glass"}]}
 print("nfcad context ok")

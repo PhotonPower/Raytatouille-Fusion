@@ -3,6 +3,7 @@
 #include <QColorDialog>
 #include <QGridLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -18,7 +19,7 @@
 namespace nfcad::ui {
 
 namespace {
-enum Column { kName = 0, kLock = 1, kColor = 2 };
+enum Column { kName = 0, kLock = 1, kColor = 2, kMaterial = 3 };
 constexpr int kLayerIdRole = Qt::UserRole + 1;
 
 QIcon swatch(const QColor& c) {
@@ -61,8 +62,10 @@ LayerPanel::LayerPanel(document::Document* doc, document::Selection* selection, 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(4, 4, 4, 4);
   tree_ = new QTreeWidget(this);
-  tree_->setColumnCount(3);
-  tree_->setHeaderLabels({tr("Layer"), tr("Lock"), tr("Colour")});
+  tree_->setColumnCount(4);
+  tree_->setHeaderLabels({tr("Layer"), tr("Lock"), tr("Colour"), tr("Material")});
+  tree_->headerItem()->setToolTip(kMaterial, tr("The material of the layer's objects that have none of their own "
+                                                "(Properties: By layer); double-click to choose"));
   tree_->headerItem()->setToolTip(kName, tr("Check box: visible; bold: the current layer (new objects go there)"));
   tree_->headerItem()->setToolTip(kLock, tr("Locked: the objects are shown but cannot be selected or changed"));
   tree_->setRootIsDecorated(false);
@@ -73,6 +76,7 @@ LayerPanel::LayerPanel(document::Document* doc, document::Selection* selection, 
   tree_->header()->setSectionResizeMode(kName, QHeaderView::Stretch);
   tree_->header()->setSectionResizeMode(kLock, QHeaderView::ResizeToContents);
   tree_->header()->setSectionResizeMode(kColor, QHeaderView::ResizeToContents);
+  tree_->header()->setSectionResizeMode(kMaterial, QHeaderView::ResizeToContents);
   layout->addWidget(tree_);
 
   auto* buttons = new QGridLayout;
@@ -133,6 +137,8 @@ void LayerPanel::rebuild() {
     item->setToolTip(kLock, tr("Locked: the objects are shown but cannot be selected or changed"));
     item->setIcon(kColor, swatch(l.color));
     item->setToolTip(kColor, tr("Double-click to change the colour"));
+    item->setText(kMaterial, l.material);
+    item->setToolTip(kMaterial, tr("Double-click to choose the material of the layer's objects"));
     if (l.id == doc_->currentLayer()) {
       QFont bold = item->font(kName);
       bold.setBold(true);
@@ -176,12 +182,32 @@ void LayerPanel::onItemDoubleClicked(QTreeWidgetItem* item, int column) {
     tree_->editItem(item, kName);
     return;
   }
+  if (column == kMaterial) {
+    chooseMaterial(static_cast<document::LayerId>(item->data(kName, kLayerIdRole).toUInt()));
+    return;
+  }
   if (column != kColor) return;
   const auto id = static_cast<document::LayerId>(item->data(kName, kLayerIdRole).toUInt());
   const document::Layer* l = doc_->layer(id);
   if (l == nullptr) return;
   const QColor c = QColorDialog::getColor(l->color, this, tr("Layer colour"));
   if (c.isValid()) doc_->setLayerColor(id, c);
+}
+
+void LayerPanel::chooseMaterial(std::uint32_t id) {
+  const document::Layer* l = doc_->layer(id);
+  if (l == nullptr) return;
+  const QString none = tr("(none)");
+  QStringList names{none};
+  for (const document::MaterialEntry& m : doc_->materials()) names << m.name;
+  if (!l->material.isEmpty() && !names.contains(l->material)) names << l->material;
+  bool ok = false;
+  const QString chosen = QInputDialog::getItem(
+      this, tr("Layer material"),
+      tr("Material of the objects on \"%1\" that have none of their own:").arg(l->name), names,
+      static_cast<int>(l->material.isEmpty() ? 0 : names.indexOf(l->material)), true, &ok);
+  if (!ok) return;
+  doc_->setLayerMaterial(id, chosen.trimmed() == none ? QString() : chosen.trimmed());
 }
 
 void LayerPanel::deleteHighlighted() {
@@ -211,6 +237,7 @@ void LayerPanel::showContextMenu(const QPoint& pos) {
   current->setEnabled(id != doc_->currentLayer());
   menu.addAction(tr("Rename"), this, [this, item] { tree_->editItem(item, kName); });
   menu.addAction(tr("Colour…"), this, [this, item] { onItemDoubleClicked(item, kColor); });
+  menu.addAction(tr("Material…"), this, [this, id] { chooseMaterial(id); });
   menu.addAction(l->locked ? tr("Unlock") : tr("Lock"), this,
                  [this, id, locked = !l->locked] { doc_->setLayerLocked(id, locked); });
   menu.addAction(tr("Move selection here"), this, [this, id] { doc_->assignLayer(selection_->entities(), id); });

@@ -15,7 +15,8 @@ import pt_nurbs
 import pt_photometry
 import pt_scene
 
-MATERIAL = "pt.material"        # attribute of an object: name of a material of the panel
+MATERIAL = "material"           # attribute of an object: name of its material (CAD 1.4: Properties)
+OLD_MATERIAL = "pt.material"    # the same before CAD 1.4 (still read; replaced when a material is set)
 SOURCE = "pt.source"            # attribute of an object: name of a source of the panel
 INACTIVE = "sim.inactive"       # attribute: the object takes no part (docs/plugins.md, D11)
 
@@ -168,6 +169,16 @@ def _attr(entity: dict, key: str) -> str:
     return "" if value is None else str(value).strip()
 
 
+def material_of(entity: dict) -> tuple[str, bool]:
+    """The material an object names and whether it is its layer's: its own (attribute material,
+    before CAD 1.4 pt.material), else its layer's (CAD 1.4); ("", False) for none."""
+    own = _attr(entity, MATERIAL) or _attr(entity, OLD_MATERIAL)
+    if own:
+        return own, False
+    layer = str(entity.get("layer_material") or "").strip()
+    return layer, bool(layer)
+
+
 def active(entities: list[dict]) -> list[dict]:
     return [e for e in entities if not (e.get("attributes") or {}).get(INACTIVE)]
 
@@ -183,7 +194,9 @@ def assignments(entities: list[dict], params: dict) -> list[list]:
     for e in active(entities):
         kind = _kind(e)
         if kind in pt_mesh.SURFACE_KINDS:
-            rows.append([label(e), kind, _attr(e, MATERIAL) or f"({params['default_material']})", _attr(e, SOURCE)])
+            name, by_layer = material_of(e)
+            shown = f"{name} (layer)" if by_layer else name or f"({params['default_material']})"
+            rows.append([label(e), kind, shown, _attr(e, SOURCE)])
         elif kind in ("point", "curve") and _attr(e, SOURCE):
             rows.append([label(e), kind, "", _attr(e, SOURCE)])
     return rows
@@ -344,9 +357,11 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
         raise ValueError("the model has no surfaces or bodies to trace")
     entity_material = []
     for e in surf:
-        name = _attr(e, MATERIAL) or default
+        name, by_layer = material_of(e)
+        name = name or default
         if name not in names_m:
-            raise ValueError(f"{label(e)}: its material {name!r} is not in the table of materials")
+            whose = "its layer's material" if by_layer else "its material"
+            raise ValueError(f"{label(e)}: {whose} {name!r} is not in the table of materials")
         entity_material.append(names_m.index(name))
     names = [str(row.get("name", "")).strip() for row in params["sources"]]
     if len(set(names)) != len(names) or "" in names:
@@ -417,7 +432,7 @@ def describe(entities: list[dict], params: dict, files: Distributions | None = N
 def build_scene(entities: list[dict], params: dict, cache: MeshCache | None = None,
                 files: Distributions | None = None) -> pt_scene.Scene:
     """The scene of the model for the NumPy kernel: materials and sources of the panel, assigned by
-    the attributes pt.material and pt.source (see describe)."""
+    the attributes material (or the layer's material) and pt.source (see describe)."""
     d = describe(entities, params, files)
     materials = pt_bsdf.Materials.from_rows(d["materials"])
     specs = [pt_scene.SourceSpec(s["name"], s["flux"], s["half_angle"], s["side"], s["entities"], s["points"],

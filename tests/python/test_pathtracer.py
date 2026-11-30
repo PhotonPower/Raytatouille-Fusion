@@ -1022,7 +1022,7 @@ plugin = PathTracerPlugin()
 schema = plugin.params_schema()
 json.dumps(schema)                                                   # plain JSON for the hello
 assert set(plugin.actions()) == {"set_material", "set_source", "clear", "show", "irradiance", "camera_image",
-                                 "show_camera", "show_paths", "specklebem_job"}
+                                 "show_camera", "show_paths", "specklebem_job", "hpfem_job", "publish_materials"}
 assert [c["name"] for c in next(s for s in schema if s["name"] == "materials")["columns"]][:2] == ["name", "kind"]
 p = plugin.convert_params({"seed": SEED, "samples": 20_000, "processes": 2, "texels": 8, "camera_width": 16, "camera_height": 12,
                            "camera_position": [0, -200, 120], "camera_target": [0, 0, 20], "preview_paths": 20})
@@ -1032,8 +1032,32 @@ cad = FakeCad(plain, p, selection=[12])
 assert plugin.set_source(cad) == "1 object(s): source lamp" and plain[1]["attributes"] == {"pt.source": "lamp"}
 cad.selection = [13]
 p["assign_material"] = "glass"
+plain[2]["attributes"] = {"pt.material": "black"}                    # a document before CAD 1.4
 plugin.set_material(cad)
-assert plain[2]["attributes"] == {"pt.material": "glass"}
+assert plain[2]["attributes"] == {"material": "glass"}               # the old key is replaced
+# a layer's material for objects without one of their own (CAD 1.4); the own one wins
+assert pt_setup.material_of({"attributes": {}, "layer_material": "black"}) == ("black", True)
+assert pt_setup.material_of({"attributes": {"pt.material": "glass"}, "layer_material": "black"}) == ("glass", False)
+assert pt_setup.material_of({"attributes": {}}) == ("", False)
+on_layer = [{**e, "attributes": dict(e["attributes"]), "layer_material": "black"} for e in plain]
+d = pt_setup.describe(on_layer, {**p, "workflow_materials": {}, "workflow_patterns": []})
+names_d = [r["name"] for r in d["materials"]]
+assert [names_d[k] for k in d["entity_material"]] == ["black", "black", "glass"], d["entity_material"]
+on_layer[0]["layer_material"] = "gold"
+try:
+    pt_setup.describe(on_layer, {**p, "workflow_materials": {}, "workflow_patterns": []})
+    raise AssertionError("an unknown layer material is not refused")
+except ValueError as e:
+    assert "its layer's material 'gold'" in str(e), e
+assert pt_setup.assignments(on_layer, p)[0][2] == "gold (layer)"
+# the names offered to Properties and Layers (quietly; nothing with a CAD before 1.4)
+published = []
+cad.set_materials = lambda items: published.append(items) or True
+assert plugin.publish_materials(cad) == f"{len(p['materials'])} material(s) offered"
+assert published[-1][0] == {"name": "white", "kind": p["materials"][0]["kind"]}
+cad.set_materials = lambda items: False
+assert plugin.publish_materials(cad) == ""
+del cad.set_materials
 p["assign_material"] = "gold"
 for call, selection in ((plugin.set_material, [13]), (plugin.set_source, [])):
     cad.selection = selection

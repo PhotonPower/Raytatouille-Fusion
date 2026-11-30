@@ -33,9 +33,10 @@ Reihenfolge ist die der Anwendung. Jede Aktion ist ein Rückgängig-Schritt.
 Aktion & Wirkung & Statusmeldung bei Erfolg \\
 \midrule\endhead
 \gui{Camera image} & Strahldichte, die die Kamera sieht, mit dem gewählten Verfahren; Graustufenbild, wahlweise je Wellenlänge und in Farbe & \texttt{Camera image }\textit{b}\texttt{ }$\times$\texttt{ }\textit{h}\texttt{, … samples} \\
-\gui{Selection: no material, no source} & entfernt \param{pt.material} und \param{pt.source} von den ausgewählten Flächen, Körpern, Kurven und Punkten & \textit{n}\texttt{ object(s) cleared} \\
+\gui{Selection: no material, no source} & entfernt \param{material} (auch das alte \param{pt.material}) und \param{pt.source} von den ausgewählten Flächen, Körpern, Kurven und Punkten & \textit{n}\texttt{ object(s) cleared} \\
 \gui{Irradiance} & Bestrahlungsstärke als Textur auf den Flächen, mit Tabelle je Fläche & \texttt{Irradiance on }\textit{n}\texttt{ face(s), … samples} \\
-\gui{Selection: set material} & setzt \param{pt.material} der ausgewählten Flächen und Körper auf \gui{Material for the selection} & \textit{n}\texttt{ object(s): material …} \\
+\gui{Publish materials} & bietet die Namen der Materialtabelle und der Material- und Musterblöcke den Auswahllisten \gui{Material} in \gui{Properties} und \gui{Layers} an; läuft von selbst nach jeder Änderung der Parameter oder des Workflows & \textit{n}\texttt{ material(s) offered} \\
+\gui{Selection: set material} & setzt \param{material} der ausgewählten Flächen und Körper auf \gui{Material for the selection} & \textit{n}\texttt{ object(s): material …} \\
 \gui{Selection: make it a source} & setzt \param{pt.source} der ausgewählten Flächen, Körper, Kurven und Punkte auf \gui{Source for the selection} & \textit{n}\texttt{ object(s): source …} \\
 \gui{Show materials and sources} & Tabelle der teilnehmenden Objekte mit Art, Material und Quelle & \textit{n}\texttt{ objects, }\textit{k}\texttt{ of them sources} \\
 \gui{Show camera} & zeichnet die Sichtpyramide der Kamera bis zum Abstand von \gui{Looks at} & \texttt{Camera drawn} \\
@@ -190,14 +191,15 @@ Schlüssel / Kopf & Typ & Standard & Bereich & Bedeutung \\
 \toprule
 Attribut & an & Bedeutung \\
 \midrule\endhead
-\param{pt.material} & Flächen, getrimmten Flächen, Körpern & Name eines Materials der Tabelle; fehlt es, gilt \gui{Material of the other objects} \\
+\param{material} & Flächen, getrimmten Flächen, Körpern & Name eines Materials der Tabelle oder eines Material-/Musterblocks; fehlt es, gilt das Material der Ebene, sonst \gui{Material of the other objects}. Vor Version~1.4: \param{pt.material} (wird weiter gelesen) \\
 \param{pt.source} & Flächen, getrimmten Flächen, Körpern, Kurven, Punkten & Name einer Quelle der Tabelle \\
 \param{sim.inactive} & beliebigen Objekten & \code{true}: das Objekt nimmt nicht teil \\
 \bottomrule
 \end{referenz}
 
-Die Attribute lassen sich auch im Dock \gui{Properties} setzen und ändern (\gui{Add attribute…},
-\code{pt.material = glass}).
+Das Material wählen Sie im Dock \gui{Properties} in der Zeile \gui{Material}, das einer Ebene in
+der Spalte \gui{Material} des Docks \gui{Layers} (\autoref{sec:materialien-objekte}). Die übrigen
+Attribute lassen sich im Dock \gui{Properties} mit \gui{Add attribute…} setzen und ändern.
 
 \section{Ergebnisse}\label{sec:ref-pt-ergebnisse}
 

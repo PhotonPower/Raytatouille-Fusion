@@ -547,6 +547,21 @@ void MainWindow::createPanels() {
   connect(node_editor_, &ui::NodeEditor::edited, follow_timer_, qOverload<>(&QTimer::start));
   connect(doc_, &document::Document::documentReset, follow_timer_, qOverload<>(&QTimer::start));
   connect(follow_timer_, &QTimer::timeout, this, [this] { followWorkflow(false); });
+  // plugins that follow their own parameters (the Path Tracer's table of materials): shortly after
+  // the last edit, after a document was opened and when the plugin becomes ready
+  params_timer_ = new QTimer(this);
+  params_timer_->setSingleShot(true);
+  params_timer_->setInterval(400);
+  connect(doc_, &document::Document::pluginParametersChanged, this, [this](const QString& plugin) {
+    params_pending_.insert(plugin);
+    params_timer_->start();
+  });
+  connect(doc_, &document::Document::documentReset, this, [this] {
+    if (plugins_ == nullptr) return;
+    for (const auto& host : plugins_->plugins()) params_pending_.insert(host->manifest().id);
+    params_timer_->start();
+  });
+  connect(params_timer_, &QTimer::timeout, this, &MainWindow::followParams);
   // the plugins' actions on one block (context menu of the node editor)
   node_editor_->block_actions = [this](const QString& id, const QString& type) {
     std::vector<ui::NodeEditor::BlockAction> out;
@@ -712,6 +727,27 @@ void MainWindow::followWorkflow(bool forced) {
   } else if (started == 0) {
     statusBar()->showMessage(tr("Update drawing: no running plugin follows the workflow"), 6000);
   }
+}
+
+void MainWindow::followParams() {
+  if (plugins_ == nullptr) return;
+  QSet<QString> later;
+  for (const auto& host : plugins_->plugins()) {
+    const QString id = host->manifest().id;
+    if (!params_pending_.contains(id) || !host->running() || !host->ready()) continue;
+    bool follows = false;
+    for (const auto& a : host->actions()) follows = follows || a.on_params_edit;
+    if (!follows) continue;
+    if (host->activeJob()) {
+      later.insert(id);
+      continue;
+    }
+    for (const auto& a : host->actions()) {
+      if (a.on_params_edit) plugins_->run(host.get(), a.id, doc_->pluginParameters(id));
+    }
+  }
+  params_pending_ = later;
+  if (!later.isEmpty()) params_timer_->start(1500);
 }
 
 void MainWindow::convertOldWorkflow() {

@@ -7,6 +7,19 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Material as a property of objects and layers**: *Properties* shows the rows *Layer* and
+  *Material* as choices – for one object or every selected object at once. *Material* offers the
+  materials of the running plugins (the Path Tracer's table and its material and pattern blocks),
+  a name typed in, or *By layer*, the default. The *Layers* dock has a column *Material*
+  (double-click, or *Material…* in its context menu): objects without a material of their own
+  take their layer's. Undo steps; saved with the document (a layer's `material`, an object's
+  attribute `material`). The Path Tracer resolves own → layer → *Material of the other objects*
+  and publishes its names after every edit of its table or the workflow (action *Publish
+  materials*); documents with the older attribute `pt.material` still work, and a new choice
+  replaces it.
+- Plugin API: `ctx.set_materials(...)`, `@action(on_params_edit=True)` (run after an edit of the
+  plugin's parameters, after a document was opened and when the plugin starts), and `layer` /
+  `layer_material` in `ctx.entities()`.
 - **An app icon**: a lens with golden NURBS control points that brings a spectrum to its focus –
   in the Windows executable (desktop shortcut, Start menu, taskbar), the installer and *Apps &
   features*, the macOS bundle and Dock, the window title bars and the Linux desktop entry.
@@ -20,6 +33,7 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 - **The tool column's icons flow back** when the column is narrowed again: widening it put the
   icons into more columns, but they stayed so and the column could not get narrower than that
   (reported on Windows 11). A long group title is cut instead of keeping the column wide.
+- The Path Tracer's plugin test listed its actions without *hp-FEM: write job*.
 
 ## [1.3.0] - 2026-11-29
 

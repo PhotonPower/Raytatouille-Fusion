@@ -99,7 +99,7 @@ document as modified but is not an undo step.
 | `ctx.export_step(ids, path)` | writes shells and surfaces as STEP, one body each named after its entity, in the given order (as *File → Export*); a curve or point among them is an error |
 | `ctx.plugin_params(plugin_id)` | the parameters another plugin's panel holds in this document (read only; only the values set there, not its defaults) |
 | `ctx.set_params({name: value})` | sets parameters of this plugin (e.g. from a configuration file the user loads): saved in the document, shown in the panel, given to the next action; an unknown name is an error |
-| `ctx.entities(ids=None, selection=False)` | objects as dicts; `geometry` in the [.nfcad format](file-format.md) |
+| `ctx.entities(ids=None, selection=False)` | objects as dicts; `geometry` in the [.nfcad format](file-format.md); `layer` (id) and `layer_material` (the layer's material, empty: none; CAD 1.4) |
 | `ctx.add(geometry, name, attributes, group=0)` | new object (in a model tree group, on the current layer), returns its id |
 | `ctx.remove(id)` | removes an object |
 | `ctx.groups()` / `ctx.add_group(name, parent=0)` / `ctx.remove_group(id)` | model tree groups (id, name, parent); only empty groups can be removed |
@@ -115,6 +115,27 @@ document as modified but is not an undo step.
 | `stamp=` (image, curve, table, bars, with `key=`) / `ctx.result_stamps()` | a fingerprint of what a keyed result was computed from: the document keeps keyed results with their fingerprint (saved in the `.rttf`, shown again after opening); `ctx.result_stamps()` gives `{key: stamp}` of the newest ones, so a plugin need not compute an unchanged result again |
 | `ctx.workflow()` / `ctx.set_workflow(wf)` | Node workflow of the document (RTT-Fusion): `{"model": rtt-fusion-graph version 2, "types": [...], "diagnostics": [...], "plan": planner result}`; the editor shows the planned representation per connection and the conversions per block; shown and edited in the *Node workflow* window, saved in the `.rttf` file. Write models only: an old socket graph (`"graph"`, version 1) is converted by the Workflow plugin when CAD opens the document, and the plugins do not edit it |
 | `ctx.set_block_fields(blocks)` / `nfcad.workflow_blocks(wf)` | the fields of blocks' dialogs (JSON pointers into their params, a tab per `group`) set in the workflow as it is now, nothing else: `{"block": id, "scope": [...], "fields": [...]}` per block, `scope` the groups around it as `workflow_blocks` yields it with every block (`[{"group": id, "variant": name}, ...]`; a bare group id means its active variant); no undo step, the document not modified; returns how many blocks changed. A plugin that describes its blocks in an action with `on_workflow_edit=True` (run shortly after every edit, after a document was opened and when the plugin starts) uses this rather than `set_workflow`, which would overwrite what other plugins set meanwhile |
+
+| `ctx.set_materials(materials)` | the materials this plugin resolves – names or `{"name", "kind"}` – offered in the choices *Material* of *Properties* and *Layers* (CAD 1.4; replaces what it offered before, gone when the plugin stops); `False` with an older CAD. See *Materials* below |
+
+### Materials
+
+An object's material is a property of CAD (1.4), like its layer: the attribute `material` holds
+its own, else it takes its layer's (`layer_material` of `ctx.entities`); empty means none. CAD
+does not know what a name means – plugins that render or trace light resolve it. To fill the
+choices in *Properties* and *Layers*, publish the names from a quiet action:
+
+```python
+@action("Publish materials", on_workflow_edit=True, on_params_edit=True)
+def publish_materials(self, ctx):
+    ctx.set_materials([{"name": row["name"], "kind": row["kind"]} for row in ctx.params["materials"]])
+```
+
+`on_params_edit=True` runs the action shortly after the plugin's parameters were edited (its
+table of materials), after a document was opened and when the plugin starts; `on_workflow_edit`
+after edits of the workflow (material blocks). Such an action must be quick and raise nothing.
+Documents before 1.4 may carry the Path Tracer's `pt.material` instead; *Properties* replaces it
+when a material is chosen.
 
 ### Blocks for the node workflow (ADR 0010)
 

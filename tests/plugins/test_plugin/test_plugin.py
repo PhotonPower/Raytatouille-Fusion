@@ -101,6 +101,13 @@ class TestPlugin(Plugin):
         other = ctx.plugin_params("raytracer")
         return f"{other.get('catalogs')}|{ctx.plugin_params('nobody')}"
 
+    @action("Materials", on_params_edit=True)
+    def materials(self, ctx):
+        # publishes its materials; reads the selected entity's layer material
+        ok = ctx.set_materials(["white", {"name": "glass", "kind": "glass"}, " "])
+        e = (ctx.entities(selection=True) or [{"attributes": {}}])[0]  # quiet: never fails
+        return f"{ok}|{e.get('layer')}|{e.get('layer_material')}|{e['attributes'].get('material', '')}"
+
     @action("Block fields")
     def block_fields(self, ctx):
         # every block with its scope; the fields of the block "lens" wherever it lies

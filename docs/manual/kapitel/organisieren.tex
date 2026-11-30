@@ -25,11 +25,11 @@ seine Ebene und alle seine Gruppen eingeschaltet sind (\autoref{sec:ausblenden})
 \index{Ebene}\index{Layer}
 
 Die Ebenen verwaltet das Dock \gui{Layers} (\menu{View,Layers}). Es zeigt eine Liste mit den
-Spalten \gui{Layer} (Kontrollkästchen und Name), \gui{Lock} (Kontrollkästchen) und
-\gui{Colour} (Farbfeld) und darunter vier Knöpfe. Die \emph{aktuelle} Ebene steht fett. Ein
-Rechtsklick auf eine Ebene öffnet ein Kontextmenü mit denselben Befehlen (\gui{Make current},
-\gui{Rename}, \gui{Colour...}, \gui{Lock}/\gui{Unlock}, \gui{Move selection here},
-\gui{Delete layer...}).
+Spalten \gui{Layer} (Kontrollkästchen und Name), \gui{Lock} (Kontrollkästchen),
+\gui{Colour} (Farbfeld) und \gui{Material} und darunter vier Knöpfe. Die \emph{aktuelle} Ebene
+steht fett. Ein Rechtsklick auf eine Ebene öffnet ein Kontextmenü mit denselben Befehlen
+(\gui{Make current}, \gui{Rename}, \gui{Colour...}, \gui{Material...}, \gui{Lock}/\gui{Unlock},
+\gui{Move selection here}, \gui{Delete layer...}).
 
 \begin{referenz}{>{\raggedright\arraybackslash}p{4.2cm}X}
 \toprule
@@ -46,6 +46,11 @@ Kontrollkästchen \gui{Lock} & Ebene sperren oder entsperren. Objekte einer gesp
 \maus{Doppelklick} auf das Farbfeld & öffnet den Dialog \gui{Layer colour}. Die neue Farbe
   gilt sofort für alle Objekte der Ebene, die keine eigene Farbe haben (ein Rückgängig-Schritt
   \enquote{Layer colour}). \\
+\maus{Doppelklick} in die Spalte \gui{Material} & öffnet den Dialog \gui{Layer material}: Wählen
+  Sie ein Material aus der Liste, tippen Sie einen Namen ein oder wählen Sie \gui{(none)}. Das
+  Material gilt für alle Objekte der Ebene, die kein eigenes haben (\gui{By layer} im Dock
+  \gui{Properties}, \autoref{sec:materialien-objekte}); ein Rückgängig-Schritt \enquote{Layer
+  material}. \\
 \gui{New layer} & legt eine neue Ebene \enquote{Layer \textit{n}} an, mit einer
   automatisch gewählten Farbe, die sich von den bisherigen unterscheidet (ein
   Rückgängig-Schritt \enquote{New layer}). \\
@@ -230,19 +235,50 @@ und ganz unten der Knopf \gui{Add attribute...}.
   \item[Nichts ausgewählt:] \enquote{Nothing selected}.
   \item[Ein Objekt oder Teilobjekt:] Die Überschrift nennt den Namen (oder \enquote{Entity
     \textit{Id}}), bei einem Teilobjekt mit Zusatz, z.\,B.\ \enquote{part\_0\_1 $\cdot$ face 3}.
-    Die Tabelle beginnt immer mit \gui{Layer} (Name der Ebene) und \gui{Id} (die eindeutige
-    Nummer des Objekts), gefolgt von den geometrischen Eigenschaften (siehe unten) und, bei
-    ganzen Objekten, den Attributen.
+    Die Tabelle beginnt immer mit \gui{Layer} (die Ebene), \gui{Material} und \gui{Id} (die
+    eindeutige Nummer des Objekts), gefolgt von den geometrischen Eigenschaften (siehe unten)
+    und, bei ganzen Objekten, den Attributen. Bei einem ganzen Objekt sind \gui{Layer} und
+    \gui{Material} Auswahllisten: Dort ändern Sie Ebene und Material direkt.
   \item[Mehrere:] Die Überschrift lautet \enquote{\textit{n} items selected}; die Tabelle
-    zählt, wie viele Objekte bzw.\ Teilobjekte welcher Art ausgewählt sind, z.\,B.\
-    \enquote{Shell 3}, \enquote{face 2}.
+    beginnt mit den Auswahllisten \gui{Layer} und \gui{Material} für alle ausgewählten ganzen
+    Objekte zugleich (\enquote{(several)}, wenn sie sich unterscheiden) und zählt dann, wie
+    viele Objekte bzw.\ Teilobjekte welcher Art ausgewählt sind, z.\,B.\ \enquote{Shell 3},
+    \enquote{face 2}.
 \end{description}
 
 Lange Werte werden in der Mitte gekürzt (\dots); der Tooltip zeigt den vollständigen Wert.
 Zahlen erscheinen mit bis zu acht gültigen Stellen, Längen in Millimetern, Flächen in
 \si{\milli\metre\squared}, Volumina in \si{\milli\metre\cubed}.
 
-\subsection{Geometrische Eigenschaften}
+\subsection{Ebene und Material}\label{sec:materialien-objekte}
+\index{Material!zuweisen}\index{Ebene!Material}
+
+\gui{Layer} verschiebt die ausgewählten Objekte auf die gewählte Ebene (wie \gui{Move selection
+here} im Dock \gui{Layers}). \gui{Material} gibt ihnen ein Material -- das, womit der Path Tracer
+ihre Oberfläche berechnet (\autoref{sec:pt-materialien}):
+
+\begin{itemize}
+  \item \gui{By layer (\textit{Name})} -- kein eigenes Material: Das Objekt nimmt das Material
+    seiner Ebene (Spalte \gui{Material} im Dock \gui{Layers}); \enquote{(none)}, wenn die Ebene
+    keines hat. Das ist die Voreinstellung.
+  \item ein Name aus der Liste -- die Materialien, die laufende Plugins anbieten: beim Path
+    Tracer die Zeilen seiner Materialtabelle und seine Material- und Musterblöcke im Workflow.
+    Der Tooltip nennt die Art.
+  \item ein eingetippter Name (\keys{Enter}) -- etwa für ein Material, das Sie erst danach
+    anlegen.
+\end{itemize}
+
+Jede Änderung ist ein Rückgängig-Schritt und gilt für alle ausgewählten ganzen Objekte. Teile
+eines Körpers (eine Fläche, eine Kante) haben kein eigenes Material; ihre Zeile zeigt das des
+Körpers. So geben Sie einer ganzen Gruppe gleichartiger Teile ein Material:
+
+\begin{schritte}
+  \item Legen Sie die Teile auf eine eigene Ebene (\gui{Layer} im Dock \gui{Properties}).
+  \item Wählen Sie im Dock \gui{Layers} per \maus{Doppelklick} in der Spalte \gui{Material} das
+    Material der Ebene.
+\end{schritte}
+
+Alle Teile ohne eigenes Material nehmen es an, auch die, die Sie später auf die Ebene legen.
 
 \begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}X}
 \toprule

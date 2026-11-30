@@ -14,13 +14,14 @@ Geometry is stored exactly: degrees, knot vectors, control points and weights â€
   "version": 1,
   "units": "mm",
   "layers":   [ { "id": 0, "name": "Default", "color": "#bec6d2", "visible": true },
-                { "id": 1, "name": "Mounts", "color": "#78a0dc", "visible": true, "locked": true } ],  // "locked": optional
+                { "id": 1, "name": "Mounts", "color": "#78a0dc", "visible": true, "locked": true,
+                  "material": "aluminium" } ],  // "locked", "material": optional
   "current_layer": 1,                            // optional (missing: 0, Default)
   "groups":   [ { "id": 1, "name": "objective", "parent": 0, "visible": true } ],   // v2
   "entities": [ { "id": "1", "name": "part_0_0", "layer": 0, "visible": true,
                   "color": "#ff0000",            // optional, default: layer colour
                   "group": 1,                    // v2, optional (0 / missing: top level)
-                  "attributes": { "rtt.role": "mirror", "sim.inactive": true },   // v2, optional
+                  "attributes": { "rtt.role": "mirror", "material": "white" },   // v2, optional
                   "geometry": { "type": "shell", "faces": [ ... ] } } ],
   "plugins":  { "demo": { "params": { "rays": 300, "origin": [0, 0, 0] } } },  // v2, optional
   "workflow": { "model": { "format": "rtt-fusion-graph", "version": 2, ... }, "types": [], "diagnostics": [], "plan": {} },  // v2, optional
@@ -49,6 +50,13 @@ modified, although they are not undo steps.
 Groups form the model tree (`parent` 0 = top level). Attributes are free key / value data
 (strings, numbers, booleans); plugins use namespaced keys (`rtt.*`), `sim.inactive = true`
 excludes an object from computations ([plugins.md](plugins.md), D11).
+
+**Materials** (1.4): the attribute `material` names an object's material; without it the object
+takes its layer's `material` (optional, written only when set). The names are resolved by plugins
+â€“ the Path Tracer by its table of materials and its material blocks of the workflow. Documents
+before 1.4 keep the Path Tracer's attribute `pt.material`: it is still read (`material` wins), and
+setting a material in *Properties* replaces it. Older readers ignore a layer's `material` and keep
+the attribute.
 
 `plugins` holds the values of each plugin's parameter panel by plugin id (P4,
 [plugin-api.md](plugin-api.md)); readers that do not know a plugin keep its entry unchanged.
