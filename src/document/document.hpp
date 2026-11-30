@@ -52,7 +52,7 @@ struct Layer {
   bool locked = false;  ///< its objects are shown but cannot be selected (and so not changed)
   /// Material of the layer's objects that have none of their own (empty: none); a name the
   /// plugins resolve, like an entity's attribute kMaterialAttribute.
-  QString material;
+  QString material{};
 };
 
 /// Attribute of an entity: the name of its material (absent: the layer's material). Plugins
