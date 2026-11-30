@@ -76,6 +76,20 @@ struct EnvironmentReport {
   [[nodiscard]] QString pipCommand() const;
 };
 
+/// PEP 503 name of a distribution: lower case, runs of "-", "_" and "." as one "-".
+[[nodiscard]] QString normalized_distribution(const QString& name);
+/// The names in the output of `pip list --format=json` (empty for anything else).
+[[nodiscard]] QStringList pip_list_names(const QByteArray& json);
+/// What *Upgrade packages* gives `pip install --upgrade`: the pip specs of the requirements,
+/// without the distributions installed in editable mode (a developer's checkout is not replaced
+/// by a release; they go to `skipped`).
+[[nodiscard]] QStringList upgrade_specs(const QStringList& requirements, const QStringList& editable,
+                                        QStringList* skipped = nullptr);
+/// Lines "name  old → new" for the packages whose version changed between two checks, or
+/// "name  version (unchanged)".
+[[nodiscard]] QStringList version_changes(const EnvironmentReport& before,
+                                          const EnvironmentReport& after);
+
 /// Runs `python` (isolated mode) and checks the version (>= 3.10) and the requirements.
 /// Blocks for at most `timeout_ms`.
 [[nodiscard]] EnvironmentReport check_environment(const QString& python, const QStringList& requirements,

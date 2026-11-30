@@ -215,6 +215,39 @@ class TestPluginDistribution : public QObject {
     QVERIFY(!none.error.isEmpty());
   }
 
+  void upgradeLeavesEditableInstallsAlone() {
+    // Plugins → Settings → Upgrade packages: pip specs of the requirements, a developer's
+    // editable checkout (pip list --editable) is not replaced by a release
+    QCOMPARE(normalized_distribution(QStringLiteral(" RTT_Fusion.core ")), QStringLiteral("rtt-fusion-core"));
+    const QStringList editable = pip_list_names(R"([{"name": "rtt_fusion", "version": "0.6.0", "editable_project_location": "/src"}])");
+    QCOMPARE(editable, QStringList{QStringLiteral("rtt_fusion")});
+    QVERIFY(pip_list_names("not json").isEmpty());
+    QStringList skipped;
+    const QStringList specs = upgrade_specs({QStringLiteral("numpy"), QStringLiteral("rtt_fusion>=0.6 (rtt-fusion)"),
+                                             QStringLiteral("fieldtracing>=0.2 (photonpower-fieldtracing)"),
+                                             QStringLiteral("numpy"), QStringLiteral("bad req!")},
+                                            editable, &skipped);
+    QCOMPARE(specs, (QStringList{QStringLiteral("numpy"), QStringLiteral("photonpower-fieldtracing>=0.2")}));
+    QCOMPARE(skipped, QStringList{QStringLiteral("rtt-fusion")});
+
+    EnvironmentReport before;
+    EnvironmentReport after;
+    for (EnvironmentReport* r : {&before, &after}) {
+      r->packages.resize(3);
+      r->packages[0].requirement.name = QStringLiteral("numpy");
+      r->packages[1].requirement = {QStringLiteral("fieldtracing"), {}, {}, QStringLiteral("photonpower-fieldtracing")};
+      r->packages[2].requirement.name = QStringLiteral("pathtracer");
+    }
+    before.packages[0] = {before.packages[0].requirement, true, QStringLiteral("2.1.0"), true, {}};
+    after.packages[0] = {after.packages[0].requirement, true, QStringLiteral("2.1.0"), true, {}};
+    before.packages[1] = {before.packages[1].requirement, true, QStringLiteral("0.2.0"), true, {}};
+    after.packages[1] = {after.packages[1].requirement, true, QStringLiteral("0.3.1"), true, {}};
+    after.packages[2] = {after.packages[2].requirement, true, QStringLiteral("0.6.0"), true, {}};
+    QCOMPARE(version_changes(before, after),
+             (QStringList{QStringLiteral("numpy  2.1.0 (unchanged)"), QStringLiteral("photonpower-fieldtracing  0.2.0 → 0.3.1"),
+                          QStringLiteral("pathtracer  (none) → 0.6.0")}));
+  }
+
   void updateInformation() {
     UpdateInfo app = parse_github_release("{\"tag_name\": \"v0.2.0\", \"html_url\": \"https://example.org/r\"}");
     app.installed = QStringLiteral("0.0.1");

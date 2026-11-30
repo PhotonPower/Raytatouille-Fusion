@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTemporaryDir>
 #include <private/qzipreader_p.h>
 #include <private/qzipwriter_p.h>
@@ -93,6 +94,57 @@ std::optional<Requirement> parse_requirement(const QString& text) {
 
 QString pip_spec(const Requirement& r) {
   return (r.distribution.isEmpty() ? r.name : r.distribution) + r.op + r.version;
+}
+
+QString normalized_distribution(const QString& name) {
+  static const QRegularExpression runs(QStringLiteral("[-_.]+"));
+  return name.trimmed().toLower().replace(runs, QStringLiteral("-"));
+}
+
+QStringList pip_list_names(const QByteArray& json) {
+  QStringList names;
+  for (const QJsonValue& v : QJsonDocument::fromJson(json).array()) {
+    const QString n = v.toObject()["name"].toString();
+    if (!n.isEmpty()) names << n;
+  }
+  return names;
+}
+
+QStringList upgrade_specs(const QStringList& requirements, const QStringList& editable, QStringList* skipped) {
+  QSet<QString> local;
+  for (const QString& e : editable) local.insert(normalized_distribution(e));
+  QStringList specs;
+  for (const QString& text : requirements) {
+    const auto req = parse_requirement(text);
+    if (!req) continue;
+    const QString dist = req->distribution.isEmpty() ? req->name : req->distribution;
+    if (local.contains(normalized_distribution(dist))) {
+      if (skipped != nullptr) *skipped << dist;
+      continue;
+    }
+    const QString spec = pip_spec(*req);
+    if (!specs.contains(spec)) specs << spec;
+  }
+  return specs;
+}
+
+QStringList version_changes(const EnvironmentReport& before, const EnvironmentReport& after) {
+  QStringList lines;
+  for (const PackageStatus& a : after.packages) {
+    QString old;
+    for (const PackageStatus& b : before.packages) {
+      if (b.requirement.name == a.requirement.name) old = b.version;
+    }
+    const QString name = a.requirement.distribution.isEmpty() ? a.requirement.name : a.requirement.distribution;
+    if (!a.found) {
+      lines << QObject::tr("%1  not installed").arg(name);
+    } else if (old != a.version) {
+      lines << QStringLiteral("%1  %2 → %3").arg(name, old.isEmpty() ? QObject::tr("(none)") : old, a.version);
+    } else {
+      lines << QObject::tr("%1  %2 (unchanged)").arg(name, a.version);
+    }
+  }
+  return lines;
 }
 
 QString pack_plugin(const QString& dir, const QString& package) {

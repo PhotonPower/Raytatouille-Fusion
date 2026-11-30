@@ -136,7 +136,7 @@ nfcad_set_warnings(nfcad_gui)
 qt_add_resources(nfcad_gui "nfcad_resources"
   PREFIX "/"
   BASE resources
-  FILES resources/styles/dark.qss)
+  FILES resources/styles/dark.qss resources/app/raytatouille-fusion.svg)
 
 # GLSL 440 -> .qsb for Metal, D3D, OpenGL, Vulkan (docs/rendering.md); served as :/shaders/*.qsb
 qt_add_shaders(nfcad_gui "nfcad_shaders"
@@ -151,12 +151,21 @@ qt_add_shaders(nfcad_gui "nfcad_shaders"
     resources/shaders/meshtex.frag)
 
 # ---------------------------------------------------------------- application
-qt_add_executable(RaytatouilleFusion MACOSX_BUNDLE WIN32 src/app/main.cpp)
+# the app icon (master: resources/app/raytatouille-fusion.svg, rendered by tools/make_app_icons.sh)
+set(_nfcad_app_icon "")
+if(WIN32)
+  set(_nfcad_app_icon resources/windows/app.rc)
+elseif(APPLE)
+  set(_nfcad_app_icon resources/macos/AppIcon.icns)
+  set_source_files_properties(resources/macos/AppIcon.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
+qt_add_executable(RaytatouilleFusion MACOSX_BUNDLE WIN32 src/app/main.cpp ${_nfcad_app_icon})
 target_link_libraries(RaytatouilleFusion PRIVATE nfcad_gui)
 nfcad_set_warnings(RaytatouilleFusion)
 set_target_properties(RaytatouilleFusion PROPERTIES
   MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.photonpower.raytatouillefusion"
   MACOSX_BUNDLE_BUNDLE_NAME "Raytatouille Fusion"
+  MACOSX_BUNDLE_ICON_FILE AppIcon.icns
   MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
   MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
   # Qt's template plus the document types (.rttf, .nfcad, STEP, .nfplugin): Finder opens them here
@@ -206,6 +215,11 @@ set_target_properties(nfcad-plugin PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_B
 add_executable(make_demo_model tools/make_demo_model.cpp)
 target_link_libraries(make_demo_model PRIVATE Nurbforge::core)
 set_target_properties(make_demo_model PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+# App icons from resources/app/raytatouille-fusion.svg: tools/make_app_icons.sh
+add_executable(make_app_icons tools/make_app_icons.cpp)
+target_link_libraries(make_app_icons PRIVATE Qt6::Gui Qt6::Svg)
+set_target_properties(make_app_icons PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
 # ---------------------------------------------------------------- tests
 if(NFCAD_BUILD_TESTS)

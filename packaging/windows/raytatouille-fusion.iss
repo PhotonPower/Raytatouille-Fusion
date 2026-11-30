@@ -27,6 +27,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; the app icon for the installer and for "Apps & features" (the shortcuts take the exe's own)
+SetupIconFile=..\..\resources\windows\app.ico
+UninstallDisplayIcon={app}\bin\RaytatouilleFusion.exe
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

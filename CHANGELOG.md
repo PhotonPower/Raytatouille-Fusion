@@ -20,6 +20,14 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 - Plugin API: `ctx.set_materials(...)`, `@action(on_params_edit=True)` (run after an edit of the
   plugin's parameters, after a document was opened and when the plugin starts), and `layer` /
   `layer_material` in `ctx.entities()`.
+- **An app icon**: a lens with golden NURBS control points that brings a spectrum to its focus –
+  in the Windows executable (desktop shortcut, Start menu, taskbar), the installer and *Apps &
+  features*, the macOS bundle and Dock, the window title bars and the Linux desktop entry.
+  Master: `resources/app/raytatouille-fusion.svg`; `tools/make_app_icons.sh` renders `.ico`
+  and `.icns` from it.
+- **Plugins → Settings → Upgrade packages…**: installs the newest versions of the packages the
+  plugins need from PyPI into the interpreter (`pip install --upgrade`) and lists what changed;
+  editable installs (a development checkout) stay, the plugins stop meanwhile and start again.
 
 - Plugin API: `ctx.drawn()` – the keys of the line drawings shown now.
 
