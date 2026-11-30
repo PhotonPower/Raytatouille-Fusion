@@ -4,6 +4,7 @@ tracing (README.md). The computation is in the pt_* modules (NumPy only, no CAD)
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -530,6 +531,28 @@ class PathTracerPlugin(Plugin):
     # ------------------------------------------------------------------ previews
     @action("Show camera", description="Draws the viewing pyramid of the camera")
     def show_camera(self, ctx):
+        return self._draw_camera(ctx)
+
+    @action("Follow the camera", description="Redraws the shown camera after an edit of its parameters (run by "
+                                             "CAD after every edit of the parameters)", on_params_edit=True)
+    def follow_camera(self, ctx):
+        """Quiet: redraws the viewing pyramid if it is shown and the camera changed; never fails."""
+        try:
+            if CAMERA_KEY not in ctx.drawn():
+                self._camera_drawn = None
+                return ""
+            if self._camera_state(ctx) == getattr(self, "_camera_drawn", None):
+                return ""
+            return self._draw_camera(ctx)
+        except Exception:  # noqa: BLE001 – a camera the panel cannot make yet (e.g. while typing)
+            return ""
+
+    @staticmethod
+    def _camera_state(ctx) -> str:
+        keys = [k for k in ctx.params if k.startswith("camera_")]
+        return json.dumps({k: ctx.params[k] for k in sorted(keys)}, sort_keys=True, default=str)
+
+    def _draw_camera(self, ctx):
         camera = self._camera(ctx)
         distance = float(np.linalg.norm(np.asarray(ctx.params["camera_target"]) - camera.position))
         c = camera.frustum(distance)
@@ -548,6 +571,7 @@ class PathTracerPlugin(Plugin):
                             "order": [up] + [k for k in pt_setup.UP if k != up]}}
         ctx.lines(run, "Viewing pyramid", np.asarray(points), starts, np.zeros(len(points)), colormap="grey",
                   key=CAMERA_KEY, binding=binding)  # replaces the camera drawn before
+        self._camera_drawn = self._camera_state(ctx)
         return "Camera drawn"
 
     @action("Show light paths", description="Draws some paths of the light from the sources – to check where "

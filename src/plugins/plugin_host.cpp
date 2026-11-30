@@ -636,6 +636,13 @@ QJsonValue PluginHost::request(const QString& method, const QJsonObject& args) {
     keep(id, args);
     return static_cast<qint64>(id);
   }
+  if (method == QLatin1String("results.drawn")) {  // keys of the line drawings shown now (CAD 1.4)
+    QJsonArray keys;
+    for (const results::ResultItem* i : results_->visibleItems(results::ResultItem::Kind::Lines)) {
+      if (!i->key.isEmpty() && !keys.contains(i->key)) keys.append(i->key);
+    }
+    return keys;
+  }
   if (method == QLatin1String("results.stamps")) {  // fingerprints of the newest keyed results
     return results::result_stamps(*results_);
   }

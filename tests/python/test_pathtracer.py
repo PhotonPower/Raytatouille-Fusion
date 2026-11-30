@@ -1022,7 +1022,8 @@ plugin = PathTracerPlugin()
 schema = plugin.params_schema()
 json.dumps(schema)                                                   # plain JSON for the hello
 assert set(plugin.actions()) == {"set_material", "set_source", "clear", "show", "irradiance", "camera_image",
-                                 "show_camera", "show_paths", "specklebem_job", "hpfem_job", "publish_materials"}
+                                 "show_camera", "show_paths", "specklebem_job", "hpfem_job", "publish_materials",
+                                 "follow_camera"}
 assert [c["name"] for c in next(s for s in schema if s["name"] == "materials")["columns"]][:2] == ["name", "kind"]
 p = plugin.convert_params({"seed": SEED, "samples": 20_000, "processes": 2, "texels": 8, "camera_width": 16, "camera_height": 12,
                            "camera_position": [0, -200, 120], "camera_target": [0, 0, 20], "preview_paths": 20})
@@ -1163,6 +1164,21 @@ binding = cad.line_kw[-1]["binding"]                       # moved or rotated in
 assert set(binding["points"]) == {"camera_position", "camera_target"} and binding["view"]["roll_param"] == "camera_roll"
 assert np.allclose(binding["points"]["camera_position"], p["camera_position"]) and binding["view"]["order"][0] == "+Z"
 json.dumps(binding)
+# an edit of the camera's parameters redraws a shown camera (quietly), once per change
+cad.drawn = lambda: {"pathtracer:camera"}
+assert plugin.follow_camera(cad) == ""                     # unchanged since drawn
+p["camera_position"] = [0, -250, 120]
+assert plugin.follow_camera(cad) == "Camera drawn" and len(cad.line_sets) == 3
+assert np.allclose(cad.line_kw[-1]["binding"]["points"]["camera_position"], [0, -250, 120])
+assert plugin.follow_camera(cad) == "" and len(cad.line_sets) == 3
+cad.drawn = lambda: set()                                  # hidden or deleted: not drawn again
+p["camera_position"] = [0, -200, 120]
+assert plugin.follow_camera(cad) == "" and len(cad.line_sets) == 3
+cad.drawn = lambda: {"pathtracer:camera"}
+p["camera_fov"] = -5                                       # a camera the panel cannot make: quiet
+assert plugin.follow_camera(cad) == "" and len(cad.line_sets) == 3
+p["camera_fov"] = 40.0
+del cad.drawn
 # the roll CAD writes turns the camera about its view, right-handed: +Z turned by 30° about +Y
 up0 = pt_setup.camera_up((0, -100, 0), (0, 0, 0), "+Z")
 cam = pt_scene.Camera((0, -100, 0), (0, 0, 0), pt_setup.camera_up((0, -100, 0), (0, 0, 0), "+Z", 30.0), 40, 16, 12)
