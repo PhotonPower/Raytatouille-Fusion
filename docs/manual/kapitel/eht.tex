@@ -1,0 +1,65 @@
+\chapter{Ellipso-Höhen-Topometrie}\label{kap:eht}
+\index{Ellipso-Höhen-Topometrie}\index{EHT}
+
+Das Plugin \plugin{Ellipso-height topometry} (Id \code{eht}) bildet die Ellipso-Höhen-Topometrie
+nach K.~Leonhardt (Optik 121 (2010) 623--632) nach: ein Linnik-Interferometer, dessen Beleuchtung
+außeraxial in die hintere Brennebene des Objektivs tritt, so dass das ganze Feld unter einem
+gemeinsamen Einfallswinkel $\varphi_0$ beleuchtet wird. Ein Polarisator wählt p und s; zwei
+z-Scans liefern \textbf{Karten der ellipsometrischen Winkel $\Psi$ und $\Delta$}, die \textbf{Höhe
+$H$}, wie eine Weißlicht-Auswertung sie misst, und die \textbf{um die Materialphasen korrigierte
+Höhe $h$}, dazu eine Materialkarte und das $\Psi$--$\Delta$-Diagramm.
+
+\section{Modell}\label{sec:eht-modell}
+
+Das \emph{lokale Modell}: Jedes Pixel ist eine Ebene seines Bereichs -- ein Stapel dünner Schichten
+auf einem Substrat (Fresnel, Abelès) -- in seiner Höhe und Steigung. Je Polarisator summiert es über
+die Richtungen der Quellscheibe (Radius $D_c/2f$ in Richtungssinus um $\sin\varphi_0$) und das
+Spektrum. Die \textbf{Kohärenz} entsteht dabei von selbst: Jede Richtung bringt ihre eigene
+Trägerfrequenz $2\cos\theta/\lambda$ mit; über die Quellscheibe streut $\cos\theta$ um etwa
+$r\tan\varphi_0$ -- die räumliche Kohärenz, die die Hüllkurve bei schrägem Einfall verengt (Teil 1;
+Gl.~1) --, das Spektrum gibt die zeitliche dazu. Bei senkrechtem Einfall verengt dieselbe Quelle die
+Hüllkurve kaum, bei $47{,}5^\circ$ halbiert die doppelte Quellbreite sie. Steigungen (Rauheit) kippen
+den lokalen Einfall -- die Wolken des $\Psi$--$\Delta$-Diagramms.
+
+Der Referenzspiegel ist ideal ($r_p = +1$, $r_s = -1$); die Faktoren $d_p$, $d_s$ des Geräts
+(Strahlteiler, Objektive: die Matrix $D$ des Papers) sind Parameter. $\Delta$ steht in der Konvention
+des Papers ($N = n - ik$): Gold $35{,}1^\circ$ / $147{,}7^\circ$, Quarzglas $12{,}6^\circ$ / $180^\circ$.
+
+\section{Auswertung}\label{sec:eht-auswertung}
+
+$R = \tilde I_p(f_c)/\tilde I_s(f_c)$ bei der Trägerfrequenz $f_c = 2\cos\varphi_0/\lambda$ selbst
+(Gl.~13, 14), nicht beim nächsten Bin: Unter schrägem Einfall gehört jede Frequenz des Bands zu
+anderen Winkeln der Quelle; Normal und Probe müssen deshalb bei derselben Frequenz gelesen werden,
+gleich wie lang ihre Scans sind. $\tan\Psi = |R/V|$, $\Delta = \arg R - \arg V$ (Gl.~16, 17) mit $V$
+am Normal kalibriert (Gl.~19), aus dem Modell oder ideal. $H$ kommt aus dem s-Stapel (Hüllkurve für
+die Ordnung, Phase für den Feinwert); das Material ist das nächstgelegene Modell im
+$\Psi$--$\Delta$-Diagramm, $h$ die um dessen Phase korrigierte Höhe (Gl.~20).
+
+\section{Arbeitsablauf}\label{sec:eht-ablauf}
+
+\gui{Set up EHT} legt das Goldgitter des Papers auf Quarzglas (Au 180\,nm auf Ti 5\,nm, Stege
+16\,µm, Periode 32\,µm), ein Quarznormal, die Auswertung, die Anzeigen ($\Psi$, $\Delta$, $h$, $H$,
+Materialkarte, $\Psi$--$\Delta$-Diagramm) und den Vergleich von $h$ mit der Topografie
+(\block{kli.compare}) an; Winkel, Wellenlänge, Bandbreite, Quellradius, NA und das Normal kommen aus
+dem Panel. \gui{Run workflow} rechnet beide Scans in wenigen Sekunden.
+
+\paragraph{Am Beispiel.} Nach dem Quarznormal: Quarzglas $12{,}57^\circ$ / $180^\circ$, Gold
+$35{,}6^\circ$ / $147{,}4^\circ$ (Fresnel $35{,}1^\circ$ / $147{,}7^\circ$: die Mittelung über die
+Winkel der Quelle wirkt auf Gold anders als auf Quarz, das kann ein Normal nicht entfernen -- das
+Paper misst $35{,}5^\circ$ gegen $34{,}8^\circ$). $H$ zeigt die Goldstege 25\,nm zu niedrig, $h$ trifft
+sie auf 0,1\,nm; die Materialkarte ist überall richtig.
+
+\section{Blöcke}\label{sec:eht-bloecke}
+
+\block{eht.scan} (Ausgänge \code{scans}: Polarisator 0°/90° um die z-Scans, wie ein Sweep des
+Polarisators sie liefert; \code{topography}; \code{setup}): Probe \code{gold\_bars} oder
+\code{uniform} (ein Normal; Materialien mit Namen oder als Brechzahl \enquote{1.52},
+\enquote{0.94+3.4i}), Rauheit, Gerät ($\varphi_0$, $\lambda$, Bandbreite, Quellradius, NA,
+$|d_p/d_s|$, $\arg(d_p/d_s)$), Scan (Schritt, Rand). \block{eht.evaluate} (Eingänge \code{scans},
+\code{calibration}, \code{setup}; Ausgänge \code{psi}, \code{delta}, \code{height}, \code{raw\_height},
+\code{materials}, \code{diagram}): \param{calibration} \code{normal}, \code{model} oder \code{none},
+das Normal (\param{normal}, \param{normal\_layers}).
+
+Noch nicht: Materialkarten aus Dateien, Schichtdickenkarten (inverse Ellipsometrie, Abb.~14 des
+Papers), das Gerät aus einem durchgerechneten Objektiv, der strenge Weg (Gitterblock unter schrägem
+Einfall in der Engine; die Auswertung nimmt einen Polarisator-Sweep um einen z-Scan schon an).

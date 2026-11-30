@@ -7,6 +7,14 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Ellipso-height topometry plugin** (`eht`, after Leonhardt, Optik 121 (2010)): a Linnik with
+  oblique illumination and p/s z-scans gives maps of the ellipsometric angles Ψ and Δ, the height H
+  as measured and the height h corrected for the materials (Eq. 20), a material map and the Ψ–Δ
+  diagram. Local model of thin-film regions (Fresnel/Abelès) summed over the off-axis source and the
+  spectrum – the spatial coherence of the oblique illumination narrows the envelope by itself;
+  calibration of V on a normal, from the model or ideal; both stacks read at the carrier frequency
+  itself. *Set up EHT*: the paper's gold grating on quartz glass with a quartz normal (H 25 nm off on
+  gold, h within 0.1 nm).
 - **White-light interferometry plugin** (`kli`, concept KL-Interferometrie of RTT-Fusion): the
   height map of a sample from the z-scan of a short-coherence interferometer in the node workflow
   (block *kli.height_map*: envelope centroid or peak, frequency-domain phase, envelope + phase;
