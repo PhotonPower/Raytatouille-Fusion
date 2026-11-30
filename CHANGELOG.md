@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-01
+
 ### Added
 - **Ellipso-height topometry plugin** (`eht`, after Leonhardt, Optik 121 (2010)): a Linnik with
   oblique illumination and p/s z-scans gives maps of the ellipsometric angles Ψ and Δ, the height H
@@ -61,6 +63,12 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   0.3) of its maximum, when it lies at the edge of the light (below 80 % of its brightest
   neighbour) or – phase methods – when envelope and phase disagree on the fringe order. On the
   Linnik: 80 % of the lit pixels with height instead of 43 %, 1.0 nm rms deviation (phase).
+
+### Changed
+- **Companion release**: the plugins kli, confocal and eht need RTT-Fusion 0.7.0 (height maps, a
+  sweep around a sweep); with an older one they offer their actions but not their blocks. New
+  plugin versions: White-light interferometry 0.1.0, Confocal microscopy 0.1.0, Ellipso-height
+  topometry 0.1.0; the others unchanged.
 
 ## [1.4.0] - 2026-11-30
 
