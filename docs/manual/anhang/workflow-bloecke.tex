@@ -118,6 +118,9 @@ Dialog nicht direkt zeigt.
 \block{kli.height\_map} & data & White-light interferometry & Höhenkarte aus einem z-Scan \\
 \block{kli.correlogram} & data & White-light interferometry & Korrelogramm eines Bildpunkts \\
 \block{kli.compare} & data & White-light interferometry & Höhenkarte gegen die Topografie \\
+\block{confocal.objective} & data & Confocal microscopy & Objektiv und Pupille \\
+\block{confocal.scan} & data & Confocal microscopy & konfokaler z-Scan einer Topografie \\
+\block{confocal.height\_map} & data & Confocal microscopy & Höhenkarte aus dem z-Scan \\
 \block{meta.sweep} & meta & Workflow & Parameterstudie \\
 \block{meta.replicates} & meta & Workflow & Wiederholungen \\
 \block{meta.optimise} & meta & Workflow & Optimierung \\
@@ -1051,6 +1054,21 @@ optional); \code{difference} (aus, \code{height\_map}); \code{profile} (aus, \co
 \param{grid} & Text & leer & -- & von \gui{Set topography} eingetragen: das \code{grid\_sag} der Probe. \\
 \bottomrule
 \end{referenz}
+
+\section{Konfokale Mikroskopie}\label{sec:bloecke-confocal}
+
+Blöcke des Plugins \plugin{Confocal microscopy} (\autoref{kap:konfokal}); sie brauchen raytatouille
+und RTT-Fusion mit Höhenkarten. \block{confocal.objective} (Ausgang \code{objective}): Parameter
+\param{file} (System des Objektivs), \param{catalogs} (leer: die \datei{.agf} daneben),
+\param{wavelength} (nm, 0: Referenz), \param{grid} (Strahlen je Pupillendurchmesser, 121).
+\block{confocal.scan} (Eingänge \code{objective}, \code{topography} optional; Ausgänge \code{scan},
+\code{topography}): \param{model} \code{local} oder \code{rays}; Topografie \param{shape} mit
+\param{height}, \param{width}, \param{bump\_x}, \param{depth}, \param{groove}, \param{groove\_x},
+\param{slope}, \param{size}, \param{points}, \param{file}, \param{pitch}, \param{grid}; z-Scan
+\param{step} (0: FWHM/8), \param{margin} (0: 3 FWHM); Linie \param{points\_line}, \param{x\_from},
+\param{x\_to}, \param{y}; \param{slopes} (Steigungen der Tabelle). \block{confocal.height\_map}
+(Eingang \code{scan}; Ausgänge \code{height}, \code{peak}): \param{method} (\code{parabola},
+\code{centroid}, \code{peak}, \code{sinc2}), \param{threshold} (0,5), \param{min\_signal} (0,05).
 
 \section{Meta-Blöcke}\label{sec:bloecke-meta}
 
