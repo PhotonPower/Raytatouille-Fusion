@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-30
+
 ### Added
 - **Material as a property of objects and layers**: *Properties* shows the rows *Layer* and
   *Material* as choices – for one object or every selected object at once. *Material* offers the
@@ -28,7 +30,6 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 - **Plugins → Settings → Upgrade packages…**: installs the newest versions of the packages the
   plugins need from PyPI into the interpreter (`pip install --upgrade`) and lists what changed;
   editable installs (a development checkout) stay, the plugins stop meanwhile and start again.
-
 - Plugin API: `ctx.drawn()` – the keys of the line drawings shown now.
 
 ### Fixed
@@ -41,6 +42,11 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   icons into more columns, but they stayed so and the column could not get narrower than that
   (reported on Windows 11). A long group title is cut instead of keeping the column wide.
 - The Path Tracer's plugin test listed its actions without *hp-FEM: write job*.
+
+### Changed
+- **Companion release**: RTT-Fusion 0.6.1 lets the weights of a Raytatouille system's wavelengths
+  and field points act on the power of its sources (Raytracer plugin, `rtt.source`). Plugin
+  versions: Path Tracer 0.4.0 (the others unchanged).
 
 ## [1.3.0] - 2026-11-29
 
