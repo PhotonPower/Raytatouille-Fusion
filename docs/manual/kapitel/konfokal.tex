@@ -1,0 +1,72 @@
+\chapter{Konfokale Mikroskopie}\label{kap:konfokal}
+\index{Konfokalmikroskopie}
+
+Das Plugin \plugin{Confocal microscopy} (Id \code{confocal}) bildet ein punktscannendes
+Konfokalmikroskop mit z-Scan nach: Eine Lochblende wird durch das Objektiv auf die Probe
+abgebildet, das zurückkehrende Licht durch dasselbe Objektiv auf die Lochblende; fährt die Probe
+in $z$, ist das Signal hinter der Lochblende am größten, wenn die Oberfläche im Fokus liegt -- die
+Lage des Maximums je Bildpunkt ist die Höhe. Grundlage ist das Raytatouille-System des Objektivs,
+z.\,B. das Zeiss Plan-Apochromat 100×/0,95 nach DE 103 16 415 A1
+(\datei{de10316415\_objektiv.rtt.json}: Lochblende im Zwischenbild, ideale Tubuslinse 164,5\,mm,
+Probe in der Objektebene).
+
+\section{Zwei Modelle}\label{sec:cf-modelle}
+
+Beide beschreiben eine ideale punktförmige Lochblende in der skalaren Debye-Näherung: Strahlen
+starten an der Lochblende flächengleich über die Eintrittspupille (gleiche Leistung je Strahl),
+die zurückkehrende Amplitude ist die kohärente Summe der zurückkehrenden Strahlen, jeder mit der
+Wurzel seiner Transmission gewichtet.
+
+\begin{description}
+  \item[Pupillenmodell] (\param{model} \code{local}): Eine Vorwärtsrechnung liefert für jede
+    Pupillenzelle Richtung, Transmission und Wellenfront. Ein ebener Spiegel bei Defokus $\delta$
+    mit Steigung $g$ schickt den Strahl durch die Zelle zurück, deren Vorwärtsrichtung die
+    Umkehrung der Reflexion ist; die Tabelle $R(\delta, g)$ entsteht einmal, eine Topografie wird
+    Pixel für Pixel aus Höhe und Steigung abgebildet -- ein Feld in Sekunden. Laterale Auflösung
+    und Krümmung fehlen; das Modell setzt ein gut korrigiertes Objektiv voraus (Wellenfront unter
+    $\lambda/14$, der Objektivblock warnt sonst).
+  \item[Strahlmodell] (\code{rays}): Die Probe mit ihrer Topografie (ein \code{grid\_sag}, für
+    jeden Scanpunkt unter den Fokus verschoben) wird Spiegel des Systems, jeder Strahl läuft hin
+    und zurück zur Lochblende -- Steigung, Krümmung und Kanten im Fokusfleck sind enthalten. Etwa
+    0,07\,s je Scanpunkt und z-Stellung bei 121 Strahlen je Pupillendurchmesser; deshalb rechnet
+    es eine Linie. Es braucht Elemente, deren Weglänge in beide Richtungen gleich ist (eine ideale
+    Linse ist nur in ihrer Auslegungsrichtung exakt).
+\end{description}
+
+\section{Arbeitsablauf}\label{sec:cf-ablauf}
+
+\begin{enumerate}
+  \item Im Panel unter \gui{Objective} das System des Objektivs wählen; Glaskataloge
+    (\datei{.agf}) im selben Ordner werden geladen. \param{Wavelength} 0 nimmt die
+    Referenzwellenlänge des Systems.
+  \item \gui{Set up confocal scan} legt im Workflow an: \block{confocal.objective}, einen Flächenscan
+    mit dem Pupillenmodell und einen Linienscan mit Strahlen, je mit Höhenkarte, Vergleich
+    (\block{kli.compare} des Weißlicht-Plugins), Profil und Anzeige der axialen Antwort. Als Probe
+    dient die Topografie des ersten Spiegels im Workflow mit \code{grid\_sag} -- etwa der Probe des
+    Linnik --, sonst Kuppe und Rille wie im Weißlicht-Beispiel.
+  \item \gui{Run workflow}: die Fläche in Sekunden, die Linie (61 Punkte) in einigen Minuten.
+\end{enumerate}
+
+\section{Auswertung}\label{sec:cf-auswertung}
+
+\block{confocal.height\_map} bestimmt je Pixel die Lage des Maximums: \code{parabola} (Parabel durch
+den Logarithmus an der Spitze und ihren Nachbarn), \code{centroid} (Schwerpunkt von
+$I - \text{\param{threshold}}\cdot I_\text{max}$ über die Hauptkeule), \code{peak} (größter
+Abtastwert) oder \code{sinc2} (Fit der idealen Antwort). Pixel mit schwachem Maximum (unter
+\param{min\_signal} des Medians: zu steil oder neben der Probe) oder mit dem Maximum am Ende des
+Scans bekommen keine Höhe. Höhen zeigen zum Licht hin ($-$Pfeilhöhe), wie im Weißlicht-Plugin.
+
+\paragraph{Am Beispiel.} Die Probe des Linnik (Kuppe 200\,nm, Rille 100\,nm) mit dem Zeiss-Objektiv
+(NA 0,9504, axiale Halbwertsbreite 377\,nm, Wellenfront 0,017\,$\lambda$): Das Pupillenmodell trifft
+die Topografie auf 0,49\,nm RMS (Parabel) in 3\,s. Die Strahlen entlang einer Linie (61 Punkte,
+149\,s) zeigen die Kuppe 6\,nm niedriger und die Rille 9\,nm flacher -- die Krümmung (Radius etwa
+14\,µm), die das lokale Modell nicht sieht.
+
+\section{Geprüft und Grenzen}\label{sec:cf-grenzen}
+
+Das Pupillenmodell eines Objektivs aus idealen Linsen (NA 0,6) stimmt mit dem Debye-Integral auf
+1\,\% der Spitze überein. Gegen den Doppeldurchgang eines Glasobjektivs ohne Sinusbedingung stimmen
+Spitze (3\,\%) und Hauptkeule (10\,\%); die beiden Modelle legen den Fokus um einige Prozent der
+Halbwertsbreite auseinander (beim Zeiss-Objektiv 20\,nm) -- ein konstanter Versatz, der in
+relativen Höhen herausfällt. Noch nicht enthalten: endliche Lochblende, Polarisation, laterale
+Auflösung im Pupillenmodell, Rauschen und Unsicherheit, chromatisch-konfokale Sensoren.
