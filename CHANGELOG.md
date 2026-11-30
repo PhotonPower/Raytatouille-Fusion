@@ -16,6 +16,12 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   weighted), the sample's topography (grid sag), plan or check the scan and add the evaluation
   behind a sweep. Needs RTT-Fusion with height maps (after 0.6.1) for the blocks. Manual chapter
   *Weißlicht-Interferometrie*.
+- **White-light interferometry: uncertainty over the field** (KLI-U): block *kli.uncertainty*
+  (action *Add uncertainty*) – Monte Carlo of camera, scan and source on the scan's image stack,
+  a map of the standard uncertainty and a budget with correlation lengths – and *kli.sensitivity*
+  with the action **Compute sensitivities**: the optical tolerances of a table in the panel (pose
+  components of blocks, µm or µrad) as sweeps around the scan, their contributions |∂h/∂p| u(p)
+  chained into the budget. Needs RTT-Fusion with a sweep around a sweep (W108).
 
 ### Fixed
 - **White-light interferometry: pixels without height** – the edge test dropped half of the lit

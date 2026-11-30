@@ -118,6 +118,8 @@ Dialog nicht direkt zeigt.
 \block{kli.height\_map} & data & White-light interferometry & Höhenkarte aus einem z-Scan \\
 \block{kli.correlogram} & data & White-light interferometry & Korrelogramm eines Bildpunkts \\
 \block{kli.compare} & data & White-light interferometry & Höhenkarte gegen die Topografie \\
+\block{kli.uncertainty} & data & White-light interferometry & Messunsicherheit über das Feld \\
+\block{kli.sensitivity} & data & White-light interferometry & Beitrag einer optischen Toleranz \\
 \block{meta.sweep} & meta & Workflow & Parameterstudie \\
 \block{meta.replicates} & meta & Workflow & Wiederholungen \\
 \block{meta.optimise} & meta & Workflow & Optimierung \\
@@ -1049,6 +1051,65 @@ optional); \code{difference} (aus, \code{height\_map}); \code{profile} (aus, \co
 \param{file} & Datei & leer & -- & Topografie: Höhen in nm (\datei{.npy} oder Text), zentriert. \\
 \param{pitch} & Zahl & 0,5 & µm & Abstand der Punkte der Datei. \\
 \param{grid} & Text & leer & -- & von \gui{Set topography} eingetragen: das \code{grid\_sag} der Probe. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.uncertainty}}\label{sec:block-kli-uncertainty}\index{kli.uncertainty@\texttt{kli.uncertainty} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: standard uncertainty of the heights over the field}
+
+Monte Carlo der zufälligen Beiträge auf dem Bildstapel des Scans (\autoref{sec:wli-unsicherheit}),
+dazu die Beiträge der optischen Toleranzen am Eingang \code{tolerances}. Die Auswerteparameter
+(\param{method} … \param{sign}) wie in \block{kli.height\_map}; \gui{Add uncertainty} übernimmt sie
+von dort.
+
+\textbf{Daten:} \code{scan} (ein, \code{result}); \code{tolerances} (ein, \code{result}, optional:
+das Budget eines \block{kli.sensitivity}); \code{uncertainty} (aus, \code{height\_map});
+\code{budget} (aus, \code{result}: Kurven je Beitrag entlang der Mitte).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{runs} & Ganzzahl & 30 & 2 … 2000 & Läufe je Beitrag. \\
+\param{seed} & Ganzzahl & 1 & -- & Startwert des Zufallsgenerators. \\
+\param{full\_well} & Zahl & 10000 & e$^-$ & Full-Well-Kapazität; 0: ohne Kamerarauschen. \\
+\param{read\_noise} & Zahl & 5 & e$^-$ & Ausleserauschen (RMS). \\
+\param{bits} & Ganzzahl & 12 & 4 … 24 & Bittiefe der Kamera. \\
+\param{exposure} & Zahl & 0,8 & 0,01 … 1 & das hellste Pixel des Scans bei diesem Anteil des Full Well. \\
+\param{z\_jitter} & Zahl & 1 & nm & Jitter der Stellungen (RMS). \\
+\param{piezo\_bow} & Zahl & 0 & nm & größte Abweichung eines Bogens über den Scan (gleichverteilt $\pm$). \\
+\param{source\_noise} & Zahl & 0,2 & \% & Schwankung der Quelle je Bild (RMS). \\
+\param{source\_drift} & Zahl & 1 & \% & Drift der Quelle über den Scan (gleichverteilt $\pm$). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.sensitivity}}\label{sec:block-kli-sensitivity}\index{kli.sensitivity@\texttt{kli.sensitivity} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: the contribution of an optical tolerance}
+
+Eingang ist ein \block{meta.sweep}, der eine Toleranz (die Pose eines Blocks) um den z-Scan
+variiert und dessen Ergebnisse einsammelt (ein Meta-Block um einen Meta-Block, ab RTT-Fusion mit
+W108). Der Block wertet jeden Scan aus, zieht je Lauf den Kolben (oder die Ebene) ab und legt je
+Pixel eine Gerade durch die Höhen: $\partial h/\partial p$, der Beitrag ist
+$|\partial h/\partial p|\,u(p)$. Über \code{budget} verkettet: jeder Block fügt seinen Beitrag an.
+
+\textbf{Daten:} \code{scans} (ein, \code{result}); \code{budget} (ein, \code{result}, optional);
+\code{contribution} (aus, \code{height\_map}); \code{budget} (aus, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{label} & Text & leer & -- & Name im Budget. \\
+\param{uncertainty} & Zahl & 0 & mm oder rad & Standardunsicherheit des Parameters, in der Einheit des Sweeps. \\
+\param{remove} & Auswahl & piston & none, piston, plane & was eine Toleranz verschieben darf, ohne die Topografie zu ändern. \\
 \bottomrule
 \end{referenz}
 

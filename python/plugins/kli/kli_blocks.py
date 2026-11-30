@@ -5,7 +5,12 @@ KL-Interferometrie, RTT-Fusion docs/konzept-plugin-kl-interferometrie.md, sectio
   (data type `height_map`) and the fringe contrast (an image view),
 - `kli.correlogram`: the signal and its envelope at one place of the camera, for `display.plot`,
 - `kli.compare`: a height map against the sample's topography → the difference (height map,
-  piston removed, tilt on request) and a profile through both with rms and peak-to-valley.
+  piston removed, tilt on request) and a profile through both with rms and peak-to-valley,
+- `kli.uncertainty`: the standard uncertainty of the heights per pixel (KLI-U): Monte Carlo of
+  camera, scan and source on the scan's image stack, plus the optical tolerances of a chain of
+  `kli.sensitivity` blocks; a budget along the profile,
+- `kli.sensitivity`: the contribution of one optical tolerance, |∂h/∂p| u(p), from a sweep of the
+  parameter around the scan (a meta block around the scan's meta block).
 
 Values cross to the engine as RTT-Fusion port data, so they are RTT-Fusion classes:
 `graph.heightmap.HeightMap` (needs RTT-Fusion with V2), `graph.display.View`/`Curve`.
@@ -24,7 +29,11 @@ import kli_signal as ks
 HEIGHT_MAP = "kli.height_map"
 CORRELOGRAM = "kli.correlogram"
 COMPARE = "kli.compare"
-TYPES = (HEIGHT_MAP, CORRELOGRAM, COMPARE)
+UNCERTAINTY = "kli.uncertainty"
+SENSITIVITY = "kli.sensitivity"
+TYPES = (HEIGHT_MAP, CORRELOGRAM, COMPARE, UNCERTAINTY, SENSITIVITY)
+#: parameters of the evaluation that the uncertainty and sensitivity blocks share with the height map
+EVALUATION = ("method", "threshold", "min_contrast", "edge", "magnification", "flip_x", "sign")
 
 
 class BlockError(ValueError):
@@ -276,6 +285,119 @@ def _evaluate_compare(ctx, node, socket, inputs):
     return view if socket == "profile" else hm
 
 
+def _zero(params: dict):
+    """evaluate(scan) -> (z* in mm with the height map's sign, valid) for the block's parameters."""
+    method = str(params.get("method", "envelope_centroid"))
+    sign = ks.SIGNS.get(str(params.get("sign", "minus_sag")), 1.0)
+
+    def run(scan):
+        ev = ks.evaluate(scan, method, float(params.get("threshold", 0.25)),
+                         float(params.get("min_contrast", 0.5)), float(params.get("edge", 0.3)))
+        return sign * ev.zero, ev.valid
+    return run
+
+
+_U_MEMO = Memo()
+
+
+def uncertainty(params: dict, scan: ks.Scan, tolerances: dict | None = None, report=None):
+    """(u as a HeightMap on the sample, budget view, Budget) of a scan for the block's parameters;
+    `tolerances`: name → contribution map (HeightMap on the sample) of kli.sensitivity blocks."""
+    import kli_uncertainty as ku
+    from rtt_fusion.graph.display import Curve, View
+    from rtt_fusion.graph.heightmap import HeightMap
+
+    magnification = float(params.get("magnification", 1.0))
+    flip = bool(params.get("flip_x", False))
+    try:
+        budget = ku.monte_carlo(scan, ku.Settings.of(params), _zero(params), report)
+        maps = {k: ks.to_sample(v, scan.extent, magnification, flip)[0] for k, v in budget.maps.items()}
+        total, extent = ks.to_sample(budget.total, scan.extent, magnification, flip)
+    except ks.SignalError as e:
+        raise BlockError(str(e)) from None
+    for name, hm in (tolerances or {}).items():
+        c = np.abs(np.asarray(hm.heights, dtype=float))
+        if c.shape != total.shape:
+            raise BlockError(f"the sensitivity {name} has another grid ({c.shape}) than the scan ({total.shape})")
+        maps[name] = c
+        total = np.sqrt(total ** 2 + c ** 2)
+    budget.lengths.update({name: ku.correlation_length(maps[name]) for name in tolerances or {}})
+    ok = np.isfinite(total)
+    median = float(np.median(total[ok])) * 1e6 if ok.any() else float("nan")
+    hm = HeightMap(total, extent, note="")
+    ny, nx = total.shape
+    u = hm.centres()[0]
+    row = ny // 2
+
+    def curve(name, m):
+        good = np.isfinite(m[row])
+        return Curve(name, [float(x) for x in u[good]], [float(v) * 1e6 for v in m[row][good]])
+    curves = [curve(name, m) for name, m in maps.items()] + [curve("total", total)]
+    view = View("curves", f"uncertainty budget along x: total median {median:.2f} nm", curves=curves,
+                x_label="x (mm)", y_label="standard uncertainty (nm)", unit="nm")
+    lines = []
+    for name, m in list(maps.items()) + [("total", total)]:
+        good = np.isfinite(m)
+        if good.any():
+            lines.append(f"{name}: median {np.median(m[good]) * 1e6:.2f} nm, 95 % {np.percentile(m[good], 95) * 1e6:.2f} "
+                         f"nm, correlated over {budget.lengths.get(name, 0)} px")
+    return hm, view, lines
+
+
+def _evaluate_uncertainty(ctx, node, socket, inputs):
+    params = dict(node.params)
+    scan = _scan(inputs)
+    tolerances = _first(inputs.get("tolerances")) or {}
+    if not isinstance(tolerances, dict):
+        raise BlockError("Tolerances takes the budget of a kli.sensitivity block")
+    key = _scan_key(scan, {**params, "tolerances": sorted(tolerances)}) + "".join(
+        hashlib.sha1(np.ascontiguousarray(np.nan_to_num(v.heights)).tobytes()).hexdigest() for v in tolerances.values())
+    if _U_MEMO.key != key:
+        report = getattr(ctx, "report", None)
+        _U_MEMO.value = uncertainty(params, scan, tolerances, report)
+        _U_MEMO.key = key
+        if isinstance(getattr(ctx, "log", None), list):
+            ctx.log.extend(f"{node.name or node.id}: {line}" for line in _U_MEMO.value[2])
+    hm, view, _ = _U_MEMO.value
+    return view if socket == "budget" else hm
+
+
+def sensitivity(params: dict, swept, previous: dict | None = None):
+    """(contribution HeightMap |∂h/∂p| u(p) on the sample, budget dict) of a sweep of one parameter
+    around the scan (`swept`: MetaResult whose results are the scans' MetaResults)."""
+    import kli_uncertainty as ku
+    from rtt_fusion.graph.heightmap import HeightMap
+
+    inner = list(getattr(swept, "results", None) or [])
+    if len(inner) < 2 or not all(hasattr(r, "results") for r in inner):
+        raise BlockError("connect a sweep of the tolerance whose observed output is the scan's results "
+                         "(a meta.sweep around the meta.sweep of the sample)")
+    try:
+        scans = [ks.scan_of_result(r) for r in inner]
+        slope, _ = ku.sensitivity(swept.values, scans, _zero(params), str(params.get("remove", "piston")))
+        u_p = float(params.get("uncertainty", 0.0))
+        contribution, extent = ks.to_sample(slope * u_p, scans[0].extent, float(params.get("magnification", 1.0)),
+                                            bool(params.get("flip_x", False)))
+    except ks.SignalError as e:
+        raise BlockError(str(e)) from None
+    name = str(params.get("label", "") or swept.parameter)
+    hm = HeightMap(contribution, extent)
+    return hm, {**(previous or {}), name: hm}
+
+
+def _evaluate_sensitivity(ctx, node, socket, inputs):
+    previous = _first(inputs.get("budget")) or {}
+    if not isinstance(previous, dict):
+        raise BlockError("Budget takes the budget of another kli.sensitivity block")
+    hm, budget = sensitivity(dict(node.params), _first(inputs.get("scans")), previous)
+    if isinstance(getattr(ctx, "log", None), list) and socket == "contribution":
+        ok = np.isfinite(hm.heights)
+        if ok.any():
+            ctx.log.append(f"{node.name or node.id}: contribution median {np.median(np.abs(hm.heights[ok])) * 1e6:.2f} "
+                           f"nm, largest {np.max(np.abs(hm.heights[ok])) * 1e6:.2f} nm")
+    return budget if socket == "budget" else hm
+
+
 def _wrap(f):
     def run(ctx, node, socket, inputs):
         try:
@@ -290,6 +412,15 @@ def node_types() -> list:
     from rtt_fusion.graph.model import Category, NodeType, ParamSpec, data_in, data_out
 
     scan_in = data_in("scan", "result", "scan")
+    evaluation = (
+        ParamSpec("method", "choice", "phase", options=ks.METHODS, label="Method", description="as in the height map"),
+        ParamSpec("threshold", "number", 0.25, minimum=0.01, maximum=0.99, label="Threshold"),
+        ParamSpec("min_contrast", "number", 0.5, minimum=0.0, maximum=1.0, label="Minimum contrast"),
+        ParamSpec("edge", "number", 0.3, minimum=0.0, maximum=1.0, label="Edge"),
+        ParamSpec("magnification", "number", 1.0, label="Magnification"),
+        ParamSpec("flip_x", "boolean", False, label="Mirror x"),
+        ParamSpec("sign", "choice", "minus_sag", options=tuple(ks.SIGNS), label="Height"),
+    )
     return [
         NodeType(HEIGHT_MAP, Category.DATA, (scan_in, data_out("height", "height_map", "height"),
                                              data_out("contrast", "result", "contrast")), (
@@ -337,6 +468,36 @@ def node_types() -> list:
             ParamSpec("grid", "text", "", label="Topography (from Set topography)",
                       description="written by the plugin's actions: the sample's grid_sag"),),
             description="White-light interferometry: a height map against the sample's topography"),
+        NodeType(UNCERTAINTY, Category.DATA, (scan_in, data_in("tolerances", "result", "tolerances"),
+                                              data_out("uncertainty", "height_map", "uncertainty"),
+                                              data_out("budget", "result", "budget")),
+                 evaluation + (
+            ParamSpec("runs", "integer", 30, minimum=2, maximum=2000, label="Runs",
+                      description="Monte Carlo runs per contribution (about 0.3 s each for 128² pixels)"),
+            ParamSpec("seed", "integer", 1, label="Seed"),
+            ParamSpec("full_well", "number", 10_000.0, unit="e⁻", minimum=0.0, label="Full well",
+                      description="0: no camera noise"),
+            ParamSpec("read_noise", "number", 5.0, unit="e⁻", minimum=0.0, label="Read noise"),
+            ParamSpec("bits", "integer", 12, minimum=4, maximum=24, label="Bits"),
+            ParamSpec("exposure", "number", 0.8, minimum=0.01, maximum=1.0, label="Exposure",
+                      description="the brightest pixel of the scan at this share of the full well"),
+            ParamSpec("z_jitter", "number", 1.0, unit="nm", minimum=0.0, label="Scan jitter (rms)"),
+            ParamSpec("piezo_bow", "number", 0.0, unit="nm", minimum=0.0, label="Piezo bow",
+                      description="largest deviation of an unknown bow over the scan (uniform ±)"),
+            ParamSpec("source_noise", "number", 0.2, unit="%", minimum=0.0, label="Source noise (rms per frame)"),
+            ParamSpec("source_drift", "number", 1.0, unit="%", minimum=0.0, label="Source drift over the scan"),),
+            description="White-light interferometry: standard uncertainty of the heights over the field"),
+        NodeType(SENSITIVITY, Category.DATA, (data_in("scans", "result", "scans"), data_in("budget", "result", "budget"),
+                                              data_out("contribution", "height_map", "contribution"),
+                                              data_out("budget", "result", "budget")),
+                 evaluation + (
+            ParamSpec("label", "text", "", label="Name", description="the tolerance's name in the budget"),
+            ParamSpec("uncertainty", "number", 0.0, minimum=0.0, label="Uncertainty of the parameter",
+                      description="standard uncertainty in the unit the sweep varies (mm or rad)"),
+            ParamSpec("remove", "choice", "piston", options=("none", "piston", "plane"), label="Remove",
+                      description="what a tolerance may change without changing the topography"),),
+            description="White-light interferometry: the contribution of an optical tolerance (a sweep of it "
+                        "around the scan)"),
     ]
 
 
@@ -348,4 +509,6 @@ def provider():
 
     return BlockProvider(node_types(), {HEIGHT_MAP: _wrap(_evaluate_height_map),
                                         CORRELOGRAM: _wrap(_evaluate_correlogram),
-                                        COMPARE: _wrap(_evaluate_compare)})
+                                        COMPARE: _wrap(_evaluate_compare),
+                                        UNCERTAINTY: _wrap(_evaluate_uncertainty),
+                                        SENSITIVITY: _wrap(_evaluate_sensitivity)})

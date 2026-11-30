@@ -52,6 +52,22 @@ fringe period λ/2 and λ/(2 cos θ)), equidistant wavenumbers and their repetit
 pixels, the blocks through the engine's remote evaluator, the actions on a Linnik-like workflow,
 and a Michelson computed by the real engine with a tilted mirror (slope to 1 %, plane to 1 nm).
 
+## Uncertainty over the field (KLI-U)
+
+- `kli.uncertainty` (action *Add uncertainty*): Monte Carlo of the random contributions on the
+  scan's image stack – camera (shot noise from the full well, read noise, bits), scan jitter, an
+  unknown piezo bow, source noise and drift – a map of the standard uncertainty and a budget
+  along the profile; the log names median, 95 % and correlation length per contribution. Scan
+  errors are exact: the fringe part of the stack is interpolated to the true positions by its
+  Fourier series (`kli_uncertainty.Shifter`).
+- `kli.sensitivity` (action *Compute sensitivities*, table *Tolerances*: block, pose component,
+  step, uncertainty in µm or µrad): a sweep of the tolerance around the scan, ∂h/∂p per pixel by a
+  line through the heights (piston or plane removed), the contribution |∂h/∂p| u(p); chained into
+  the uncertainty (root sum of squares). Two scans per tolerance; needs RTT-Fusion with W108 (a
+  sweep that collects a sweep).
+- On the Linnik (phase, common camera and scan values): 0.44 nm (camera 0.33, scan 0.24, source
+  0.05 nm), the envelope centroid about 6 nm.
+
 ## Checked on the concept's Linnik
 
 `wli_linnik_de10316415.rttf` (NA 0.95, 61 positions over ±1.5 µm, magnification −100, a 200 nm

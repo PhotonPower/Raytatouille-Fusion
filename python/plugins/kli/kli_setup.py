@@ -46,7 +46,8 @@ def sweep_of(model: dict, target: dict | None = None) -> dict:
         if found is None or found.get("type") != SWEEP:
             raise SetupError(f"The block {target['block']} is not a sweep (meta.sweep).")
         return found
-    driving = [n for n in model["nodes"] if n.get("type") == SWEEP and _driven(model, n)]
+    # the scan moves a block along its surface (its drive input); tolerances move poses
+    driving = [n for n in model["nodes"] if n.get("type") == SWEEP and _driven(model, n, "drive")]
     if len(driving) == 1:
         return driving[0]
     if not driving:
@@ -56,15 +57,17 @@ def sweep_of(model: dict, target: dict | None = None) -> dict:
                      "on it (White-light interferometry: …).")
 
 
-def _driven(model: dict, sweep: dict) -> dict | None:
+def _driven(model: dict, sweep: dict, socket: str = "") -> dict | None:
+    """The block a sweep's drive output moves (into `socket`, if given)."""
     for link in model["links"]:
-        if list(link.get("from") or []) == [sweep.get("id"), "drive"]:
-            return node(model, (link.get("to") or [None])[0])
+        to = list(link.get("to") or [None, None])
+        if list(link.get("from") or []) == [sweep.get("id"), "drive"] and (not socket or to[1] == socket):
+            return node(model, to[0])
     return None
 
 
 def sample_of(model: dict, sweep: dict) -> dict:
-    found = _driven(model, sweep)
+    found = _driven(model, sweep, "drive")
     if found is None:
         raise SetupError(f"The sweep {sweep.get('name') or sweep.get('id')} moves no block: link its drive "
                          "output to the drive input of the sample.")
@@ -231,11 +234,15 @@ def _sockets(type_id: str) -> list[dict]:
     if type_id.startswith("kli."):
         t = next(t for t in kli_blocks.node_types() if t.type_id == type_id)
         return [s.to_dict() for s in t.sockets]
-    from rtt_fusion.graph import builtin_registry, display
+    from rtt_fusion.graph import builtin_registry, display, meta
 
     registry = builtin_registry()
     display.register(registry)
-    return [s.to_dict() for s in registry.get(type_id).sockets]
+    meta.register(registry)
+    t = registry.get(type_id)
+    if t is None:
+        raise SetupError(f"this RTT-Fusion has no block type {type_id}")
+    return [s.to_dict() for s in t.sockets]
 
 
 def _free_id(model: dict, base: str) -> str:
@@ -285,3 +292,116 @@ def add_evaluation(model: dict, sweep: dict, sample: dict | None) -> list[str]:
         prof = add("display.plot", "kli_show_profile", "Profile (plot)", 960, 280, {"title": "Profile"})
         link(cmp_id, "profile", prof, "in")
     return added
+
+
+# --------------------------------------------------------------------------- uncertainty (KLI-U)
+COMPONENTS = ("dx", "dy", "dz", "rx", "ry", "rz")
+#: the panel gives translations in µm and rotations in µrad; the sweep varies mm and rad
+UNIT = {"dx": 1e-3, "dy": 1e-3, "dz": 1e-3, "rx": 1e-6, "ry": 1e-6, "rz": 1e-6}
+GENERATED = ("kli_tol_", "kli_sens_", "kli_show_sens_")
+
+
+def _evaluation_params(model: dict) -> dict:
+    """The evaluation parameters of the workflow's height map (method, magnification, …)."""
+    hm = next((n for n in model["nodes"] if n.get("type") == kli_blocks.HEIGHT_MAP), None)
+    if hm is None:
+        raise SetupError("Add the evaluation first (Add evaluation): the uncertainty uses the height map's "
+                         "method and magnification.")
+    params = hm.get("params") or {}
+    return {k: params[k] for k in kli_blocks.EVALUATION if k in params}
+
+
+def _link(model: dict, a: str, out: str, b: str, inp: str) -> None:
+    model["links"] = [lk for lk in model["links"] if list(lk.get("to") or []) != [b, inp]]
+    model["links"].append({"from": [a, out], "to": [b, inp]})
+
+
+def _add_node(model: dict, type_id: str, base: str, name: str, position, params: dict) -> str:
+    nid = _free_id(model, base)
+    model["nodes"].append({"id": nid, "type": type_id, "name": name, "position": list(position),
+                           "params": dict(params), "sockets": _sockets(type_id)})
+    return nid
+
+
+def add_uncertainty(model: dict, sweep: dict) -> tuple[str, list[str]]:
+    """The kli.uncertainty block behind the scan with its displays (once); returns (its id, the
+    names added). Its evaluation parameters follow the height map's."""
+    params = _evaluation_params(model)
+    found = next((n for n in model["nodes"] if n.get("type") == kli_blocks.UNCERTAINTY), None)
+    if found is not None:
+        found.setdefault("params", {}).update(params)
+        return str(found["id"]), []
+    x0, y0 = (list(sweep.get("position") or [0.0, 0.0]) + [0.0, 0.0])[:2]
+    uid = _add_node(model, kli_blocks.UNCERTAINTY, "kli_uncertainty", "Uncertainty", (x0 + 240, y0 + 620), params)
+    _link(model, str(sweep["id"]), "results", uid, "scan")
+    show = _add_node(model, "display.height_map", "kli_show_uncertainty", "Uncertainty (nm)", (x0 + 480, y0 + 580),
+                     {"title": "Standard uncertainty of the heights"})
+    _link(model, uid, "uncertainty", show, "in")
+    plot = _add_node(model, "display.plot", "kli_show_budget", "Uncertainty budget (plot)", (x0 + 480, y0 + 700),
+                     {"title": "Uncertainty budget"})
+    _link(model, uid, "budget", plot, "in")
+    return uid, ["Uncertainty", "Uncertainty (nm)", "Uncertainty budget (plot)"]
+
+
+def tolerance_rows(rows) -> list[dict]:
+    """The panel's table of tolerances, checked: block, component, step and uncertainty (µm or µrad)."""
+    out = []
+    for k, row in enumerate(rows or []):
+        block = str(row.get("block", "")).strip()
+        component = str(row.get("component", "")).strip()
+        step, u = float(row.get("step", 0.0) or 0.0), float(row.get("uncertainty", 0.0) or 0.0)
+        if not block:
+            continue
+        if component not in COMPONENTS:
+            raise SetupError(f"Tolerance {k + 1}: component {component!r} – one of {', '.join(COMPONENTS)}.")
+        if step <= 0 or u <= 0:
+            raise SetupError(f"Tolerance {k + 1} ({block} {component}): step and uncertainty must be above 0.")
+        out.append({"block": block, "component": component, "step": step, "uncertainty": u})
+    return out
+
+
+def add_sensitivities(model: dict, sweep: dict, rows: list[dict]) -> tuple[list[str], int]:
+    """For every tolerance a sweep of it around the scan (±step), a kli.sensitivity block (chained:
+    each adds its contribution to the budget) and a display of its contribution; the chain ends in
+    the uncertainty block. Earlier generated blocks are replaced. Returns (names added, scans)."""
+    uid, added = add_uncertainty(model, sweep)
+    params = _evaluation_params(model)
+    gone = {str(n["id"]) for n in model["nodes"] if str(n.get("id", "")).startswith(GENERATED)}
+    model["nodes"] = [n for n in model["nodes"] if str(n.get("id")) not in gone]
+    model["links"] = [lk for lk in model["links"]
+                      if (lk.get("from") or [None])[0] not in gone and (lk.get("to") or [None])[0] not in gone]
+    model["links"] = [lk for lk in model["links"] if list(lk.get("to") or []) != [uid, "tolerances"]]
+    x0, y0 = (list(sweep.get("position") or [0.0, 0.0]) + [0.0, 0.0])[:2]
+    sid = str(sweep["id"])
+    previous = None
+    for k, row in enumerate(rows):
+        target = node(model, row["block"])
+        if target is None:
+            raise SetupError(f"Tolerance {k + 1}: no block {row['block']!r} in the workflow.")
+        if not any(s.get("name") == "pose" for s in target.get("sockets") or []):
+            raise SetupError(f"Tolerance {k + 1}: the block {row['block']!r} cannot be moved (no pose input).")
+        if any(list(lk.get("to") or []) == [row["block"], "pose"] for lk in model["links"]):
+            raise SetupError(f"Tolerance {k + 1}: the pose of {row['block']!r} is driven already.")
+        scale = UNIT[row["component"]]
+        unit = "µm" if row["component"].startswith("d") else "µrad"
+        label = f"{target.get('name') or row['block']} {row['component']} ±{row['uncertainty']:g} {unit}"
+        tol = _add_node(model, "meta.sweep", f"kli_tol_{k + 1}", f"Tolerance: {label}",
+                        (x0 + 720, y0 + 880 + 160 * k),
+                        {"values": [-row["step"] * scale, row["step"] * scale], "component": row["component"],
+                         "measure": "centre"})
+        _link(model, tol, "drive", row["block"], "pose")
+        _link(model, sid, "results", tol, "observe")
+        sens = _add_node(model, kli_blocks.SENSITIVITY, f"kli_sens_{k + 1}", f"Sensitivity: {label}",
+                         (x0 + 960, y0 + 880 + 160 * k),
+                         {**params, "label": label, "uncertainty": row["uncertainty"] * scale})
+        _link(model, tol, "results", sens, "scans")
+        if previous is not None:
+            _link(model, previous, "budget", sens, "budget")
+        show = _add_node(model, "display.height_map", f"kli_show_sens_{k + 1}", f"Contribution: {label}",
+                         (x0 + 1200, y0 + 880 + 160 * k), {"title": f"Contribution of {label}"})
+        _link(model, sens, "contribution", show, "in")
+        added += [f"Tolerance: {label}", f"Sensitivity: {label}"]
+        previous = sens
+    if previous is not None:
+        _link(model, previous, "budget", uid, "tolerances")
+    return added, 2 * len(rows)
