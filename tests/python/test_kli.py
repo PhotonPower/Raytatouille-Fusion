@@ -39,6 +39,7 @@ from rtt_fusion.graph.remote import RemoteEvaluator  # noqa: E402
 import kli_blocks  # noqa: E402
 import kli_setup  # noqa: E402
 import kli_signal as ks  # noqa: E402
+import kli_uncertainty as ku  # noqa: E402
 from kli_plugin import WhiteLightPlugin  # noqa: E402
 
 NM = 1e-6  # mm
@@ -193,7 +194,7 @@ for z_bad, fr, why in ((Z[:5], [np.ones((2, 2))] * 5, "at least 8"),
 # ---- blocks: catalogue, through the engine's remote evaluator equal to the plugin, displays
 plugin = WhiteLightPlugin()
 catalogue = plugin.blocks()
-assert [c["type"] for c in catalogue] == list(kli_blocks.TYPES)
+assert [c["type"] for c in catalogue] == list(kli_blocks.TYPES) and len(catalogue) == 5
 for entry in catalogue:
     t = NodeType.from_dict(entry)
     assert entry["representations"] == [] and all(s.kind.value == "data" for s in t.sockets)
@@ -277,6 +278,8 @@ def linnik_workflow():
               "wavelengths": [{"um": 0.55, "reference": True}], "aperture": {"type": "epd", "value": 1.0},
               "fields": {"type": "angle_deg", "points": [{}]}}
     sample = {"id": "Probe", "type": "rtt.mirror", "name": "Probe", "position": [1100.0, 0.0],
+              "sockets": [{"name": "drive", "direction": "in", "kind": "data", "accepts": ["drive"]},
+                          {"name": "pose", "direction": "in", "kind": "data", "accepts": ["drive"]}],
               "params": {"surfaces": ["SPM"], "rtt": {"/root/children/4": {
                   "type": "mirror", "name": "Probe", "surfaces": [{
                       "id": "SPM", "aperture": {"type": "circular", "radius": 0.025},
@@ -334,6 +337,7 @@ model = ctx.written["model"]
 added = {n["type"] for n in model["nodes"]} - {"rtt.source", "rtt.mirror", "meta.sweep"}
 assert added == {kli_blocks.HEIGHT_MAP, kli_blocks.CORRELOGRAM, kli_blocks.COMPARE, "display.height_map",
                  "display.image", "display.plot"}, added
+assert kli_blocks.UNCERTAINTY not in added  # the uncertainty is added on request (it takes a while)
 cmp_node = next(n for n in model["nodes"] if n["type"] == kli_blocks.COMPARE)
 assert json.loads(cmp_node["params"]["grid"]) == term
 # every new link joins sockets of the same data type
@@ -367,6 +371,110 @@ for t in kli_blocks.node_types():
     registry.add(t)
 back = graph_io.model_from_dict(ctx.written["model"], registry)
 assert sum(1 for n in back.nodes.values() if n.type_id.startswith("kli.")) == 3
+
+# ---- uncertainty (KLI-U): the actions add the uncertainty and the tolerances around the scan
+hm_node = next(n for n in ctx.written["model"]["nodes"] if n["type"] == kli_blocks.HEIGHT_MAP)
+hm_node.setdefault("params", {}).update(method="phase", magnification=-100.0)
+u_ctx = Ctx(ctx.written)
+assert "Uncertainty" in plugin.add_uncertainty(u_ctx)
+unc = next(n for n in u_ctx.written["model"]["nodes"] if n["type"] == kli_blocks.UNCERTAINTY)
+assert unc["params"]["method"] == "phase" and unc["params"]["magnification"] == -100.0
+tol_ctx = Ctx(u_ctx.written, {"tolerances": [{"block": "Probe", "component": "rx", "step": 20.0, "uncertainty": 10.0},
+                                             {"block": "Probe", "component": "dz", "step": 1.0, "uncertainty": 0.5}]})
+try:
+    plugin.compute_sensitivities(tol_ctx)
+    raise AssertionError("one pose, two drivers")
+except UserError as err:
+    assert "driven already" in str(err)
+tol_ctx = Ctx(u_ctx.written, {"tolerances": [{"block": "Probe", "component": "rx", "step": 20.0, "uncertainty": 10.0}]})
+msg = plugin.compute_sensitivities(tol_ctx)
+assert "2 more scans" in msg, msg
+m2 = tol_ctx.written["model"]
+tol = next(n for n in m2["nodes"] if n["id"] == "kli_tol_1")
+sens = next(n for n in m2["nodes"] if n["id"] == "kli_sens_1")
+assert np.allclose(tol["params"]["values"], [-20e-6, 20e-6], rtol=1e-12) and tol["params"]["component"] == "rx"
+assert abs(sens["params"]["uncertainty"] - 10e-6) < 1e-18 and sens["params"]["magnification"] == -100.0
+links = {(tuple(lk["from"]), tuple(lk["to"])) for lk in m2["links"]}
+assert (("kli_tol_1", "drive"), ("Probe", "pose")) in links and (("z_Scan", "results"), ("kli_tol_1", "observe")) in links
+assert (("kli_sens_1", "budget"), (unc["id"], "tolerances")) in links
+again = Ctx(tol_ctx.written, {"tolerances": [{"block": "Probe", "component": "ry", "step": 5.0, "uncertainty": 2.0}]})
+plugin.compute_sensitivities(again)  # replaces the generated blocks
+assert sum(1 for n in again.written["model"]["nodes"] if str(n["id"]).startswith("kli_tol_")) == 1
+assert len([lk for lk in again.written["model"]["links"] if lk["to"] == ["Probe", "pose"]]) == 1
+registry2, _ = workflow.registry()
+for t in kli_blocks.node_types():
+    registry2.add(t)
+graph_io.model_from_dict(again.written["model"], registry2)
+try:
+    plugin.compute_sensitivities(Ctx(u_ctx.written, {"tolerances": [{"block": "Nowhere", "component": "rx",
+                                                                     "step": 1.0, "uncertainty": 1.0}]}))
+    raise AssertionError("no such block")
+except UserError as err:
+    assert "no block" in str(err)
+
+# the scan at shifted positions equals the closed form there (band-limited interpolation)
+zs_u = -topo
+scan_u = ks.scan_of(Z, synthetic(zs_u, Z, LAM, W), EXTENT)
+shifter = ku.Shifter(scan_u)
+assert np.allclose(shifter.at(Z), scan_u.frames, atol=1e-9 * scan_u.frames.max())
+dz_true = Z + np.random.default_rng(3).normal(0, 2e-6, len(Z))
+exact = np.array(synthetic(zs_u, dz_true, LAM, W))
+assert np.abs(shifter.at(dz_true) - exact).max() < 1e-3 * exact.max(), np.abs(shifter.at(dz_true) - exact).max()
+
+# photon noise alone: the phase method's spread against the Cramér–Rao bound of a phase in
+# Gaussian noise, σ_φ² = Σσ_k² … for one pixel: σ_h = 1 / (q0 · sqrt(Σ_k (∂I_k/∂z*)² / σ_k²))
+flat1 = ks.scan_of(Z, synthetic(np.zeros((2, 2)), Z, LAM, W), (0, 1, 0, 1))
+settings = ku.Settings(runs=400, seed=5, full_well=10_000.0, read_noise=0.0, bits=24, z_jitter_nm=0.0,
+                       source_noise=0.0, source_drift=0.0)
+gain = settings.exposure * settings.full_well / flat1.frames.max()
+budget = ku.monte_carlo(flat1, settings, kli_blocks._zero({"method": "phase"}))
+eps = 1e-9
+d_i = (np.array(synthetic(np.full((2, 2), eps), Z, LAM, W)) - flat1.frames) / eps  # ∂I/∂z*
+fisher = (d_i[:, 0, 0] * gain) ** 2 / (flat1.frames[:, 0, 0] * gain)  # Poisson: σ² = mean (electrons)
+crb = 1 / np.sqrt(fisher.sum())
+u_cam = np.nanmedian(budget.maps["camera"])
+assert crb <= u_cam < 1.5 * crb, (u_cam / NM, crb / NM)  # the estimator is near the bound, never below
+# scan jitter scales with its size; no contribution, no uncertainty
+half = ku.monte_carlo(flat1, ku.Settings(runs=200, seed=2, full_well=0.0, z_jitter_nm=0.5, source_noise=0.0,
+                                         source_drift=0.0), kli_blocks._zero({"method": "phase"}))
+full = ku.monte_carlo(flat1, ku.Settings(runs=200, seed=2, full_well=0.0, z_jitter_nm=1.0, source_noise=0.0,
+                                         source_drift=0.0), kli_blocks._zero({"method": "phase"}))
+ratio = np.nanmedian(full.total) / np.nanmedian(half.total)
+assert abs(ratio - 2) < 0.05, ratio
+none = ku.monte_carlo(flat1, ku.Settings(runs=3, full_well=0.0, z_jitter_nm=0.0, source_noise=0.0, source_drift=0.0),
+                      kli_blocks._zero({"method": "phase"}))
+assert np.all(none.total == 0) and not none.maps
+
+# sensitivity: heights that move with p by a known gradient map g, z*(p) = z0 + p g
+g_map = 1e-3 * (XX - NX / 2) * 0.01  # mm per unit of p
+scans_p = [ks.scan_of(Z, synthetic(-topo + p * g_map, Z, LAM, W), EXTENT) for p in (-0.05, 0.05)]
+slope, ok = ku.sensitivity([-0.05, 0.05], scans_p, kli_blocks._zero({"method": "phase"}), "none")
+assert ok.all() and np.abs(slope - g_map).max() < 1e-3 * np.abs(g_map).max()
+slope_p, _ = ku.sensitivity([-0.05, 0.05], scans_p, kli_blocks._zero({"method": "phase"}), "piston")
+assert np.abs(slope_p - (g_map - np.median(g_map))).max() < 2e-3 * np.abs(g_map).max()
+slope_pl, _ = ku.sensitivity([-0.05, 0.05], scans_p, kli_blocks._zero({"method": "phase"}), "plane")
+assert np.abs(slope_pl).max() < 2e-3 * np.abs(g_map).max()  # a tilt only: nothing left
+
+# the blocks through the engine's remote evaluator: uncertainty with a tolerance (root sum of squares)
+results_p = [MetaResult("Probe.drive", list(Z), [Image(f, EXTENT) for f in sc.frames], [0.0] * len(Z), "centre")
+             for sc in scans_p]
+swept = MetaResult("Probe.pose_by_tol[3]", [-0.05, 0.05], results_p, [0.0, 0.0], "centre")
+u_params = {"method": "phase", "runs": 6, "z_jitter": 1.0, "label": "tilt", "uncertainty": 0.01, "remove": "none"}
+g2 = Graph()
+g2.add(Node("u", kli_blocks.UNCERTAINTY, params=dict(u_params)))
+g2.add(Node("s", kli_blocks.SENSITIVITY, params=dict(u_params)))
+with tempfile.TemporaryDirectory() as d:
+    remote = RemoteEvaluator("kli", lambda _p, r: plugin.evaluate_block(r), frozenset(), d)
+    contribution = remote(Context(g2, shared={}), g2.nodes["s"], "contribution", {"scans": [swept]})
+    budget_in = remote(Context(g2, shared={}), g2.nodes["s"], "budget", {"scans": [swept]})
+    u_far = remote(Context(g2, shared={}), g2.nodes["u"], "uncertainty", {"scan": [results_p[0]], "tolerances": [budget_in]})
+    u_view = remote(Context(g2, shared={}), g2.nodes["u"], "budget", {"scan": [results_p[0]], "tolerances": [budget_in]})
+    u_alone = remote(Context(g2, shared={}), g2.nodes["u"], "uncertainty", {"scan": [results_p[0]]})
+assert isinstance(contribution, HeightMap) and set(budget_in) == {"tilt"}
+assert np.nanmax(np.abs(contribution.heights - 0.01 * g_map)) < 1e-3 * np.abs(0.01 * g_map).max()
+assert np.allclose(u_far.heights ** 2, u_alone.heights ** 2 + contribution.heights ** 2, rtol=1e-9, equal_nan=True)
+assert [c.name for c in u_view.curves][-1] == "total" and "tilt" in [c.name for c in u_view.curves]
+assert u_view.unit == "nm" and "median" in u_view.title
 
 # ---- the real engine: a Michelson (Raytatouille's reference, MIT) with a tilted test mirror
 try:
@@ -434,5 +542,43 @@ if rt is not None:
     assert abs(gradient / math.tan(alpha) - 1) < 0.01, gradient / math.tan(alpha)
     assert np.abs(residual).max() < 1 * NM, np.abs(residual).max() / NM
     assert abs(coef[0]) < 1 * NM, coef[0] / NM  # equal paths at dz = 0 in the centre
+
+    # a tilt α of the reference mirror around the scan: equal paths move by α times the distance
+    # from the tilt axis – ∂z*/∂α is that distance (mm per rad); with the piston removed
+    from rtt_fusion.graph import meta as graph_meta
+
+    try:
+        graph_meta.measure_of(MetaResult("x", [0.0], [1.0], [1.0]), "peak")
+        nested = True
+    except Exception:  # noqa: BLE001 - an RTT-Fusion before W108
+        nested = False
+    if nested:
+        mirror["pose"]["rotation_deg"][0] = -90.0  # the test mirror untilted again
+        mirror["pose"]["position"][1] = 50.0
+        g_n = graph_from_raytatouille(michelson)
+        reg_n = builtin_registry()
+        ev_n = dict(backend_rtt.EVALUATORS)
+        ev_n.update(graph_meta.register(reg_n))
+        test_m = next(n.id for n in g_n.nodes.values() if "test" in n.id)
+        ref_m = next(n.id for n in g_n.nodes.values() if "reference" in n.id)
+        cam_n = next(n.id for n in g_n.nodes.values() if n.type_id == "rtt.detector")
+        g_n.add(Node("scan", "meta.sweep", params={"values": [float(v) for v in z_e], "component": "dz"}))
+        g_n.connect(("scan", "drive"), (test_m, "drive"))
+        g_n.connect((cam_n, "image"), ("scan", "observe"))
+        g_n.add(Node("tol", "meta.sweep", params={"values": [-1e-4, 1e-4], "component": "rx"}))
+        g_n.connect(("tol", "drive"), (ref_m, "pose"))
+        g_n.connect(("scan", "results"), ("tol", "observe"))
+        ex_n = Executor(g_n, reg_n, ev_n, {"system": rt.System.from_json(json.dumps(michelson)),
+                                           "rtt_execution": "paths", "rings": 8, "pixels": [32, 24]})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            around = ex_n.evaluate("tol", "results")
+        contrib, _ = kli_blocks.sensitivity({"method": "phase", "min_contrast": 0.3, "uncertainty": 1.0,
+                                             "remove": "piston"}, around)
+        okn = np.isfinite(contrib.heights)
+        un, vn = np.meshgrid(*contrib.centres())
+        fit = np.linalg.lstsq(np.stack([np.ones(okn.sum()), un[okn], vn[okn]], axis=1), contrib.heights[okn],
+                              rcond=None)[0]
+        assert abs(math.hypot(fit[1], fit[2]) - 1.0) < 0.02, fit  # ∂z*/∂α = distance from the axis
 
 print("kli plugin: ok")
