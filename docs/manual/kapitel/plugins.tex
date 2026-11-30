@@ -666,6 +666,14 @@ Entwicklermodus und Problemliste}{fig:plugins-einstellungen}
   die die geladenen Plugins brauchen; Ergebnis im Textfeld darunter. \\
 \gui{Create environment…} & Legt eine neue virtuelle Umgebung (venv) an und installiert alle
   benötigten Pakete hinein. \\
+\gui{Upgrade packages…} & Installiert die neuesten Versionen der Pakete, die die Plugins
+  brauchen, aus PyPI in den Interpreter im Feld (\code{pip install --upgrade}, nach einer
+  Rückfrage). Pakete, die im Editiermodus installiert sind (\code{pip install -e}, etwa ein
+  Entwicklungs-Checkout), bleiben unberührt. Laufen die Plugins mit diesem Interpreter, werden
+  sie dafür angehalten und danach neu gestartet -- unter Windows wären ihre Dateien sonst
+  gesperrt; rechnet gerade ein Plugin, warten Sie, bis es fertig ist. Das Textfeld zeigt die
+  Ausgabe von pip und am Ende je Paket \enquote{alt \textrightarrow{} neu} oder
+  \enquote{(unchanged)}. Braucht Internetzugang. \\
 \gui{Installed plugins (…):} & Der Ordner, in den \gui{Install plugin…} installiert (nur
   Anzeige, Text markierbar). \\
 \gui{Further plugin folders} & Weitere Ordner; jeder Unterordner mit einer

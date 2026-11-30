@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <functional>
 
 class QCheckBox;
 class QLineEdit;
@@ -25,12 +26,18 @@ class PluginSettingsDialog : public QDialog {
   void apply();
   void checkEnvironment();
   void createEnvironment();
+  /// Upgrades the plugins' packages in the interpreter above (pip install --upgrade, without
+  /// editable installs); stops the plugins meanwhile when it is theirs, and starts them again.
+  void upgradePackages();
+  /// Asks before upgrading (tests replace it); true: go on.
+  std::function<bool(const QString& text)> confirm;
 
   plugins::PluginManager* manager_;
   QLineEdit* python_ = nullptr;
   QListWidget* folders_ = nullptr;
   QCheckBox* developer_ = nullptr;
   QPlainTextEdit* report_ = nullptr;
+  class QPushButton* upgrade_ = nullptr;
 };
 
 }  // namespace nfcad::ui

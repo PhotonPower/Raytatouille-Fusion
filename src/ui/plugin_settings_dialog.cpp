@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QPlainTextEdit>
+#include <QMessageBox>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QDialogButtonBox>
@@ -45,8 +46,13 @@ PluginSettingsDialog::PluginSettingsDialog(plugins::PluginManager* manager, QWid
   check->setToolTip(tr("Runs the interpreter and looks for the packages the plugins need (plugin.json \"requires\")"));
   auto* create = new QPushButton(tr("Create environment…"), this);
   create->setToolTip(tr("Creates a new virtual environment (venv) from the interpreter above and installs the packages the plugins need"));
+  upgrade_ = new QPushButton(tr("Upgrade packages…"), this);
+  upgrade_->setObjectName(QStringLiteral("upgradePackages"));
+  upgrade_->setToolTip(tr("Installs the newest versions of the packages the plugins need (pip install --upgrade "
+                          "from PyPI) into the interpreter above; packages installed in editable mode stay"));
   env_row->addWidget(check);
   env_row->addWidget(create);
+  env_row->addWidget(upgrade_);
   env_row->addStretch();
   layout->addLayout(env_row);
   report_ = new QPlainTextEdit(this);
@@ -57,6 +63,11 @@ PluginSettingsDialog::PluginSettingsDialog(plugins::PluginManager* manager, QWid
   layout->addWidget(report_);
   connect(check, &QPushButton::clicked, this, &PluginSettingsDialog::checkEnvironment);
   connect(create, &QPushButton::clicked, this, &PluginSettingsDialog::createEnvironment);
+  connect(upgrade_, &QPushButton::clicked, this, &PluginSettingsDialog::upgradePackages);
+  confirm = [this](const QString& text) {
+    return QMessageBox::question(this, tr("Upgrade packages"), text, QMessageBox::Yes | QMessageBox::Cancel,
+                                 QMessageBox::Yes) == QMessageBox::Yes;
+  };
 
   auto* installed = new QLabel(tr("Installed plugins (Plugins → Install plugin…): %1")
                                    .arg(QDir::toNativeSeparators(plugins::PluginManager::installFolder())),
@@ -183,6 +194,76 @@ void PluginSettingsDialog::createEnvironment() {
     pip->start(python, QStringList{QStringLiteral("-m"), QStringLiteral("pip"), QStringLiteral("install")} + packages);
   });
   venv->start(base, {QStringLiteral("-m"), QStringLiteral("venv"), target});
+}
+
+void PluginSettingsDialog::upgradePackages() {
+  const QString python = python_->text().trimmed();
+  const QStringList requirements = manager_->requirements();
+  if (requirements.isEmpty()) {
+    report_->setPlainText(tr("The plugins need no packages."));
+    return;
+  }
+  // the plugins run in this interpreter: their open modules (on Windows their DLLs) would block pip
+  const bool theirs = QFileInfo(python).absoluteFilePath() == QFileInfo(manager_->python()).absoluteFilePath();
+  for (const auto& h : manager_->plugins()) {
+    if (theirs && h->activeJob()) {
+      report_->setPlainText(tr("%1 is computing – upgrade when it has finished.").arg(h->manifest().name));
+      return;
+    }
+  }
+  if (!confirm(tr("Install the newest versions of the plugins' packages from PyPI into\n%1?%2")
+                   .arg(QDir::toNativeSeparators(python),
+                        theirs ? tr("\n\nThe plugins stop meanwhile and start again afterwards.") : QString()))) {
+    return;
+  }
+  QApplication::setOverrideCursor(Qt::WaitCursor);
+  const plugins::EnvironmentReport before = plugins::check_environment(python, requirements);
+  QApplication::restoreOverrideCursor();
+  if (before.python_version.isEmpty()) {
+    report_->setPlainText(before.error);
+    return;
+  }
+  upgrade_->setEnabled(false);
+  report_->setPlainText(tr("Looking for packages installed in editable mode …"));
+  // 1. pip list --editable: a developer's checkout is not replaced by a release
+  auto* list = new QProcess(this);
+  connect(list, &QProcess::finished, this, [this, list, python, requirements, before, theirs](int, QProcess::ExitStatus) {
+    list->deleteLater();
+    QStringList skipped;
+    const QStringList specs = plugins::upgrade_specs(requirements, plugins::pip_list_names(list->readAllStandardOutput()), &skipped);
+    if (!skipped.isEmpty()) report_->appendPlainText(tr("Editable, left as it is: %1").arg(skipped.join(QStringLiteral(", "))));
+    if (specs.isEmpty()) {
+      report_->appendPlainText(tr("Nothing to upgrade."));
+      upgrade_->setEnabled(true);
+      return;
+    }
+    if (theirs) {
+      for (const auto& h : manager_->plugins()) h->stop();
+    }
+    report_->appendPlainText(tr("Upgrading %1 …").arg(specs.join(QStringLiteral(", "))));
+    // 2. pip install --upgrade, its output as it comes
+    auto* pip = new QProcess(this);
+    pip->setProcessChannelMode(QProcess::MergedChannels);
+    connect(pip, &QProcess::readyRead, this, [this, pip] { report_->appendPlainText(QString::fromLocal8Bit(pip->readAll()).trimmed()); });
+    connect(pip, &QProcess::finished, this, [this, pip, python, requirements, before, theirs](int code, QProcess::ExitStatus status) {
+      pip->deleteLater();
+      const bool ok = status == QProcess::NormalExit && code == 0;
+      // 3. what changed
+      const plugins::EnvironmentReport after = plugins::check_environment(python, requirements);
+      report_->appendPlainText(QString());
+      report_->appendPlainText(ok ? tr("Upgraded:") : tr("pip failed (see above) – now installed:"));
+      for (const QString& line : plugins::version_changes(before, after)) report_->appendPlainText(QStringLiteral("  ") + line);
+      if (theirs) {
+        manager_->reload();  // the plugins again, with the new packages
+        report_->appendPlainText(tr("The plugins were started again."));
+      }
+      upgrade_->setEnabled(true);
+    });
+    pip->start(python, QStringList{QStringLiteral("-m"), QStringLiteral("pip"), QStringLiteral("install"),
+                                   QStringLiteral("--upgrade")} + specs);
+  });
+  list->start(python, {QStringLiteral("-m"), QStringLiteral("pip"), QStringLiteral("list"), QStringLiteral("--editable"),
+                       QStringLiteral("--format=json"), QStringLiteral("--disable-pip-version-check")});
 }
 
 void PluginSettingsDialog::apply() {

@@ -1,5 +1,7 @@
 #include <QApplication>
+#include <QFile>
 #include <QSet>
+#include <QSvgRenderer>
 #include <QSignalSpy>
 #include <QTest>
 #include <QToolButton>
@@ -44,6 +46,14 @@ class TestToolCatalog : public QObject {
     }
     const auto& line = nfcad::ui::tool_catalog().front().tools[1];
     QCOMPARE(nfcad::ui::tool_tip(line), QStringLiteral("Line\nType: l + Enter"));
+  }
+
+  void appIconIsAResource() {
+    // the window icon (main.cpp) comes from the resources of nfcad_gui
+    QVERIFY(QFile::exists(QStringLiteral(":/app/raytatouille-fusion.svg")));
+    QSvgRenderer svg(QStringLiteral(":/app/raytatouille-fusion.svg"));
+    QVERIFY(svg.isValid());
+    QCOMPARE(svg.defaultSize(), QSize(256, 256));
   }
 
   void groupCollapsesAndEmits() {

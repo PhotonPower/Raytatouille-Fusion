@@ -1,0 +1,3 @@
+// Windows resources of RaytatouilleFusion.exe: the app icon (Explorer, desktop shortcut, taskbar).
+// app.ico is rendered from resources/app/raytatouille-fusion.svg by tools/make_app_icons.sh.
+IDI_ICON1 ICON "app.ico"

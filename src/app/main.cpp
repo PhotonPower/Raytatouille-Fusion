@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QIcon>
 #include <QCommandLineParser>
 #include <QFile>
 #include <QPalette>
@@ -59,6 +60,7 @@ int main(int argc, char* argv[]) {
   QApplication::setOrganizationDomain(QStringLiteral("photonpower.github.io"));
   QApplication::setApplicationName(QStringLiteral("Raytatouille Fusion"));
   QApplication::setApplicationVersion(QStringLiteral(NFCAD_VERSION));
+  QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/raytatouille-fusion.svg")));  // title bar, taskbar, dock
 
   // local crash reports (nothing is sent), settings of older versions
   nfcad::support::CrashHandler::install(nfcad::support::CrashHandler::defaultFolder(), QStringLiteral(NFCAD_VERSION));
