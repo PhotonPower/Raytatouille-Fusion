@@ -123,6 +123,32 @@ der Topografie (RMS, nach Abzug des Mittelwerts) beträgt mit \code{phase} und
 Streifenordnung. Mit 15 Wellenlängen nach \gui{Set spectrum} statt der 9 ungewichteten des Beispiels
 sind es 1,3 und 10--12\,nm.
 
+\section{Referenzspiegel scannen und strenge Proben}\label{sec:wli-referenz}
+
+Wie im realen Gerät kann der Scan statt der Probe den Referenzspiegel bewegen: \gui{Scan the
+reference mirror} hängt den Ausgang \code{drive} des Sweeps an den Referenzspiegel (die Probe bleibt
+stehen) und setzt \param{scanned} der Auswerteblöcke auf \code{reference} -- die Höhen wechseln das
+Vorzeichen, denn den Referenzarm um $d$ zu verlängern wirkt wie die Probe um $d$ anzuheben.
+\gui{Scan the sample} macht das rückgängig. Die Probe und den Referenzspiegel findet das Plugin
+selbst (die Probe: ein Gitterblock oder der Spiegel mit Topografie; die Referenz: der übrige ebene
+Spiegel), sonst nennen Sie sie im Panel (\param{Sample block}, \param{Reference block}).
+
+So wird auch eine \textbf{strenge Probe} gemessen: ein Gitterblock (\block{fg.grating} mit
+FourierGrating, \block{hpfem.grating}) an Stelle des Probenspiegels. Er hat keinen Antrieb und
+bleibt stehen; seine Jones-Tabelle entsteht einmal, der Scan kostet so viel wie mit einem Spiegel.
+Einen Vergleich legt \gui{Add evaluation} dann nicht an (die Topografie ist das Profil des
+Gitters); \gui{Plan scan} nimmt den Höhenbereich $\pm$\param{Height} aus dem Panel.
+
+\paragraph{Was ein WLI auf einem Gitter misst.} Ist die Periode kleiner als die Wellenlänge, läuft
+nur die nullte Ordnung zurück, und das Gitter wirkt wie ein Spiegel mit der Reflexion $r_0(\lambda)$:
+das Gerät zeigt die Höhe $-\Delta\varphi(q_0)/q_0$ der Phase von $r_0$ am Schwerpunkt des Spektrums
+-- abhängig von der Polarisation. Geprüft am Michelson (Lamellengitter, Periode 0,3\,µm, $n = 2{,}1$,
+Tiefe 30 und 60\,nm) gegen FourierGrating direkt: auf 0,3\,nm. Die Strahlen von Raytatouille sind
+längs $x$ polarisiert (quer zu den Gräben, TM); für 60\,nm Tiefe zeigt TM 35\,nm, TE 14\,nm --
+unpolarisiertes Licht bräuchte beide Rechnungen. Gitter, deren Ordnungen die Kamera auflöst, und
+Kanten (Referenzfall f, KLI-4) brauchen viele Ordnungen und Einfallsrichtungen -- eine Rechnung für
+den Server.
+
 \section{Messunsicherheit über das Feld}\label{sec:wli-unsicherheit}\index{Messunsicherheit}
 
 Die Unsicherheit der Höhen hat zwei Teile, die das Plugin getrennt rechnet und je Pixel

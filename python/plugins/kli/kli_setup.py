@@ -66,7 +66,45 @@ def _driven(model: dict, sweep: dict, socket: str = "") -> dict | None:
     return None
 
 
-def sample_of(model: dict, sweep: dict) -> dict:
+RIGOROUS = ("fg.", "hpfem.")  # blocks of rigorous solvers that replace a sample (gratings)
+
+
+def _rigorous(n: dict) -> bool:
+    return str(n.get("type", "")).startswith(RIGOROUS)
+
+
+def _plain_mirror(n: dict) -> bool:
+    return n.get("type") == "rtt.mirror" and grid_term(n) is None
+
+
+def _sample_like(n: dict) -> bool:
+    """A rigorous block (a grating as the sample) or a mirror with a topography (grid sag)."""
+    return _rigorous(n) or (n.get("type") == "rtt.mirror" and grid_term(n) is not None)
+
+
+def scan_mode(model: dict, sweep: dict) -> str:
+    """"reference" when the scan moves a plain mirror while a sample (a rigorous block or a mirror
+    with a topography) is elsewhere in the workflow, else "sample"."""
+    driven = _driven(model, sweep, "drive")
+    if driven is not None and _plain_mirror(driven):
+        if any(_sample_like(n) for n in model["nodes"] if n is not driven):
+            return "reference"
+    return "sample"
+
+
+def sample_of(model: dict, sweep: dict, sample_id: str = "") -> dict:
+    """The sample: the block named, else the block the scan moves – or, when it moves the reference,
+    the rigorous block or the mirror with a topography."""
+    if sample_id:
+        found = node(model, sample_id)
+        if found is None:
+            raise SetupError(f"No block {sample_id!r} in the workflow (panel: Sample).")
+        return found
+    if scan_mode(model, sweep) == "reference":
+        driven = _driven(model, sweep, "drive")
+        candidates = [n for n in model["nodes"] if n is not driven and _sample_like(n)]
+        candidates.sort(key=lambda n: not _rigorous(n))
+        return candidates[0]
     found = _driven(model, sweep, "drive")
     if found is None:
         raise SetupError(f"The sweep {sweep.get('name') or sweep.get('id')} moves no block: link its drive "
@@ -137,8 +175,15 @@ def _surface(sample: dict) -> dict:
 
 
 def grid_term(sample: dict) -> dict | None:
-    """The sample's grid_sag term, or None."""
-    terms = (_surface(sample).get("shape") or {}).get("terms") or []
+    """The sample's grid_sag term, or None (also for a block without a Raytatouille surface, e.g. a
+    grating)."""
+    if sample.get("type") != "rtt.mirror":
+        return None
+    try:
+        surface = _surface(sample)
+    except SetupError:
+        return None
+    terms = (surface.get("shape") or {}).get("terms") or []
     return next((t for t in terms if isinstance(t, dict) and t.get("type") == "grid_sag"), None)
 
 
@@ -255,7 +300,7 @@ def _free_id(model: dict, base: str) -> str:
     return f"{base}_{k}"
 
 
-def add_evaluation(model: dict, sweep: dict, sample: dict | None) -> list[str]:
+def add_evaluation(model: dict, sweep: dict, sample: dict | None, mode: str = "sample") -> list[str]:
     """Adds the evaluation behind a sweep: height map, contrast, correlogram, comparison with the
     sample's topography (if it has a grid) and their displays. Returns the names added."""
     x0, y0 = (list(sweep.get("position") or [0.0, 0.0]) + [0.0, 0.0])[:2]
@@ -272,7 +317,7 @@ def add_evaluation(model: dict, sweep: dict, sample: dict | None) -> list[str]:
         model["links"].append({"from": [a, out], "to": [b, inp]})
 
     sid = str(sweep["id"])
-    hm = add(kli_blocks.HEIGHT_MAP, "kli_height_map", "Height map", 240, 220)
+    hm = add(kli_blocks.HEIGHT_MAP, "kli_height_map", "Height map", 240, 220, {"scanned": mode})
     link(sid, "results", hm, "scan")
     show = add("display.height_map", "kli_show_height", "Height map (nm)", 480, 160, {"title": "Height map"})
     link(hm, "height", show, "in")
@@ -405,3 +450,41 @@ def add_sensitivities(model: dict, sweep: dict, rows: list[dict]) -> tuple[list[
     if previous is not None:
         _link(model, previous, "budget", uid, "tolerances")
     return added, 2 * len(rows)
+
+
+# --------------------------------------------------------------------------- scanning the reference
+def switch_scan(model: dict, sweep: dict, to: str, sample_id: str = "", reference_id: str = "") -> tuple[dict, dict]:
+    """Moves the scan's drive to the reference mirror (`to` "reference") or back to the sample, and
+    tells the evaluation blocks (parameter `scanned`). Returns (sample, the block now scanned)."""
+    driven = _driven(model, sweep, "drive")
+    mode = scan_mode(model, sweep)
+    sample = sample_of(model, sweep, sample_id)
+    if to == "reference":
+        if reference_id:
+            target = node(model, reference_id)
+            if target is None:
+                raise SetupError(f"No block {reference_id!r} in the workflow (panel: Reference).")
+        elif mode == "reference" and driven is not None:
+            target = driven
+        else:
+            plain = [n for n in model["nodes"] if _plain_mirror(n) and n is not sample]
+            if len(plain) != 1:
+                raise SetupError("Name the reference mirror in the panel (Reference): "
+                                 f"{len(plain)} plain mirrors besides the sample.")
+            target = plain[0]
+    elif to == "sample":
+        target = sample
+        if _rigorous(sample):
+            raise SetupError(f"The sample {sample.get('name') or sample.get('id')} is a rigorous block without a "
+                             "drive: scan the reference.")
+    else:
+        raise SetupError(f"scan {to!r}: sample or reference")
+    if not any(s.get("name") == "drive" for s in target.get("sockets") or [{"name": "drive"}]):
+        raise SetupError(f"The block {target.get('name') or target.get('id')} has no drive input.")
+    model["links"] = [lk for lk in model["links"] if list(lk.get("from") or []) != [sweep.get("id"), "drive"]]
+    _link(model, str(sweep["id"]), "drive", str(target["id"]), "drive")
+    for n in model["nodes"]:
+        if n.get("type") in (kli_blocks.HEIGHT_MAP, kli_blocks.UNCERTAINTY, kli_blocks.SENSITIVITY):
+            n.setdefault("params", {})["scanned"] = to
+    return sample, target
+

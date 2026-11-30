@@ -22,6 +22,12 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   with the action **Compute sensitivities**: the optical tolerances of a table in the panel (pose
   components of blocks, µm or µrad) as sweeps around the scan, their contributions |∂h/∂p| u(p)
   chained into the budget. Needs RTT-Fusion with a sweep around a sweep (W108).
+- **White-light interferometry: scanning the reference mirror and rigorous samples**: actions *Scan
+  the reference mirror* / *Scan the sample* (parameter `scanned` of the evaluation blocks; the heights
+  turn sign); a grating block (`fg.grating`, `hpfem.grating`) as the sample stays still and is solved
+  once. On a subwavelength lamellar grating the measured height equals the phase of FourierGrating's
+  zeroth order within 0.3 nm – for the source's polarisation (TM and TE differ by 20 nm at 60 nm
+  depth). *Add evaluation* no longer fails on a sample without a grid sag.
 
 ### Fixed
 - **White-light interferometry: pixels without height** – the edge test dropped half of the lit

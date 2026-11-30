@@ -52,6 +52,23 @@ fringe period λ/2 and λ/(2 cos θ)), equidistant wavenumbers and their repetit
 pixels, the blocks through the engine's remote evaluator, the actions on a Linnik-like workflow,
 and a Michelson computed by the real engine with a tilted mirror (slope to 1 %, plane to 1 nm).
 
+## Scanning the reference; rigorous samples
+
+*Scan the reference mirror* moves the scan's drive to the reference mirror (as in the real
+instrument) and sets `scanned` = `reference` in the evaluation blocks: moving the reference back by
+d equals moving the sample forward by d, so the heights turn sign. *Scan the sample* undoes it. The
+plugin finds the sample (a grating block, or the mirror with a topography) and the reference (the
+other plain mirror) or takes them from the panel (*Sample block*, *Reference block*).
+
+A rigorous sample – `fg.grating` (FourierGrating) or `hpfem.grating` in place of the sample mirror
+– has no drive: it stays still, its Jones table is built once, and the scan costs as with a mirror.
+On a subwavelength grating only the zeroth order returns and the instrument shows the height
+−Δφ(q0)/q0 of the phase of r0 at the spectrum's centroid, for the source's polarisation
+(Raytatouille's rays are polarised along x: across the grooves, TM). Checked on the Michelson with a
+lamellar grating (period 0.3 µm, n = 2.1, depth 30 and 60 nm) against FourierGrating directly: within
+0.3 nm; at 60 nm TM shows 35 nm, TE 14 nm. Gratings whose orders the camera resolves, and edges
+(case f, KLI-4), need many orders and incidence directions – a server job.
+
 ## Uncertainty over the field (KLI-U)
 
 - `kli.uncertainty` (action *Add uncertainty*): Monte Carlo of the random contributions on the
