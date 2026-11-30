@@ -6,6 +6,11 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Fixed
+- **The tool column's icons flow back** when the column is narrowed again: widening it put the
+  icons into more columns, but they stayed so and the column could not get narrower than that
+  (reported on Windows 11). A long group title is cut instead of keeping the column wide.
+
 ## [1.3.0] - 2026-11-29
 
 ### Added
