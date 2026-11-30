@@ -7,6 +7,20 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **Ellipso-height topometry plugin** (`eht`, after Leonhardt, Optik 121 (2010)): a Linnik with
+  oblique illumination and p/s z-scans gives maps of the ellipsometric angles Ψ and Δ, the height H
+  as measured and the height h corrected for the materials (Eq. 20), a material map and the Ψ–Δ
+  diagram. Local model of thin-film regions (Fresnel/Abelès) summed over the off-axis source and the
+  spectrum – the spatial coherence of the oblique illumination narrows the envelope by itself;
+  calibration of V on a normal, from the model or ideal; both stacks read at the carrier frequency
+  itself. *Set up EHT*: the paper's gold grating on quartz glass with a quartz normal (H 25 nm off on
+  gold, h within 0.1 nm) or its Silitec surface. **Layer thickness maps** by inverse ellipsometry
+  (a variable layer marked "?"; SiO2 on silicon within 0.3 nm), samples from files, regions as
+  text; **the objectives from their Raytatouille system** (Jones pupil, both arms: the uncoated Zeiss
+  100×/0.95 makes tan Ψ 1.9 times too large without calibration); **Set up EHT on a Linnik**: the
+  Linnik system with oblique illumination, a polariser in front of the tube lens and a polariser
+  sweep around the z-scan in the engine (rigorous ray optics with polarisation; the local instrument
+  model agrees within 8 % in |V|).
 - **Confocal microscopy plugin** (`confocal`): a point-scanning confocal microscope with a z-scan,
   built on an objective's Raytatouille system (e.g. the Zeiss 100×/0.95 of DE 103 16 415 A1).
   Block *confocal.objective* (pupil, best focus, wavefront, axial FWHM), *confocal.scan* with two
