@@ -25,6 +25,16 @@ import kli_signal as ks  # noqa: E402
 _SPECTRUM = "Spectrum"
 _TOPO = "Topography"
 _SCAN = "Scan"
+_TOL = "Tolerances"
+_TOLERANCE = {
+    "block": Param.text("", label="block", description="the block's id in the workflow"),
+    "component": Param.choice(list(kli_setup.COMPONENTS), "rx", label="component",
+                              description="dx, dy, dz: µm; rx, ry, rz: µrad (in the block's own frame)"),
+    "step": Param.number(1.0, min=0.0, decimals=3, label="step (µm, µrad)",
+                         description="the sweep goes to ± this value (small, but well above numerical noise)"),
+    "uncertainty": Param.number(1.0, min=0.0, decimals=3, label="uncertainty (µm, µrad)",
+                                description="standard uncertainty of the parameter"),
+}
 
 
 class WhiteLightPlugin(Plugin):
@@ -65,6 +75,12 @@ class WhiteLightPlugin(Plugin):
                                        "envelope and its repetition)"),
         "samples": Param.number(8.0, min=4.1, max=64.0, decimals=1, label="Samples per fringe", group=_SCAN,
                                 description="step = λ_min / this (λ_min/4 is the Nyquist limit)"),
+        "tolerances": Param.table(_TOLERANCE, [
+            {"block": "Referenzspiegel", "component": "rx", "step": 20.0, "uncertainty": 10.0},
+            {"block": "Objektiv_B", "component": "dz", "step": 1.0, "uncertainty": 0.5},
+        ], label="Tolerances", group=_TOL,
+            description="optical tolerances for Compute sensitivities: a block of the workflow, the "
+                        "component of its pose, the step of the sweep and the standard uncertainty"),
     }
 
     def __init__(self) -> None:
@@ -243,3 +259,41 @@ class WhiteLightPlugin(Plugin):
         for w in warnings:
             ctx.log(f"warning: {w}")
         return "; ".join(warnings) if warnings else f"{len(z)} positions: step and length fit the spectrum"
+
+    @action("Add uncertainty", description="Adds the standard uncertainty of the heights over the field (Monte "
+                                           "Carlo of camera, scan and source on the scan's image stack) with a "
+                                           "map and a budget behind the scan")
+    def add_uncertainty(self, ctx):
+        if not kli_blocks.available():
+            raise UserError("The uncertainty needs RTT-Fusion with height maps (graph.heightmap, after 0.6.1).")
+        wf, model = self._workflow(ctx)
+        try:
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            _, added = kli_setup.add_uncertainty(model, sweep)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        what = ", ".join(added) if added else "the uncertainty block was there; its evaluation follows the height map"
+        return f"{what}; camera, scan and source in the block's parameters, then Run workflow"
+
+    @action("Compute sensitivities", description="Sets up the optical tolerances of the panel: for each a sweep "
+                                                 "of the tolerance around the scan, its sensitivity and its "
+                                                 "contribution to the uncertainty; Run workflow computes them")
+    def compute_sensitivities(self, ctx):
+        if not kli_blocks.available():
+            raise UserError("The sensitivities need RTT-Fusion with height maps (graph.heightmap, after 0.6.1).")
+        wf, model = self._workflow(ctx)
+        try:
+            rows = kli_setup.tolerance_rows(ctx.params.get("tolerances"))
+            if not rows:
+                raise UserError("Enter tolerances in the panel (group Tolerances): block, component, step, "
+                                "uncertainty.")
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            added, scans = kli_setup.add_sensitivities(model, sweep, rows)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        count = len(kli_setup.sweep_values(sweep))
+        return (f"{len(rows)} tolerance(s): {', '.join(added)}. Run workflow computes {scans} more scans of "
+                f"{count} positions each, then the budget")
+
