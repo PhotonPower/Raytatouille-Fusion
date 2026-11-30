@@ -75,6 +75,12 @@ class WhiteLightPlugin(Plugin):
                                        "envelope and its repetition)"),
         "samples": Param.number(8.0, min=4.1, max=64.0, decimals=1, label="Samples per fringe", group=_SCAN,
                                 description="step = λ_min / this (λ_min/4 is the Nyquist limit)"),
+        "sample": Param.text("", label="Sample block", group=_SCAN,
+                             description="the block id of the sample; empty: found (the scanned block, or the "
+                                         "grating / the mirror with a topography when the reference is scanned)"),
+        "reference": Param.text("", label="Reference block", group=_SCAN,
+                                description="the block id of the reference mirror; empty: the plain mirror besides "
+                                            "the sample"),
         "tolerances": Param.table(_TOLERANCE, [
             {"block": "Referenzspiegel", "component": "rx", "step": 20.0, "uncertainty": 10.0},
             {"block": "Objektiv_B", "component": "dz", "step": 1.0, "uncertainty": 0.5},
@@ -157,7 +163,11 @@ class WhiteLightPlugin(Plugin):
         wf, model = self._workflow(ctx)
         p = ctx.params
         try:
-            sample = kli_setup.sample_of(model, kli_setup.sweep_of(model, ctx.target))
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            sample = kli_setup.sample_of(model, sweep, str(p.get("sample") or ""))
+            if sample.get("type") != "rtt.mirror":
+                raise UserError(f"The sample {sample.get('name') or sample.get('id')} is no Raytatouille mirror: its "
+                                "topography is the block's own (a grating's profile).")
             shape = str(p["topography"])
             size = float(p["size"])
             if shape == "file":
@@ -200,11 +210,16 @@ class WhiteLightPlugin(Plugin):
         wf, model = self._workflow(ctx)
         try:
             sweep = kli_setup.sweep_of(model, ctx.target)
-            sample = kli_setup.sample_of(model, sweep)
+            mode = kli_setup.scan_mode(model, sweep)
+            sample = kli_setup.sample_of(model, sweep, str(ctx.params.get("sample") or ""))
             lam, weights = kli_setup.wavelengths_of(kli_setup.source_of(model))
-            sag = kli_setup.sag_nm(sample)
+            if kli_setup.grid_term(sample) is None and sample.get("type") != "rtt.mirror":
+                h = abs(float(ctx.params["height"]))  # a grating: its depth is the block's – the panel's height
+                sag = (-h, h)
+            else:
+                sag = kli_setup.sag_nm(sample)
             plan = ks.plan_scan(lam, weights, float(ctx.params["na"]), sag,
-                                samples_per_fringe=float(ctx.params["samples"]))
+                                samples_per_fringe=float(ctx.params["samples"]), reference=mode == "reference")
             kli_setup.set_scan(sweep, plan)
         except (kli_setup.SetupError, ks.SignalError) as e:
             raise UserError(str(e)) from None
@@ -224,10 +239,10 @@ class WhiteLightPlugin(Plugin):
         try:
             sweep = kli_setup.sweep_of(model, target)
             try:
-                sample = kli_setup.sample_of(model, sweep)
+                sample = kli_setup.sample_of(model, sweep, str(ctx.params.get("sample") or ""))
             except kli_setup.SetupError:
                 sample = None
-            added = kli_setup.add_evaluation(model, sweep, sample)
+            added = kli_setup.add_evaluation(model, sweep, sample, kli_setup.scan_mode(model, sweep))
         except kli_setup.SetupError as e:
             raise UserError(str(e)) from None
         ctx.set_workflow(wf)
@@ -296,4 +311,27 @@ class WhiteLightPlugin(Plugin):
         count = len(kli_setup.sweep_values(sweep))
         return (f"{len(rows)} tolerance(s): {', '.join(added)}. Run workflow computes {scans} more scans of "
                 f"{count} positions each, then the budget")
+
+    def _switch(self, ctx, to: str) -> str:
+        wf, model = self._workflow(ctx)
+        try:
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            sample, target = kli_setup.switch_scan(model, sweep, to, str(ctx.params.get("sample") or ""),
+                                                   str(ctx.params.get("reference") or ""))
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        name = target.get("name") or target.get("id")
+        return (f"{sweep.get('name') or sweep.get('id')} now moves {name} (sample: {sample.get('name') or sample.get('id')}); "
+                "the evaluation blocks know it – Plan scan, then Run workflow")
+
+    @action("Scan the reference mirror", description="The scan moves the reference mirror instead of the sample, as "
+                                                     "in the real instrument – a rigorous sample (a grating block) "
+                                                     "stays still and is solved once")
+    def scan_reference(self, ctx):
+        return self._switch(ctx, "reference")
+
+    @action("Scan the sample", description="The scan moves the sample again")
+    def scan_sample(self, ctx):
+        return self._switch(ctx, "sample")
 
