@@ -284,6 +284,16 @@ class Context:
             args["stamp"] = stamp
         return self._host.request("results.bars", args)
 
+    def drawn(self) -> set[str]:
+        """The keys of the line drawings shown in the views now (visible run and item), e.g. to
+        redraw a preview only when the user still shows it. Empty with a CAD before 1.4."""
+        try:
+            return {str(k) for k in self._host.request("results.drawn", {}) or []}
+        except RuntimeError as e:
+            if "unknown method" not in str(e):
+                raise
+            return set()
+
     def result_stamps(self) -> dict:
         """Fingerprint (`stamp`) of the newest keyed result per key – also of results the document
         kept from an earlier session: {key: stamp}. A producer compares it with the fingerprint

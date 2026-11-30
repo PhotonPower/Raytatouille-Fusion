@@ -172,6 +172,9 @@ class Viewport : public QRhiWidget {
   /// Bounds of the visible result lines (rays …), kept for the depth range; renewed when the
   /// results change (they may reach beyond the model and must not be cut by the near plane).
   tessellation::Box3 result_bounds_;
+  /// Bounds of the visible result lines where they are shown; `bound_only`: only drawings bound
+  /// to parameters (e.g. a camera), which Zoom extents includes.
+  [[nodiscard]] tessellation::Box3 resultBounds(bool bound_only) const;
   bool result_bounds_dirty_ = true;
   class FieldLegend* legend_ = nullptr;
   class DimensionOverlay* dims_ = nullptr;

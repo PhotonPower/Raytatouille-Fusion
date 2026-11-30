@@ -29,7 +29,14 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   plugins need from PyPI into the interpreter (`pip install --upgrade`) and lists what changed;
   editable installs (a development checkout) stay, the plugins stop meanwhile and start again.
 
+- Plugin API: `ctx.drawn()` – the keys of the line drawings shown now.
+
 ### Fixed
+- **The Path Tracer's camera follows its parameters**: a shown viewing pyramid is redrawn after
+  every edit of the camera's parameters (quiet action *Follow the camera*), not only by *Show
+  camera*; a hidden or deleted one stays away.
+- **Zoom extents includes the Path Tracer's camera** – and every drawing bound to parameters;
+  rays and other result lines still do not count.
 - **The tool column's icons flow back** when the column is narrowed again: widening it put the
   icons into more columns, but they stayed so and the column could not get narrower than that
   (reported on Windows 11). A long group title is cut instead of keeping the column wide.

@@ -580,9 +580,10 @@ Bevor Sie lange rechnen, lohnt ein Blick auf die Szene:
     Abprallens (\code{bounce}). So prüfen Sie, wo und in welche Richtungen die Quellen strahlen
     -- etwa ob eine Fläche zur falschen Seite leuchtet. Ein erneuter Aufruf ersetzt die zuvor
     gezeichneten Pfade.
-  \item[\gui{Show camera}] zeichnet die Sichtpyramide der Kamera bis zum Blickziel. Nach einer
-    Änderung der Kameraparameter zeichnet ein erneutes \gui{Show camera} die neue Pyramide
-    \emph{statt} der alten -- es gibt immer nur eine Kamerazeichnung.
+  \item[\gui{Show camera}] zeichnet die Sichtpyramide der Kamera bis zum Blickziel. Solange sie
+    zu sehen ist, folgt sie jeder Änderung der Kameraparameter von selbst (Aktion \gui{Follow the
+    camera}, die nach jeder Änderung im Panel läuft); eine ausgeblendete oder gelöschte Pyramide
+    bleibt weg. Es gibt immer nur eine Kamerazeichnung. \gui{Zoom extents} bezieht sie ein.
 \end{description}
 
 \section{Bestrahlungsstärke als Textur}\label{sec:pt-bestrahlung}
@@ -674,7 +675,7 @@ $0$. Kippt man sie z.\,B.\ so, dass sie senkrecht nach oben blickt, wird \gui{Up
 anderen Achse (etwa \code{-Y}); dreht man sie um ihre eigene Blickachse, bleibt \gui{Up} und
 \gui{Roll} nimmt den Winkel auf. So bleibt jede Drehung exakt erhalten.
 
-Ändern Sie danach Parameter im Panel, zeichnet \gui{Show camera} die Pyramide neu (sie ersetzt
+Ändern Sie danach Parameter im Panel, wird die Pyramide von selbst neu gezeichnet (sie ersetzt
 die verschobene). Verschieben Sie umgekehrt eine Pyramide, die nicht mehr zu den Parametern
 passt, gilt die Zeichnung: Ihre Lage wird in die Parameter geschrieben.
 
