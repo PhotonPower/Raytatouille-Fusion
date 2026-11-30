@@ -6,6 +6,17 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Added
+- **White-light interferometry plugin** (`kli`, concept KL-Interferometrie of RTT-Fusion): the
+  height map of a sample from the z-scan of a short-coherence interferometer in the node workflow
+  (block *kli.height_map*: envelope centroid or peak, frequency-domain phase, envelope + phase;
+  fringe contrast; dropped pixels named), the correlogram of a pixel (*kli.correlogram*) and the
+  comparison with the sample's topography (*kli.compare*: deviation, profile, rms and
+  peak-to-valley). Actions set the source's spectrum (wavelengths equidistant in wavenumber,
+  weighted), the sample's topography (grid sag), plan or check the scan and add the evaluation
+  behind a sweep. Needs RTT-Fusion with height maps (after 0.6.1) for the blocks. Manual chapter
+  *Weißlicht-Interferometrie*.
+
 ## [1.4.0] - 2026-11-30
 
 ### Added
