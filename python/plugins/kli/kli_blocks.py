@@ -33,7 +33,15 @@ UNCERTAINTY = "kli.uncertainty"
 SENSITIVITY = "kli.sensitivity"
 TYPES = (HEIGHT_MAP, CORRELOGRAM, COMPARE, UNCERTAINTY, SENSITIVITY)
 #: parameters of the evaluation that the uncertainty and sensitivity blocks share with the height map
-EVALUATION = ("method", "threshold", "min_contrast", "edge", "magnification", "flip_x", "sign")
+EVALUATION = ("method", "threshold", "min_contrast", "edge", "magnification", "flip_x", "sign", "scanned")
+
+
+def height_sign(params: dict) -> float:
+    """Height per z* of equal paths: +1 for the heights towards the light when the scan moves the
+    sample (`sign` minus_sag), the other way round for the sag or when the scan moves the reference
+    (moving the reference back by d equals moving the sample forward by d)."""
+    s = ks.SIGNS.get(str(params.get("sign", "minus_sag")), 1.0)
+    return -s if str(params.get("scanned", "sample")) == "reference" else s
 
 
 class BlockError(ValueError):
@@ -155,7 +163,7 @@ def height_map(params: dict, scan: ks.Scan):
     from rtt_fusion.graph.imaging import Image
 
     method = str(params.get("method", "envelope_centroid"))
-    sign = ks.SIGNS.get(str(params.get("sign", "minus_sag")), 1.0)
+    sign = height_sign(params)
     try:
         ev = ks.evaluate(scan, method, float(params.get("threshold", 0.25)),
                          float(params.get("min_contrast", 0.5)), float(params.get("edge", 0.3)))
@@ -288,7 +296,7 @@ def _evaluate_compare(ctx, node, socket, inputs):
 def _zero(params: dict):
     """evaluate(scan) -> (z* in mm with the height map's sign, valid) for the block's parameters."""
     method = str(params.get("method", "envelope_centroid"))
-    sign = ks.SIGNS.get(str(params.get("sign", "minus_sag")), 1.0)
+    sign = height_sign(params)
 
     def run(scan):
         ev = ks.evaluate(scan, method, float(params.get("threshold", 0.25)),
@@ -420,6 +428,9 @@ def node_types() -> list:
         ParamSpec("magnification", "number", 1.0, label="Magnification"),
         ParamSpec("flip_x", "boolean", False, label="Mirror x"),
         ParamSpec("sign", "choice", "minus_sag", options=tuple(ks.SIGNS), label="Height"),
+        ParamSpec("scanned", "choice", "sample", options=("sample", "reference"), label="Scanned",
+                      description="which mirror the scan moves: the sample, or the reference (the heights turn "
+                                  "sign; a rigorous sample – a grating block – stays still)"),
     )
     return [
         NodeType(HEIGHT_MAP, Category.DATA, (scan_in, data_out("height", "height_map", "height"),
@@ -443,6 +454,9 @@ def node_types() -> list:
             ParamSpec("sign", "choice", "minus_sag", options=tuple(ks.SIGNS), label="Height",
                       description="minus_sag: towards the light (−sag of Raytatouille's mirrors, +z of "
                                   "equal paths); sag: as the surface's sag"),
+            ParamSpec("scanned", "choice", "sample", options=("sample", "reference"), label="Scanned",
+                      description="which mirror the scan moves: the sample, or the reference (the heights turn "
+                                  "sign; a rigorous sample – a grating block – stays still)"),
             ParamSpec("file", "file", "", label="Save to (.npz)",
                       description="optional: height map (nm) and image stack after every evaluation"),),
             description="White-light interferometry: the height map from the scan of a sample"),

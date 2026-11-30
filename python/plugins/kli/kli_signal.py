@@ -341,7 +341,7 @@ ENVELOPE_LEVEL = 0.05
 
 
 def plan_scan(wavelengths_um, weights, na: float, sag_nm: tuple[float, float],
-              samples_per_fringe: float = 8.0) -> Plan:
+              samples_per_fringe: float = 8.0, reference: bool = False) -> Plan:
     """z range and step for a sample whose sag lies in `sag_nm` (min, max): Nyquist for the
     shortest fringe period λ_min/2 (step < λ_min/4; proposed λ_min/samples_per_fringe), the
     envelope on both sides, and a check that the correlogram does not come back within the scan
@@ -374,7 +374,8 @@ def plan_scan(wavelengths_um, weights, na: float, sag_nm: tuple[float, float],
     below = np.nonzero(within < ENVELOPE_LEVEL * peak)[0]
     envelope = float(dz[below[0]]) if below.size else float(dz[int(np.argmin(within))])
     s_lo, s_hi = (float(x) / 1000 for x in sorted(sag_nm))
-    zs = (-s_hi, -s_lo)  # equal paths at z* = −sag (+ a constant of the reference arm)
+    # equal paths at z* = −sag when the sample moves, at z* = +sag when the reference moves
+    zs = (s_lo, s_hi) if reference else (-s_hi, -s_lo)
     start = np.floor((zs[0] - envelope) / step) * step
     stop = zs[1] + envelope
     count = int(np.ceil((stop - start) / step)) + 1

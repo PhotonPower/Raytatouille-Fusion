@@ -412,6 +412,57 @@ try:
 except UserError as err:
     assert "no block" in str(err)
 
+# ---- scanning the reference: a rigorous sample (a grating block) stays still
+mirror_sockets = [{"name": "drive", "direction": "in", "kind": "data", "accepts": ["drive"]},
+                  {"name": "pose", "direction": "in", "kind": "data", "accepts": ["drive"]}]
+ref_wf = {"model": {"format": "rtt-fusion-graph", "version": 2, "nodes": [
+    {"id": "source", "type": "rtt.source", "name": "Source", "params": {"rtt_system": {
+        "wavelengths": [{"um": 0.55, "reference": True}]}}},
+    {"id": "Probe", "type": "fg.grating", "name": "Probe", "params": {"config": {}}},
+    {"id": "Referenzspiegel", "type": "rtt.mirror", "name": "Referenzspiegel", "sockets": mirror_sockets,
+     "params": {"surfaces": ["REF"], "rtt": {"/root/children/6": {"type": "mirror", "surfaces": [{"id": "REF"}]}}}},
+    {"id": "z_Scan", "type": "meta.sweep", "name": "z-Scan", "position": [0.0, 0.0],
+     "params": {"values": [-1e-3, 0.0, 1e-3]}}],
+    "links": [{"from": ["z_Scan", "drive"], "to": ["Referenzspiegel", "drive"]}], "connections": []}}
+ref_model = ref_wf["model"]
+ref_sweep = kli_setup.sweep_of(ref_model)
+assert kli_setup.scan_mode(ref_model, ref_sweep) == "reference"
+assert kli_setup.sample_of(ref_model, ref_sweep)["id"] == "Probe"
+assert kli_setup.grid_term(kli_setup.node(ref_model, "Probe")) is None
+r_ctx = Ctx(ref_wf)
+msg = plugin.add_evaluation(r_ctx)
+assert "no comparison" in msg and not any(n["type"] == kli_blocks.COMPARE for n in r_ctx.written["model"]["nodes"])
+hm_r = next(n for n in r_ctx.written["model"]["nodes"] if n["type"] == kli_blocks.HEIGHT_MAP)
+assert hm_r["params"]["scanned"] == "reference"
+assert "positions" in plugin.plan_scan(Ctx(r_ctx.written, {"height": 50.0}))
+try:
+    plugin.scan_sample(Ctx(r_ctx.written))
+    raise AssertionError("a grating has no drive")
+except UserError as err:
+    assert "scan the reference" in str(err)
+try:
+    plugin.set_topography(Ctx(r_ctx.written))
+    raise AssertionError("a grating's topography is its own")
+except UserError as err:
+    assert "no Raytatouille mirror" in str(err)
+# a mirror sample with a topography: switch the scan to the reference and back
+sw = json.loads(json.dumps(tol_ctx.written))
+sw["model"]["nodes"].append({"id": "Referenzspiegel", "type": "rtt.mirror", "name": "Referenzspiegel",
+                             "sockets": mirror_sockets, "params": {"surfaces": ["REF"], "rtt": {"/r": {
+                                 "type": "mirror", "surfaces": [{"id": "REF"}]}}}})
+s_ctx = Ctx(sw)
+assert "now moves Referenzspiegel" in plugin.scan_reference(s_ctx)
+m_sw = s_ctx.written["model"]
+assert [lk["to"] for lk in m_sw["links"] if lk["from"] == ["z_Scan", "drive"]] == [["Referenzspiegel", "drive"]]
+assert all(n["params"].get("scanned") == "reference" for n in m_sw["nodes"]
+           if n["type"] in (kli_blocks.HEIGHT_MAP, kli_blocks.UNCERTAINTY, kli_blocks.SENSITIVITY))
+assert kli_setup.scan_mode(m_sw, kli_setup.sweep_of(m_sw)) == "reference"
+assert "now moves Probe" in plugin.scan_sample(Ctx(s_ctx.written))
+# the plan follows the scanned mirror: equal paths at −sag (sample) or +sag (reference)
+p_s = ks.plan_scan([0.55], [1.0], 0.0, (-200.0, 100.0))
+p_r = ks.plan_scan([0.55], [1.0], 0.0, (-200.0, 100.0), reference=True)
+assert abs((p_s.start + p_s.stop) / 2 - 0.05) < 0.03 and abs((p_r.start + p_r.stop) / 2 + 0.05) < 0.03
+
 # the scan at shifted positions equals the closed form there (band-limited interpolation)
 zs_u = -topo
 scan_u = ks.scan_of(Z, synthetic(zs_u, Z, LAM, W), EXTENT)
@@ -543,6 +594,28 @@ if rt is not None:
     assert np.abs(residual).max() < 1 * NM, np.abs(residual).max() / NM
     assert abs(coef[0]) < 1 * NM, coef[0] / NM  # equal paths at dz = 0 in the centre
 
+    # the same tilted test mirror with the reference scanned: the same heights (the sign follows)
+    ref_m = michelson["root"]["children"][1]
+    shots_r = []
+    mirror["pose"]["position"][1] = 50.0
+    for dz in z_e:  # the reference moved back by dz
+        ref_m["pose"]["position"][2] = {"value": 100.0 + float(dz), "variable": True}
+        g_e = graph_from_raytatouille(michelson)
+        ex = Executor(g_e, builtin_registry(), dict(backend_rtt.EVALUATORS),
+                      {"system": rt.System.from_json(json.dumps(michelson)), "rtt_execution": "paths",
+                       "rings": 8, "pixels": [32, 24]})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            shots_r.append(ex.evaluate("camera", "image"))
+    ref_m["pose"]["position"][2] = 100.0
+    result_r = MetaResult("reference mirror.z", list(z_e), shots_r, [0.0] * len(z_e), "centre")
+    hm_s, _, _ = kli_blocks.height_map({"method": "phase", "min_contrast": 0.3}, ks.scan_of_result(result))
+    hm_rr, _, _ = kli_blocks.height_map({"method": "phase", "min_contrast": 0.3, "scanned": "reference"},
+                                        ks.scan_of_result(result_r))
+    both = np.isfinite(hm_s.heights) & np.isfinite(hm_rr.heights)
+    diff_sr = (hm_rr.heights - hm_s.heights)[both]
+    assert both.sum() > 100 and np.ptp(diff_sr) < 1 * NM, np.ptp(diff_sr) / NM
+
     # a tilt α of the reference mirror around the scan: equal paths move by α times the distance
     # from the tilt axis – ∂z*/∂α is that distance (mm per rad); with the piston removed
     from rtt_fusion.graph import meta as graph_meta
@@ -580,5 +653,69 @@ if rt is not None:
         fit = np.linalg.lstsq(np.stack([np.ones(okn.sum()), un[okn], vn[okn]], axis=1), contrib.heights[okn],
                               rcond=None)[0]
         assert abs(math.hypot(fit[1], fit[2]) - 1.0) < 0.02, fit  # ∂z*/∂α = distance from the axis
+
+# ---- a rigorous sample: a subwavelength lamellar grating (FourierGrating) in place of the test
+# mirror, the reference scanned. Only the zeroth order propagates, so the grating is a mirror with
+# the reflection r0(λ): the height it shows, relative to the plain substrate, is −Δφ(q0)/q0 of the
+# phase of r0 at the spectrum's centroid – for the source's polarisation (Raytatouille's rays are
+# polarised along x, across the grooves: TM). Reference: FourierGrating directly, without engine
+# and plugin (jones_table.direct_jones).
+try:
+    from rtt_fusion.adapters import fouriergrating as fga
+    from rtt_fusion.couplings import jones_table as jt
+    from rtt_fusion.graph import grating as graph_grating
+    from rtt_fusion.graph import meta as graph_meta
+    from rtt_fusion.graph import replace_block
+except ImportError:
+    fga = None
+if rt is not None and fga is not None:
+    def lamellar(depth_um):
+        layers = [] if depth_um == 0 else [{"type": "lamellar1d", "thickness_um": depth_um,
+                                            "breakpoints_um": [0.0, 0.15, 0.3], "materials": ["glass", "air"]}]
+        return {"dimension": "1D", "solver": "rcwa", "truncation": {"Nx": 12, "Nz": 0}, "period_um": {"x": 0.3, "z": 0.0},
+                "materials": {"air": {"n": 1.0}, "glass": {"n": 2.1}}, "superstrate": "air", "substrate": "glass",
+                "layers": layers}
+
+    z_g = np.arange(-1.2e-3, 1.2e-3 + 1e-9, 40e-6)
+
+    def grating_heights(depth_um):
+        g_g = graph_from_raytatouille(michelson)
+        reg_g = builtin_registry()
+        ev_g = dict(backend_rtt.EVALUATORS)
+        ev_g.update(graph_grating.register(reg_g))
+        ev_g.update(graph_meta.register(reg_g))
+        test_id = next(n.id for n in g_g.nodes.values() if "test" in n.id)
+        ref_id = next(n.id for n in g_g.nodes.values() if "reference" in n.id)
+        cam_id = next(n.id for n in g_g.nodes.values() if n.type_id == "rtt.detector")
+        replace_block(g_g, reg_g, test_id, Node(test_id, "fg.grating", params={
+            "config": lamellar(depth_um), "side": "reflected", "orders": [0]}))
+        g_g.add(Node("scan", "meta.sweep", params={"values": [float(v) for v in z_g]}))
+        g_g.connect(("scan", "drive"), (ref_id, "drive"))
+        g_g.connect((cam_id, "image"), ("scan", "observe"))
+        ex_g = Executor(g_g, reg_g, ev_g, {"system": rt.System.from_json(json.dumps(michelson)),
+                                           "rtt_execution": "paths", "rings": 6, "pixels": [16, 12]})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            hm_g, _, _ = kli_blocks.height_map({"method": "phase", "min_contrast": 0.2, "scanned": "reference"},
+                                               ks.scan_of_result(ex_g.evaluate("scan", "results")))
+        return float(np.nanmedian(hm_g.heights)), float(np.nanmax(hm_g.heights) - np.nanmin(hm_g.heights))
+
+    def fg_height(depth_um):
+        lam_mm = lam_e * 1e-6
+        handles = [fga.prepare(fga.Structure(lamellar(d)), tuple(lam_e / 1000)) for d in (0.0, depth_um)]
+        r0 = [np.array([jt.direct_jones(h, float(v) / 1000, 0.0, 0.0, "reflected")[0][0, 0] for v in lam_e])
+              for h in handles]
+        dphi = np.unwrap(np.angle(r0[1] / r0[0]))
+        q = 4 * np.pi / lam_mm
+        power = (w_e * np.abs(r0[1])) ** 2
+        q0 = (q * power).sum() / power.sum()
+        return -np.polyval(np.polyfit(q, dphi, 1, w=np.sqrt(power)), q0) / q0
+
+    flat_h, flat_spread = grating_heights(0.0)
+    assert flat_spread < 0.01 * NM  # a plane wave on a periodic sample: one height
+    for depth in (0.03, 0.06):
+        h_g, spread = grating_heights(depth)
+        expected = fg_height(depth)
+        assert spread < 0.01 * NM and abs((h_g - flat_h) - expected) < 0.3 * NM, ((h_g - flat_h) / NM, expected / NM)
 
 print("kli plugin: ok")
