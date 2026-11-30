@@ -298,7 +298,39 @@ class PathTracerPlugin(Plugin):
         found = self._selected(ctx, _SURFACES)
         for e in found:
             ctx.set_attribute(e["id"], pt_setup.MATERIAL, name)
+            if pt_setup.OLD_MATERIAL in (e.get("attributes") or {}):
+                ctx.set_attribute(e["id"], pt_setup.OLD_MATERIAL, None)
         return f"{len(found)} object(s): material {name}"
+
+    @action("Publish materials", description="Offers the names of the table of materials and of the material "
+                                              "blocks to Properties and Layers (run by CAD after every edit of the "
+                                              "table or the workflow)", on_workflow_edit=True, on_params_edit=True)
+    def publish_materials(self, ctx):
+        """Quiet: the choices of an object's material (Properties) and a layer's (Layers); never fails."""
+        return self._publish(ctx)
+
+    @staticmethod
+    def _publish(ctx) -> str:
+        offered: dict[str, str] = {}
+        for row in ctx.params.get("materials") or []:
+            name = str(row.get("name", "")).strip()
+            if name:
+                offered.setdefault(name, str(row.get("kind", "")).strip())
+        read = getattr(ctx, "workflow", None)
+        if read is not None and pt_blocks.available():
+            try:
+                for name, kind in pt_blocks.material_names(read()):
+                    offered.setdefault(name, kind)
+            except Exception:  # noqa: BLE001 – a broken workflow: the table's names still count
+                pass
+        publish = getattr(ctx, "set_materials", None)
+        if publish is None:
+            return ""
+        try:
+            done = publish([{"name": n, "kind": k} for n, k in offered.items()])
+        except Exception as e:  # noqa: BLE001 – quiet
+            return f"materials not published: {e}"
+        return f"{len(offered)} material(s) offered" if done else ""
 
     @action("Selection: make it a source", description="Makes the selected surfaces, bodies, curves and points "
                                                         "emit as the source named in \"Source for the selection\"")
@@ -315,8 +347,9 @@ class PathTracerPlugin(Plugin):
     def clear(self, ctx):
         found = self._selected(ctx, _SURFACES + ["curve", "point"])
         for e in found:
-            ctx.set_attribute(e["id"], pt_setup.MATERIAL, None)
-            ctx.set_attribute(e["id"], pt_setup.SOURCE, None)
+            for key in (pt_setup.MATERIAL, pt_setup.OLD_MATERIAL, pt_setup.SOURCE):
+                if key in (e.get("attributes") or {}):
+                    ctx.set_attribute(e["id"], key, None)
         return f"{len(found)} object(s) cleared"
 
     @action("Show materials and sources", description="A table of the objects with their material and source")

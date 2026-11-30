@@ -25,7 +25,8 @@ inputs and files are unchanged (`_CACHE`).
 The plugin provides them to the workflow (`provider`), and when it computes it collects the
 material blocks of the document's workflow itself (`workflow_materials`): reading a file or making
 an analytic table is cheap, so it needs no engine run. A material block's name is what the
-attribute pt.material of CAD objects refers to, next to the names of the panel's table.
+attribute material of CAD objects (or their layer's material) refers to, next to the names of the panel's
+table.
 
 The block previews draw a sphere in the material, lit by a sun and a sky (`preview`)."""
 
@@ -395,11 +396,11 @@ def node_types() -> list:
             description="(1 − share) a + share b, on the grids of a"),
         NodeType(MATERIAL, Category.DATA, (data_in("bsdf", "bsdf", "BSDF"),), (
             ParamSpec("name", "text", "", label="Material name",
-                      description="what the attribute pt.material of objects refers to (empty: the block's name)"),),
+                      description="the name objects and layers are given (empty: the block's name)"),),
             description="A material of the Path Tracer from the BSDF at its input"),
         NodeType(PATTERN, Category.DATA, (), (
             ParamSpec("name", "text", "", label="Material name",
-                      description="what the attribute pt.material of objects refers to (empty: the block's name)"),
+                      description="the name objects and layers are given (empty: the block's name)"),
             ParamSpec("a", "text", "white", label="Material a", description="a material of the table or a block"),
             ParamSpec("b", "text", "black", label="Material b"),
             ParamSpec("type", "choice", "checker", options=("checker", "stripes", "image"), label="Pattern"),
@@ -680,6 +681,15 @@ def has_materials(workflow: dict | None) -> bool:
     """Whether the workflow has material blocks (not muted) – without computing them."""
     model = (workflow or {}).get("model") or {}
     return any(n.get("type") == MATERIAL and not n.get("muted") for ns, _ in _containers(model) for n in ns)
+
+
+def material_names(workflow: dict | None) -> list[tuple[str, str]]:
+    """(name, kind) of the workflow's material and pattern blocks (not muted) – without computing
+    them: what objects and layers can be given (published to CAD's Properties and Layers)."""
+    model = (workflow or {}).get("model") or {}
+    return [(material_name(n), "pattern" if n.get("type") == PATTERN else "workflow block")
+            for ns, _ in _containers(model) for n in ns
+            if n.get("type") in (MATERIAL, PATTERN) and not n.get("muted")]
 
 
 def workflow_materials(workflow: dict | None) -> dict:

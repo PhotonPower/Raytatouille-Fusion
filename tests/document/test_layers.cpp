@@ -1,6 +1,8 @@
-// Layers (current layer, lock, delete), the undo steps of layers and group names, and the
-// modified state of visibility changes.
+// Layers (current layer, lock, delete, material), the undo steps of layers and group names, the
+// modified state of visibility changes, and materials of objects and layers (Properties).
 #include <QApplication>
+#include <QComboBox>
+#include <QLineEdit>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -19,6 +21,7 @@
 #include "render/scene.hpp"
 #include "tessellation/tessellation_service.hpp"
 #include "ui/layer_panel.hpp"
+#include "ui/property_panel.hpp"
 
 using nfcad::document::Document;
 using nfcad::document::Entity;
@@ -28,6 +31,7 @@ using nfcad::document::Layer;
 using nfcad::document::LayerContents;
 using nfcad::document::LayerId;
 using nfcad::document::make_entity;
+using nfcad::document::MaterialEntry;
 using nfcad::document::Selection;
 
 namespace {
@@ -264,6 +268,157 @@ class TestLayers : public QObject {
     const QJsonObject root = QJsonDocument::fromJson(written.readAll()).object();
     QVERIFY(!root.contains(QStringLiteral("current_layer")));
     QVERIFY(!root["layers"].toArray()[0].toObject().contains(QStringLiteral("locked")));
+  }
+
+  void materialsOfObjectsAndLayers() {
+    Document doc;
+    const LayerId l = doc.addLayer(layer(QStringLiteral("paint")));
+    auto ids = two(doc);
+    doc.assignLayer(ids, l);
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0])), QString());
+
+    // the layer's material: an undo step, taken by objects without their own
+    QSignalSpy layers(&doc, &Document::layersChanged);
+    doc.setLayerMaterial(l, QStringLiteral("white"));
+    QCOMPARE(layers.count(), 1);
+    bool own = true;
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0]), &own), QStringLiteral("white"));
+    QVERIFY(!own);
+    doc.renameLayer(l, QStringLiteral("Paint"));  // keeps the material
+    QCOMPARE(doc.layer(l)->material, QStringLiteral("white"));
+    doc.undoStack()->undo();
+    doc.undoStack()->undo();
+    QCOMPARE(doc.layer(l)->material, QString());
+    doc.undoStack()->redo();
+    QCOMPARE(doc.layer(l)->material, QStringLiteral("white"));
+
+    // an object's own material wins; one undo step for all; empty: by layer again
+    const int steps = doc.undoStack()->index();
+    doc.setMaterial(ids, QStringLiteral("aluminium"));
+    QCOMPARE(doc.undoStack()->index(), steps + 1);
+    QCOMPARE(doc.entity(ids[1])->attributes.value(QStringLiteral("material")).toString(), QStringLiteral("aluminium"));
+    QCOMPARE(doc.materialOf(*doc.entity(ids[1]), &own), QStringLiteral("aluminium"));
+    QVERIFY(own);
+    doc.setMaterial(ids, QStringLiteral("aluminium"));  // no change: no step
+    QCOMPARE(doc.undoStack()->index(), steps + 1);
+    doc.setMaterial({ids[0]}, {});
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("white"));
+    doc.undoStack()->undo();
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("aluminium"));
+
+    // the Path Tracer's attribute of documents before 1.4 is read, and replaced when set
+    doc.setAttribute(ids[0], QStringLiteral("material"), {});
+    doc.setAttribute(ids[0], QStringLiteral("pt.material"), QStringLiteral("glass"));
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("glass"));
+    doc.setMaterial({ids[0]}, QStringLiteral("mirror"));
+    QVERIFY(!doc.entity(ids[0])->attributes.contains(QStringLiteral("pt.material")));
+
+    // what plugins offer: merged and sorted, a signal only on a change, gone with the plugin
+    QSignalSpy offered(&doc, &Document::materialsChanged);
+    doc.setPluginMaterials(QStringLiteral("pathtracer"), {{QStringLiteral("white"), QStringLiteral("diffuse"), {}},
+                                                          {QStringLiteral("glass"), QStringLiteral("glass"), {}}});
+    doc.setPluginMaterials(QStringLiteral("other"), {{QStringLiteral("brass"), {}, {}},
+                                                     {QStringLiteral("white"), QStringLiteral("x"), {}}});
+    doc.setPluginMaterials(QStringLiteral("other"), {{QStringLiteral("brass"), {}, {}},
+                                                     {QStringLiteral("white"), QStringLiteral("x"), {}}});
+    QCOMPARE(offered.count(), 2);
+    std::vector<MaterialEntry> all = doc.materials();
+    QCOMPARE(static_cast<int>(all.size()), 3);
+    QCOMPARE(all[0].name, QStringLiteral("brass"));
+    QCOMPARE(all[2].name, QStringLiteral("white"));
+    QCOMPARE(all[2].plugin, QStringLiteral("other"));  // the first plugin by id offers it
+    doc.setPluginMaterials(QStringLiteral("other"), {});
+    QCOMPARE(static_cast<int>(doc.materials().size()), 2);
+    QCOMPARE(offered.count(), 3);
+  }
+
+  void layerMaterialSaved() {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("materials.rttf"));
+    Document doc;
+    const LayerId l = doc.addLayer(layer(QStringLiteral("paint")));
+    doc.setLayerMaterial(l, QStringLiteral("white"));
+    const auto ids = two(doc);
+    doc.setMaterial({ids[1]}, QStringLiteral("glass"));
+    QVERIFY(nfcad::document::save_nfcad(doc, path).isEmpty());
+    Document back;
+    QCOMPARE(nfcad::document::load_nfcad(back, path), QString());
+    QCOMPARE(back.layer(l)->material, QStringLiteral("white"));
+    QCOMPARE(back.layer(0)->material, QString());
+    QCOMPARE(back.materialOf(*back.entity(ids[1])), QStringLiteral("glass"));
+    QFile written(path);
+    QVERIFY(written.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(written.readAll()).object();
+    QVERIFY(!root["layers"].toArray()[0].toObject().contains(QStringLiteral("material")));  // only when set
+  }
+
+  void propertiesChooseLayerAndMaterial() {
+    Document doc;
+    Selection selection;
+    selection.attach(&doc);
+    const LayerId l = doc.addLayer(layer(QStringLiteral("paint")));
+    doc.setLayerMaterial(l, QStringLiteral("white"));
+    const auto ids = two(doc);
+    doc.setPluginMaterials(QStringLiteral("pathtracer"), {{QStringLiteral("glass"), QStringLiteral("glass"), {}},
+                                                          {QStringLiteral("white"), QStringLiteral("diffuse"), {}}});
+    nfcad::ui::PropertyPanel panel(&doc, &selection);
+    selection.apply({{ids[0], {}}, {ids[1], {}}}, Selection::Mode::Replace);
+    // the panel's current combo box (the old ones of a rebuild are deleted later)
+    const auto choice = [&panel](const char* name) {
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+      const auto boxes = panel.findChildren<QComboBox*>(QLatin1String(name));
+      return boxes.size() == 1 ? boxes.front() : nullptr;
+    };
+
+    auto* layers = choice("layerChoice");
+    auto* materials = choice("materialChoice");
+    QVERIFY(layers != nullptr && materials != nullptr);
+    QCOMPARE(layers->currentText(), QStringLiteral("Default"));
+    QCOMPARE(materials->currentIndex(), 0);  // by layer
+    QCOMPARE(materials->count(), 3);         // by layer, glass, white
+
+    // both objects to the layer "paint": they take its material
+    emit layers->activated(layers->findText(QStringLiteral("paint")));
+    QTRY_COMPARE(doc.entity(ids[1])->layer, l);
+    QCOMPARE(doc.materialOf(*doc.entity(ids[1])), QStringLiteral("white"));
+    materials = choice("materialChoice");
+    QVERIFY(materials != nullptr);
+    QCOMPARE(materials->itemText(0), QStringLiteral("By layer (white)"));
+
+    // a listed material for both, then a name typed in for one
+    emit materials->activated(materials->findText(QStringLiteral("glass")));
+    QTRY_COMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("glass"));
+    QCOMPARE(doc.materialOf(*doc.entity(ids[1])), QStringLiteral("glass"));
+    selection.apply({{ids[0], {}}}, Selection::Mode::Replace);
+    materials = choice("materialChoice");
+    QVERIFY(materials != nullptr);
+    QCOMPARE(materials->currentText(), QStringLiteral("glass"));
+    materials->lineEdit()->setText(QStringLiteral("chrome"));
+    emit materials->lineEdit()->editingFinished();
+    QTRY_COMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("chrome"));
+    materials = choice("materialChoice");
+    QVERIFY(materials != nullptr);
+    QCOMPARE(materials->currentText(), QStringLiteral("chrome"));  // kept, though no plugin offers it
+
+    // mixed: no entry chosen; "By layer" takes the own material away
+    selection.apply({{ids[0], {}}, {ids[1], {}}}, Selection::Mode::Replace);
+    materials = choice("materialChoice");
+    QVERIFY(materials != nullptr);
+    QCOMPARE(materials->currentIndex(), -1);
+    emit materials->activated(0);
+    QTRY_VERIFY(!doc.entity(ids[0])->attributes.contains(QStringLiteral("material")));
+    QCOMPARE(doc.materialOf(*doc.entity(ids[0])), QStringLiteral("white"));
+  }
+
+  void panelLayerMaterial() {
+    Document doc;
+    Selection selection;
+    selection.attach(&doc);
+    nfcad::ui::LayerPanel panel(&doc, &selection);
+    auto* tree = panel.findChild<QTreeWidget*>();
+    QCOMPARE(tree->columnCount(), 4);
+    doc.setLayerMaterial(0, QStringLiteral("white"));
+    QCOMPARE(tree->topLevelItem(0)->text(3), QStringLiteral("white"));
   }
 
   void panel() {

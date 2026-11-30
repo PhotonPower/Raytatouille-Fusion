@@ -45,7 +45,8 @@ class Context:
 
     # ---- model (geometry as in the .nfcad format, docs/file-format.md)
     def entities(self, ids: Sequence[int] | None = None, selection: bool = False) -> list[dict]:
-        """Entities with id, name, group, attributes and geometry (dict)."""
+        """Entities with id, name, group, layer, attributes and geometry (dict); "layer_material"
+        is the material of the entity's layer (empty: none; missing before CAD 1.4)."""
         args: dict[str, Any] = {"selection": selection}
         if ids is not None:
             args["ids"] = [int(i) for i in ids]
@@ -122,6 +123,21 @@ class Context:
         """Has the plugin `provider` evaluate one of its blocks (ADR 0010, D3) and returns its
         answer; CAD starts the plugin if needed. For the workflow engine."""
         return dict(self._host.request("workflow.evaluate", {"provider": provider, "request": request}) or {})
+
+    def set_materials(self, materials: Sequence[str | dict]) -> bool:
+        """Publishes the materials this plugin resolves – names, or {"name", "kind"} – for the
+        choices of *Properties* (an object's material) and *Layers* (a layer's material); replaces
+        what it published before. The objects carry the name in the attribute ``material``, else
+        their layer's (``"layer_material"`` of :meth:`entities`). False with a CAD before 1.4,
+        which has no such choices."""
+        items = [m if isinstance(m, dict) else {"name": str(m)} for m in materials]
+        try:
+            self._host.request("materials.set", {"materials": items})
+        except RuntimeError as e:
+            if "unknown method" not in str(e):
+                raise
+            return False
+        return True
 
     def set_workflow(self, workflow: dict) -> None:
         """Replaces the document's node workflow (shown in the node editor)."""

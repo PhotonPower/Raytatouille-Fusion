@@ -8,12 +8,16 @@ API_VERSION = 1
 
 
 def action(label: str, *, description: str = "", on_workflow_edit: bool = False,
-           block_types: tuple[str, ...] = ()) -> Callable:
+           block_types: tuple[str, ...] = (), on_params_edit: bool = False) -> Callable:
     """Marks a method ``f(self, ctx)`` as an action shown in CAD (menu / tool column).
 
     ``on_workflow_edit``: CAD also runs it, quietly, shortly after the node workflow was edited, after
     a document was opened and when the plugin starts (e.g. to draw what the edit changed, or to
     describe its blocks' dialogs with ``ctx.set_block_fields``); it should be quick and raise nothing.
+
+    ``on_params_edit``: CAD also runs it, quietly, shortly after the plugin's parameters were edited,
+    after a document was opened and when the plugin starts (e.g. to publish the materials of a table
+    with ``ctx.set_materials``); quick, and it should raise nothing. CAD before 1.4 ignores it.
 
     ``block_types``: an action on one block of the node workflow – CAD shows it in the context menu
     of blocks of these types (not in the menu or the tool column); ``"*"`` stands for every type.
@@ -23,6 +27,8 @@ def action(label: str, *, description: str = "", on_workflow_edit: bool = False,
         f._nfcad_action = {"label": label, "description": description}
         if on_workflow_edit:
             f._nfcad_action["on_workflow_edit"] = True
+        if on_params_edit:
+            f._nfcad_action["on_params_edit"] = True
         if block_types:
             f._nfcad_action["block_types"] = list(block_types)
         return f

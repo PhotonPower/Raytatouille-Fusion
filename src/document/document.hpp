@@ -50,6 +50,21 @@ struct Layer {
   QColor color;
   bool visible = true;
   bool locked = false;  ///< its objects are shown but cannot be selected (and so not changed)
+  /// Material of the layer's objects that have none of their own (empty: none); a name the
+  /// plugins resolve, like an entity's attribute kMaterialAttribute.
+  QString material;
+};
+
+/// Attribute of an entity: the name of its material (absent: the layer's material). Plugins
+/// that render or trace light resolve the name (docs/plugin-api.md, "Materials").
+inline const QString kMaterialAttribute = QStringLiteral("material");
+
+/// A material a plugin offers (published with ctx.set_materials): shown in the choices of
+/// Properties and Layers. Not saved with the document – the plugin publishes it again.
+struct MaterialEntry {
+  QString name;
+  QString kind;    ///< e.g. "diffuse", "tabulated", "workflow block"
+  QString plugin;  ///< id of the plugin that offers it
 };
 
 /// What happens to the objects of a layer that is deleted.
@@ -68,6 +83,11 @@ class Document : public QObject {
   [[nodiscard]] const Entity* entity(EntityId id) const;
   [[nodiscard]] const std::vector<Layer>& layers() const { return layers_; }
   [[nodiscard]] const Layer* layer(LayerId id) const;
+  /// The material of an entity: its own (attribute kMaterialAttribute), else its layer's (empty:
+  /// none). `own`, if given, tells whether the entity has one of its own.
+  [[nodiscard]] QString materialOf(const Entity& e, bool* own = nullptr) const;
+  /// The materials the plugins offer (sorted by name, each name once).
+  [[nodiscard]] std::vector<MaterialEntry> materials() const;
   /// Effective display colour: entity colour or its layer's colour.
   [[nodiscard]] QColor displayColor(const Entity& e) const;
   /// Visible if the entity, its layer and all its groups are visible.
@@ -106,6 +126,12 @@ class Document : public QObject {
 
   // ---- attributes (undoable)
   void setAttribute(EntityId id, const QString& key, const QVariant& value);  ///< null: remove
+  /// Gives entities a material of their own (one undo step); empty: the layer's material again.
+  void setMaterial(const std::vector<EntityId>& ids, const QString& material);
+
+  // ---- materials offered by plugins (not saved, no undo step)
+  /// Replaces what `plugin` offers; emits materialsChanged if that changed.
+  void setPluginMaterials(const QString& plugin, std::vector<MaterialEntry> materials);
 
   /// Records changes that were already applied without undo (live updates of a plugin run) as
   /// one undo step: the added entities, the previous geometry and attributes of changed ones.
@@ -170,6 +196,8 @@ class Document : public QObject {
   LayerId addLayer(Layer layer);
   void renameLayer(LayerId id, const QString& name);
   void setLayerColor(LayerId id, const QColor& color);
+  /// The material of the layer's objects without one of their own (empty: none); one undo step.
+  void setLayerMaterial(LayerId id, const QString& material);
   /// Deletes a layer (one undo step); its objects move to Default or are deleted. The Default
   /// layer (id 0) cannot be deleted (returns false).
   bool removeLayer(LayerId id, LayerContents contents);
@@ -186,8 +214,8 @@ class Document : public QObject {
   LayerId insertLayer(Layer layer, int index = -1);
   /// Removes a layer; the current layer falls back to Default if it was this one.
   void eraseLayer(LayerId id);
-  /// Name and colour of a layer (visibility and lock stay).
-  void changeLayer(LayerId id, const QString& name, const QColor& color);
+  /// Name, colour and material of a layer (visibility and lock stay).
+  void changeLayer(LayerId id, const QString& name, const QColor& color, const QString& material);
   /// Sets the current layer without marking the document modified (undo of a deletion).
   void restoreCurrentLayer(LayerId id);
   /// Replaces an entity's geometry (low level, used by undo commands); returns the old one.
@@ -206,9 +234,11 @@ class Document : public QObject {
   void entityAdded(nfcad::document::EntityId id);
   void entityRemoved(nfcad::document::EntityId id);
   void entityChanged(nfcad::document::EntityId id);
-  /// Layers were added, removed, renamed, recoloured, shown, hidden, locked, or the current
-  /// layer changed.
+  /// Layers were added, removed, renamed, recoloured, shown, hidden, locked, given a material,
+  /// or the current layer changed.
   void layersChanged();
+  /// The materials offered by plugins changed (setPluginMaterials).
+  void materialsChanged();
   /// Groups were added, removed, renamed or changed visibility.
   void groupsChanged();
   /// The modified state changed without an undo step (plugin parameters, saving).
@@ -218,6 +248,8 @@ class Document : public QObject {
   /// A plugin set its own parameters (ctx.set_params): the panel shows the new values. Not
   /// emitted for edits in the panel itself.
   void pluginParametersSet(const QString& plugin);
+  /// A plugin's parameters changed (the panel or the plugin itself).
+  void pluginParametersChanged(const QString& plugin);
   void workflowShowRequested();
   void workflowRunning(const QString& node);
   void workflowState(const QJsonObject& states);
@@ -237,6 +269,7 @@ class Document : public QObject {
   std::vector<Group> groups_;
   QJsonObject plugin_parameters_;
   QJsonObject workflow_;
+  std::map<QString, std::vector<MaterialEntry>> plugin_materials_;
   LayerId current_layer_ = 0;
   bool settings_dirty_ = false;
   EntityId next_id_ = 1;

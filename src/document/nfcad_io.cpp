@@ -207,6 +207,7 @@ QString save_nfcad(const Document& doc, const QString& path, const QJsonObject& 
   for (const Layer& l : doc.layers()) {
     QJsonObject o{{"id", static_cast<int>(l.id)}, {"name", l.name}, {"color", l.color.name()}, {"visible", l.visible}};
     if (l.locked) o["locked"] = true;  // optional (older readers ignore it)
+    if (!l.material.isEmpty()) o["material"] = l.material;  // optional, as "locked"
     layers.append(o);
   }
   QJsonArray groups;
@@ -274,7 +275,8 @@ QString load_nfcad(Document& doc, const QString& path, QJsonObject* extra) {
   for (const QJsonValue& v : root["layers"].toArray()) {
     const QJsonObject l = v.toObject();
     layers.push_back({static_cast<LayerId>(l["id"].toInt()), l["name"].toString(),
-                      QColor(l["color"].toString()), l["visible"].toBool(true), l["locked"].toBool(false)});
+                      QColor(l["color"].toString()), l["visible"].toBool(true), l["locked"].toBool(false),
+                      l["material"].toString()});
   }
   std::vector<Group> groups;
   for (const QJsonValue& v : root["groups"].toArray()) {  // version 2
