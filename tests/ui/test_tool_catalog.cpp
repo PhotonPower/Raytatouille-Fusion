@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
@@ -7,6 +8,7 @@
 #include "ui/tool_box.hpp"
 #include "ui/tool_catalog.hpp"
 
+using nfcad::ui::ToolBox;
 using nfcad::ui::ToolGroup;
 
 class TestToolCatalog : public QObject {
@@ -60,6 +62,31 @@ class TestToolCatalog : public QObject {
     QVERIFY(button != nullptr);
     button->click();
     QCOMPARE(triggered.count(), 1);
+  }
+
+  void buttonsFlowBackWhenTheColumnNarrows() {
+    // user report (Windows 11): widening the tool column put the icons in more columns, but
+    // narrowing it again left them there – the grid's minimum width kept the column wide
+    ToolBox box;
+    box.resize(500, 600);
+    box.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&box));
+    auto* group = box.findChild<ToolGroup*>();
+    QVERIFY(group != nullptr && group->isExpanded());
+    const auto buttons = group->findChildren<QToolButton*>(QStringLiteral("toolButton"));
+    QVERIFY(buttons.size() >= 6);
+    const auto rows = [&] {
+      QApplication::processEvents();
+      QSet<int> ys;
+      for (auto* b : buttons) ys.insert(b->y());
+      return static_cast<int>(ys.size());
+    };
+    QTRY_COMPARE(rows(), 1);  // wide: one row
+    box.resize(90, 600);
+    QTRY_VERIFY(group->width() <= 90);
+    QTRY_VERIFY(rows() >= 3);  // narrow again: two columns, several rows
+    box.resize(500, 600);
+    QTRY_COMPARE(rows(), 1);
   }
 };
 

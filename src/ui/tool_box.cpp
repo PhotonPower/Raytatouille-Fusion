@@ -32,6 +32,7 @@ ToolGroup::ToolGroup(const ToolGroupDef& def, QWidget* parent) : QWidget(parent)
   header_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   header_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   header_->setAutoRaise(true);
+  header_->setToolTip(def.title);
   layout->addWidget(header_);
 
   body_ = new QWidget(this);
@@ -40,6 +41,12 @@ ToolGroup::ToolGroup(const ToolGroupDef& def, QWidget* parent) : QWidget(parent)
   grid->setSpacing(kSpacing);
   grid->setAlignment(Qt::AlignLeft | Qt::AlignTop);
   layout->addWidget(body_);
+  // The column may always narrow to one button: an explicit minimum width wins over the
+  // layouts' (the grid's minimum grows with its columns – after widening the column, the icons
+  // would otherwise never flow back into more rows), and a long title is cut, not a limit.
+  const int narrowest = kButtonSize + 2 * kSpacing;
+  body_->setMinimumWidth(narrowest);
+  header_->setMinimumWidth(narrowest);
 
   for (const ToolDef& tool : def.tools) {
     auto* button = new QToolButton(body_);
