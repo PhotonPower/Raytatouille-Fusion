@@ -3,6 +3,7 @@
 #include <QWheelEvent>
 
 #include "document/selection.hpp"
+#include "results/result_store.hpp"
 #include "viewport/viewport.hpp"
 
 using nfcad::viewport::Viewport;
@@ -123,6 +124,27 @@ class TestViewportInput : public QObject {
     wheel(v, {100, 100}, 600);
     v.zoomExtents();
     QVERIFY(v.camera().target().length() < 1e-5F);
+  }
+
+  void zoomExtentsIncludesBoundDrawings() {
+    // user report: Zoom extents left the Path Tracer's camera out. A drawing bound to parameters
+    // (the camera) counts; rays and other result lines do not (they may run far away)
+    nfcad::results::ResultStore store;
+    const auto run = store.createSet(QStringLiteral("Camera"));
+    nfcad::results::LineSet far;
+    far.points = {1000, 0, 0, 1010, 0, 0};
+    const auto camera = store.addLines(run, QStringLiteral("Viewing pyramid"), far, QStringLiteral("pt:camera"));
+    nfcad::results::LineSet rays;
+    rays.points = {-5000, 0, 0, -5010, 0, 0};
+    store.addLines(run, QStringLiteral("rays"), rays);
+    Viewport v(ViewKind::Top);
+    v.resize(800, 600);
+    v.setResults(&store);
+    v.zoomExtents();
+    QVERIFY(v.camera().target().length() < 1e-5F);  // nothing bound yet: the default view
+    store.setBinding(camera, QJsonObject{{"points", QJsonObject{}}});
+    v.zoomExtents();
+    QVERIFY((v.camera().target() - QVector3D(1005, 0, 0)).length() < 1e-3F);
   }
 };
 

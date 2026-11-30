@@ -108,6 +108,12 @@ class TestPlugin(Plugin):
         e = (ctx.entities(selection=True) or [{"attributes": {}}])[0]  # quiet: never fails
         return f"{ok}|{e.get('layer')}|{e.get('layer_material')}|{e['attributes'].get('material', '')}"
 
+    @action("Drawn")
+    def drawn(self, ctx):
+        run = ctx.result_set("Drawn")
+        ctx.lines(run, "a", [[0, 0, 0], [1, 0, 0]], [0, 2], key="demo:a")
+        return ",".join(sorted(ctx.drawn()))
+
     @action("Block fields")
     def block_fields(self, ctx):
         # every block with its scope; the fields of the block "lens" wherever it lies

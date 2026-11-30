@@ -379,9 +379,29 @@ void Viewport::orbitBy(const QPointF& delta_px) {
   cameraChanged();
 }
 
+tessellation::Box3 Viewport::resultBounds(bool bound_only) const {
+  tessellation::Box3 box;
+  if (results_ == nullptr) return box;
+  for (const results::ResultItem* item : results_->visibleItems(results::ResultItem::Kind::Lines)) {
+    if (!item->lines || (bound_only && item->binding.isEmpty())) continue;
+    const auto& m = item->placement.matrix();
+    const std::vector<float>& p = item->lines->points;
+    for (std::size_t k = 0; k + 2 < p.size(); k += 3) {
+      const double x = p[k], y = p[k + 1], z = p[k + 2];
+      box.add(QVector3D(static_cast<float>(m[0] * x + m[1] * y + m[2] * z + m[3]),
+                        static_cast<float>(m[4] * x + m[5] * y + m[6] * z + m[7]),
+                        static_cast<float>(m[8] * x + m[9] * y + m[10] * z + m[11])));
+    }
+  }
+  return box;
+}
+
 void Viewport::zoomExtents() {
   camera_.setViewportSize(size());  // resize events of hidden widgets arrive late
-  const tessellation::Box3 box = scene_ != nullptr ? scene_->bounds() : tessellation::Box3{};
+  tessellation::Box3 box = scene_ != nullptr ? scene_->bounds() : tessellation::Box3{};
+  // drawings that stand for something of the model (bound to parameters: the Path Tracer's
+  // camera) count; rays and other results do not – they may run far beyond the model
+  box.add(resultBounds(true));
   if (box.valid() && box.radius() > 0.0F) {
     camera_.fitBox(box.min, box.max);
   } else {
@@ -476,20 +496,7 @@ void Viewport::render(QRhiCommandBuffer* cb) {
   if (result_bounds_dirty_) {
     // the visible result lines where they are shown (placement): rays may leave the model far
     // behind, towards the eye – outside the depth range the near plane cut them off
-    result_bounds_ = {};
-    if (results_ != nullptr) {
-      for (const results::ResultItem* item : results_->visibleItems(results::ResultItem::Kind::Lines)) {
-        if (!item->lines) continue;
-        const auto& m = item->placement.matrix();
-        const std::vector<float>& p = item->lines->points;
-        for (std::size_t k = 0; k + 2 < p.size(); k += 3) {
-          const double x = p[k], y = p[k + 1], z = p[k + 2];
-          result_bounds_.add(QVector3D(static_cast<float>(m[0] * x + m[1] * y + m[2] * z + m[3]),
-                                       static_cast<float>(m[4] * x + m[5] * y + m[6] * z + m[7]),
-                                       static_cast<float>(m[8] * x + m[9] * y + m[10] * z + m[11])));
-        }
-      }
-    }
+    result_bounds_ = resultBounds(false);
     result_bounds_dirty_ = false;
   }
   if (scene_ != nullptr) {

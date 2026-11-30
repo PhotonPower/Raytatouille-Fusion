@@ -54,7 +54,7 @@ class TestPluginHost : public QObject {
     host_->start(python_, plugins::PluginManager::nfcadPythonPath());
     QVERIFY2(ready.wait(20000), qPrintable(failed.isEmpty() ? QStringLiteral("timeout")
                                                             : failed.first().at(0).toString()));
-    QCOMPARE(host_->actions().size(), std::size_t{15});
+    QCOMPARE(host_->actions().size(), std::size_t{16});
     QCOMPARE(host_->paramsSchema().size(), 5);
     QCOMPARE(host_->paramsSchema()[0].toObject()["name"].toString(), QStringLiteral("count"));  // order kept
   }
@@ -244,6 +244,14 @@ class TestPluginHost : public QObject {
     QCOMPARE(offered[0].name, QStringLiteral("glass"));
     QCOMPARE(offered[0].kind, QStringLiteral("glass"));
     QCOMPARE(offered[1].plugin, host_->manifest().id);
+  }
+
+  void pluginSeesWhatIsDrawn() {
+    // ctx.drawn (results.drawn): keys of the visible line drawings, its own new one included
+    QSignalSpy finished(host_.get(), &plugins::PluginHost::finished);
+    QVERIFY(host_->run(QStringLiteral("drawn")) > 0);
+    QVERIFY(waitFinished(finished));
+    QVERIFY(finished.first().at(3).toString().split(QLatin1Char(',')).contains(QStringLiteral("demo:a")));
   }
 
   void pluginSetsOnlyTheFieldsOfBlocks() {
