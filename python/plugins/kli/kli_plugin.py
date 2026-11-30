@@ -1,0 +1,245 @@
+"""White-light interferometry: short-coherence (Linnik, Michelson, Mirau) topography measurement in
+the node workflow – evaluation blocks and actions for spectrum, topography, scan and evaluation
+(concept KL-Interferometrie, RTT-Fusion docs/konzept-plugin-kl-interferometrie.md; stages
+KLI-1 to KLI-3 without "Aufbau anlegen").
+
+The optics stays with RTT-Fusion and the Raytracer plugin, the scan with the workflow engine
+(`meta.sweep`); this plugin evaluates the sweep's image stack and edits the workflow.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from nfcad import Param, Plugin, UserError, action
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import kli_blocks  # noqa: E402
+import kli_setup  # noqa: E402
+import kli_signal as ks  # noqa: E402
+
+_SPECTRUM = "Spectrum"
+_TOPO = "Topography"
+_SCAN = "Scan"
+
+
+class WhiteLightPlugin(Plugin):
+    params = {
+        "spectrum": Param.choice(list(ks.SHAPES), "gaussian", label="Spectrum", group=_SPECTRUM,
+                                 description="gaussian (e.g. an LED), blackbody (a halogen lamp) or a file"),
+        "centre": Param.number(560.0, min=200.0, max=2000.0, decimals=1, unit="nm", label="Centre",
+                               group=_SPECTRUM),
+        "fwhm": Param.number(120.0, min=1.0, max=1000.0, decimals=1, unit="nm", label="Width (FWHM)",
+                             group=_SPECTRUM),
+        "temperature": Param.number(3200.0, min=500.0, max=20000.0, decimals=0, unit="K",
+                                    label="Temperature (blackbody)", group=_SPECTRUM),
+        "spectrum_file": Param.file("", filter="Spectra (*.txt *.csv *.dat)", label="Spectrum file",
+                                    group=_SPECTRUM,
+                                    description="two columns: wavelength (nm) and relative power"),
+        "band_from": Param.number(0.0, min=0.0, decimals=1, unit="nm", label="Band from", group=_SPECTRUM,
+                                  description="0: where the spectrum is above 1 % of its peak"),
+        "band_to": Param.number(0.0, min=0.0, decimals=1, unit="nm", label="Band to", group=_SPECTRUM),
+        "count": Param.integer(15, min=1, max=200, label="Wavelengths", group=_SPECTRUM,
+                               description="equidistant in wavenumber; more push the repetition of the "
+                                           "correlogram further out (and cost time)"),
+        "topography": Param.choice(["plane", "tilt", "bump_and_groove", "step", "file"], "bump_and_groove",
+                                   label="Topography", group=_TOPO),
+        "height": Param.number(200.0, decimals=1, unit="nm", label="Height", group=_TOPO,
+                               description="bump or step"),
+        "width": Param.number(8.0, min=0.01, decimals=2, unit="µm", label="Width", group=_TOPO,
+                              description="1/e² radius of the bump; the groove is half as wide"),
+        "depth": Param.number(100.0, decimals=1, unit="nm", label="Groove depth", group=_TOPO),
+        "slope": Param.number(1.0, decimals=3, unit="nm/µm", label="Slope (tilt)", group=_TOPO),
+        "size": Param.number(0.0, min=0.0, decimals=2, unit="µm", label="Field", group=_TOPO,
+                             description="edge of the grid; 0: the sample's aperture"),
+        "points": Param.integer(121, min=3, max=2001, label="Points per edge", group=_TOPO),
+        "topography_file": Param.file("", filter="Height maps (*.npy *.txt *.csv)", label="Topography file",
+                                      group=_TOPO, description="heights in nm, rows are y"),
+        "pitch": Param.number(0.5, min=1e-4, decimals=4, unit="µm", label="Pitch of the file", group=_TOPO),
+        "na": Param.number(0.5, min=0.0, max=0.99, decimals=3, label="Illumination NA", group=_SCAN,
+                           description="numerical aperture of the illumination at the sample (for the "
+                                       "envelope and its repetition)"),
+        "samples": Param.number(8.0, min=4.1, max=64.0, decimals=1, label="Samples per fringe", group=_SCAN,
+                                description="step = λ_min / this (λ_min/4 is the Nyquist limit)"),
+    }
+
+    def __init__(self) -> None:
+        self._provider = None
+
+    # ------------------------------------------------------------------ blocks
+    def _block_provider(self):
+        if self._provider is None:
+            self._provider = kli_blocks.provider()
+        return self._provider
+
+    def blocks(self) -> list:
+        provider = self._block_provider()
+        return provider.catalogue() if provider is not None else []
+
+    def evaluate_block(self, request: dict) -> dict:
+        provider = self._block_provider()
+        if provider is None:
+            return {"ok": False, "error": "the white-light blocks need RTT-Fusion with height maps "
+                                          "(graph.heightmap, after 0.6.1)"}
+        return provider.handle(request)
+
+    # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _workflow(ctx):
+        wf = ctx.workflow()
+        try:
+            return wf, kli_setup.model_of(wf)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+
+    @staticmethod
+    def _spectrum(params: dict):
+        shape = str(params["spectrum"])
+        table = None
+        if shape == "file":
+            path = str(params.get("spectrum_file") or "").strip()
+            if not path:
+                raise UserError("Choose the spectrum file (two columns: wavelength in nm, relative power).")
+            try:
+                table = np.loadtxt(path, delimiter="," if path.lower().endswith(".csv") else None, ndmin=2)
+            except (OSError, ValueError) as e:
+                raise UserError(f"The spectrum file cannot be read: {e}") from None
+        kw = {"centre": float(params["centre"]), "fwhm": float(params["fwhm"]),
+              "temperature": float(params["temperature"]), "file_table": table}
+        lo, hi = float(params["band_from"]), float(params["band_to"])
+        try:
+            if not (lo > 0 and hi > lo):
+                lo, hi = ks.band_of(shape, **kw)
+            return ks.sample_spectrum(shape, int(params["count"]), (lo, hi), **kw)
+        except ks.SignalError as e:
+            raise UserError(str(e)) from None
+
+    # ------------------------------------------------------------------ actions
+    @action("Set spectrum", description="Writes the panel's spectrum into the interferometer's source: "
+                                        "wavelengths equidistant in wavenumber with the spectrum as weights")
+    def set_spectrum(self, ctx):
+        wf, model = self._workflow(ctx)
+        lam, weights = self._spectrum(ctx.params)
+        try:
+            source = kli_setup.source_of(model)
+            kli_setup.set_spectrum(source, lam, weights)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        sigma = 1 / lam
+        repeat = 1 / (2 * (sigma.max() - sigma.min()) / max(len(lam) - 1, 1)) / 1000 if len(lam) > 1 else np.inf
+        return (f"{len(lam)} wavelengths {lam.min():.0f} … {lam.max():.0f} nm, weights {weights.min():.2f} … "
+                f"{weights.max():.2f}; the correlogram repeats after {repeat:.2f} µm of scan")
+
+    @action("Set topography", description="Puts the panel's topography onto the sample (the block the scan "
+                                          "moves) as a grid sag and into the comparison blocks")
+    def set_topography(self, ctx):
+        wf, model = self._workflow(ctx)
+        p = ctx.params
+        try:
+            sample = kli_setup.sample_of(model, kli_setup.sweep_of(model, ctx.target))
+            shape = str(p["topography"])
+            size = float(p["size"])
+            if shape == "file":
+                path = str(p.get("topography_file") or "").strip()
+                if not path:
+                    raise UserError("Choose the topography file (heights in nm).")
+                try:
+                    heights = np.load(path) if path.lower().endswith(".npy") else np.loadtxt(
+                        path, delimiter="," if path.lower().endswith(".csv") else None, ndmin=2)
+                except (OSError, ValueError) as e:
+                    raise UserError(f"The topography file cannot be read: {e}") from None
+                sag, spacing = kli_setup.topography("file", 0, float(p["pitch"]), file_heights=heights)
+            else:
+                if size <= 0:
+                    r = kli_setup.aperture_radius(sample)
+                    if r is None:
+                        raise UserError("Give the field (the sample has no circular aperture to take it from).")
+                    size = 2 * r * 1000 * 0.96  # a little inside the aperture (µm)
+                sag, spacing = kli_setup.topography(shape, int(p["points"]), size, height_nm=float(p["height"]),
+                                                    width_um=float(p["width"]), depth_nm=float(p["depth"]),
+                                                    slope=float(p["slope"]))
+            term = kli_setup.set_grid(sample, -sag, spacing)  # heights towards the light: sag = −height
+            compared = kli_setup.set_compare_references(model, term)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        ny, nx = sag.shape
+        edge = (nx - 1) * spacing * 1000
+        r = kli_setup.aperture_radius(sample)
+        warn = (f"; the grid ({edge:.1f} µm) is wider than the sample's aperture ({2 * r * 1000:.1f} µm)"
+                if r is not None and edge / 2 > r * 1000 * np.sqrt(2) else "")
+        return (f"{sample.get('name') or sample.get('id')}: {nx}×{ny} heights {sag.min() * 1e6:.1f} … "
+                f"{sag.max() * 1e6:.1f} nm over {edge:.1f} µm" + (f", {compared} comparison block(s)" if compared
+                                                                   else "") + warn)
+
+    @action("Plan scan", description="Sets the scan's positions from the source's spectrum, the illumination "
+                                     "NA and the sample's heights; warns where the step or the length is "
+                                     "too large")
+    def plan_scan(self, ctx):
+        wf, model = self._workflow(ctx)
+        try:
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            sample = kli_setup.sample_of(model, sweep)
+            lam, weights = kli_setup.wavelengths_of(kli_setup.source_of(model))
+            sag = kli_setup.sag_nm(sample)
+            plan = ks.plan_scan(lam, weights, float(ctx.params["na"]), sag,
+                                samples_per_fringe=float(ctx.params["samples"]))
+            kli_setup.set_scan(sweep, plan)
+        except (kli_setup.SetupError, ks.SignalError) as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        for w in plan.warnings:
+            ctx.log(f"warning: {w}")
+        text = (f"{sweep.get('name') or sweep.get('id')}: {plan.count} positions {plan.start:.3f} … {plan.stop:.3f} µm, "
+                f"step {plan.step * 1000:.0f} nm (envelope ±{plan.envelope:.2f} µm, sag {sag[0]:.0f} … "
+                f"{sag[1]:.0f} nm)")
+        return text + ("; " + "; ".join(plan.warnings) if plan.warnings else "")
+
+    def _add_evaluation(self, ctx, target):
+        if not kli_blocks.available():
+            raise UserError("The evaluation blocks need RTT-Fusion with height maps (graph.heightmap, after "
+                            "0.6.1): Plugins → Settings → Upgrade packages, or update the checkout.")
+        wf, model = self._workflow(ctx)
+        try:
+            sweep = kli_setup.sweep_of(model, target)
+            try:
+                sample = kli_setup.sample_of(model, sweep)
+            except kli_setup.SetupError:
+                sample = None
+            added = kli_setup.add_evaluation(model, sweep, sample)
+        except kli_setup.SetupError as e:
+            raise UserError(str(e)) from None
+        ctx.set_workflow(wf)
+        hint = "" if any(a == "Comparison" for a in added) else \
+            " (no comparison: the sample has no grid – Set topography adds one)"
+        return f"added {', '.join(added)}{hint}; set Magnification in Height map, then Run workflow"
+
+    @action("Add evaluation", description="Adds height map, contrast, correlogram and comparison with their "
+                                          "displays behind the interferometer's scan")
+    def add_evaluation(self, ctx):
+        return self._add_evaluation(ctx, None)
+
+    @action("White-light interferometry: add evaluation", description="Adds the evaluation blocks behind "
+                                                                      "this scan", block_types=(kli_setup.SWEEP,))
+    def add_evaluation_here(self, ctx):
+        return self._add_evaluation(ctx, ctx.target)
+
+    @action("Check scan", description="Checks the scan's step and length against the source's spectrum "
+                                      "(Nyquist, repetition of the correlogram)")
+    def check_scan(self, ctx):
+        _, model = self._workflow(ctx)
+        try:
+            sweep = kli_setup.sweep_of(model, ctx.target)
+            lam, weights = kli_setup.wavelengths_of(kli_setup.source_of(model))
+            z = [v * 1000 for v in kli_setup.sweep_values(sweep)]
+            warnings = ks.check_scan(z, lam, weights, float(ctx.params["na"]))
+        except (kli_setup.SetupError, ks.SignalError) as e:
+            raise UserError(str(e)) from None
+        for w in warnings:
+            ctx.log(f"warning: {w}")
+        return "; ".join(warnings) if warnings else f"{len(z)} positions: step and length fit the spectrum"

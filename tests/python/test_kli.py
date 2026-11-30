@@ -1,0 +1,427 @@
+"""White-light interferometry plugin (concept KL-Interferometrie, RTT-Fusion
+docs/konzept-plugin-kl-interferometrie.md; reference cases a–e of its section 8).
+
+References: closed forms of two-beam short-coherence interferometry, independent of the plugin –
+I(z) = Σ w [1 + cos(4π (z − z*) cos θ / λ)] per pixel with a known z* (cases a–c, e), the fringe
+period λ/(2 cos θ) (d, e), the repetition 1/(2 Δσ) of equidistant wavenumbers, the definition of
+weights (S(λ) λ², mean 1); and a Michelson computed by the real RTT-Fusion/Raytatouille engine with
+a tilted mirror (a plane of known slope). The blocks are run through the engine's remote
+evaluator (as in the app) and in the plugin, the actions on a workflow like the user's Linnik.
+Needs numpy and RTT-Fusion with height maps (graph.heightmap; skips with 77 otherwise).
+"""
+
+import json
+import math
+import sys
+import tempfile
+import warnings
+from pathlib import Path
+
+try:
+    import numpy as np
+    from rtt_fusion.graph.heightmap import HeightMap
+except ImportError:
+    sys.exit(77)
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "python"))
+sys.path.insert(0, str(root / "python" / "plugins" / "kli"))
+
+from nfcad import UserError  # noqa: E402
+from rtt_fusion.graph import Graph, Node, builtin_registry, display, workflow  # noqa: E402
+from rtt_fusion.graph import io as graph_io  # noqa: E402
+from rtt_fusion.graph.execute import Context  # noqa: E402
+from rtt_fusion.graph.imaging import Image  # noqa: E402
+from rtt_fusion.graph.meta import MetaResult  # noqa: E402
+from rtt_fusion.graph.model import NodeType  # noqa: E402
+from rtt_fusion.graph.remote import RemoteEvaluator  # noqa: E402
+
+import kli_blocks  # noqa: E402
+import kli_setup  # noqa: E402
+import kli_signal as ks  # noqa: E402
+from kli_plugin import WhiteLightPlugin  # noqa: E402
+
+NM = 1e-6  # mm
+
+
+def synthetic(zstar, z, lam_nm, weights, cos_t=(1.0,), contrast=1.0, background=None):
+    """Frames I(z) = Σ w [b + c b cos(4π (z − z*) cos θ / λ)] averaged over cos θ (z, z* in mm)."""
+    lam = np.asarray(lam_nm, dtype=float) * NM
+    w = np.asarray(weights, dtype=float)
+    ct = np.asarray(cos_t, dtype=float)
+    b = np.ones_like(zstar) if background is None else background
+    out = []
+    for k, zz in enumerate(z):
+        ph = 4 * np.pi * (zz - zstar)[..., None, None] * ct[None, None, None, :] / lam[None, None, :, None]
+        bk = b[k] if b.ndim == 3 else b
+        fr = (bk[..., None] * (1 + contrast * np.cos(ph).mean(-1)) * w).sum(-1)
+        out.append(fr)
+    return out
+
+
+LAM, W = ks.sample_spectrum("gaussian", 15, ks.band_of("gaussian", centre=560, fwhm=120), centre=560, fwhm=120)
+Z = np.arange(-1.6e-3, 1.6e-3 + 1e-9, 40e-6)
+EXTENT = (-0.12, 0.12, -0.09, 0.09)
+NY, NX = 18, 24
+YY, XX = np.mgrid[0:NY, 0:NX]
+
+
+def heights(scan, method, **kw):
+    e = ks.evaluate(scan, method, **kw)
+    return -e.zero, e  # here h is the sag: equal paths at z* = −sag
+
+
+# ---- spectrum: equidistant wavenumbers, weights S(λ) λ² with mean 1
+assert np.allclose(np.diff(1 / LAM), np.diff(1 / LAM)[0], rtol=1e-9)
+dens = ks.spectrum_density("gaussian", LAM, centre=560, fwhm=120) * LAM ** 2
+assert np.allclose(W, dens / dens.mean(), rtol=1e-12) and abs(W.mean() - 1) < 1e-12
+lo, hi = ks.band_of("gaussian", centre=560, fwhm=120)
+assert abs((lo + hi) / 2 - 560) < 1.0 and abs(hi - lo - 2 * 120 / (2 * math.sqrt(2 * math.log(2))) * math.sqrt(
+    2 * math.log(100))) < 1.0  # Gaussian down to 1 %
+bb = ks.spectrum_density("blackbody", np.array([500.0, 1000.0]), temperature=3200.0)
+x = 1.438776877e7 / (np.array([500.0, 1000.0]) * 3200.0)
+assert np.allclose(bb[0] / bb[1], (500.0 ** -5 / np.expm1(x[0])) / (1000.0 ** -5 / np.expm1(x[1])), rtol=1e-12)
+
+# ---- the repetition of the correlogram: 1/(2 Δσ) in z for equidistant wavenumbers
+lam9, w9 = ks.sample_spectrum("gaussian", 9, (450.0, 700.0), centre=560, fwhm=120)
+dsig = (1 / lam9[0] - 1 / lam9[-1]) / 8  # 1/nm
+plan = ks.plan_scan(lam9 / 1000, w9, 0.0, (0.0, 0.0))
+assert abs(plan.repeat - 1 / (2 * dsig) / 1000) < 0.6 / 16 * 1.01, (plan.repeat, 1 / (2 * dsig) / 1000)
+assert plan.step <= lam9.min() / 4 / 1000 and plan.step == math.floor(lam9.min() / 8 / 5) * 5 / 1000
+long = ks.plan_scan(lam9 / 1000, w9, 0.0, (-3000.0, 3000.0))
+assert any("repetition" in w for w in long.warnings)
+assert ks.check_scan(np.arange(0, 2.0, 0.2), lam9 / 1000, w9, 0.0)  # 200 nm steps: above λ_min/4
+assert not ks.check_scan(np.arange(-1.0, 1.0, 0.05), LAM / 1000, W, 0.0)
+
+# ---- case a: plane mirror, height 0 everywhere (1 nm)
+flat = ks.scan_of(Z, synthetic(np.zeros((NY, NX)), Z, LAM, W), EXTENT)
+for method in ks.METHODS:
+    h, e = heights(flat, method)
+    assert e.valid.all(), (method, e.dropped)
+    assert np.abs(h).max() < 1 * NM, (method, np.abs(h).max() / NM)
+
+# ---- case b: tilted plane, slope within 1 %
+slope = 20 * NM / 0.01  # 20 nm per 10 µm (pixel pitch 10 µm)
+tilt = slope * (XX - NX / 2) * 0.01
+scan_b = ks.scan_of(Z, synthetic(-tilt, Z, LAM, W), EXTENT)
+for method in ks.METHODS:
+    h, e = heights(scan_b, method)
+    fit = np.polyfit(XX[e.valid] * 0.01, h[e.valid], 1)[0]
+    assert abs(fit / slope - 1) < 0.01, (method, fit / slope)
+
+# ---- case c: bump and groove (200 nm bump, 100 nm groove)
+topo = 200 * NM * np.exp(-((XX - 14) ** 2 + (YY - 9) ** 2) / 12.0) - 100 * NM * (np.abs(XX - 5) < 1.5)
+scan_c = ks.scan_of(Z, synthetic(-topo, Z, LAM, W), EXTENT)
+limits = {"envelope_centroid": 8, "envelope_peak": 5, "phase": 0.05, "envelope_phase": 0.05}  # nm, max error
+for method, limit in limits.items():
+    h, e = heights(scan_c, method)
+    err = np.abs(h - topo)[e.valid] / NM
+    assert e.valid.all() and err.max() < limit, (method, err.max())
+
+# ---- case d: one wavelength, on axis: fringe period λ/2 (275 nm at 550 nm)
+z_d = np.arange(0, 64) * 25e-6
+one = ks.scan_of(z_d, synthetic(np.full((1, 1), 0.4e-3), z_d, [550.0], [1.0]), (0, 1, 0, 1))
+phase = np.unwrap(np.angle(ks.analytic((one.frames[:, 0, 0] - one.frames[:, 0, 0].mean())[:, None])[:, 0]))
+mid = slice(len(z_d) // 4, 3 * len(z_d) // 4)  # away from the ends of the transform
+period = 2 * np.pi / abs(np.polyfit(z_d[mid], phase[mid], 1)[0])
+assert abs(period / NM - 275.0) < 1.0, period / NM
+
+# ---- case e: a ring of source points at θ: period λ/(2 cos θ); the phase methods need no factor
+theta = math.radians(40.0)
+ring = ks.scan_of(Z, synthetic(-topo, Z, LAM, W, cos_t=(math.cos(theta),)), EXTENT)
+h, e = heights(ring, "phase")  # the wider envelope (1/cos θ) is cut a little by the scan: 0.5 nm
+assert e.valid.all() and np.abs(h - topo)[e.valid].max() < 0.5 * NM
+# the measured fringe frequency is cos θ times the nominal one: an evaluation with the nominal wavelength
+# would be off by (1/cos θ − 1), 61 nm on the bump
+sig = ring.frames[:, 9, 14] - ring.frames[:, 9, 14].mean()
+spec = np.abs(np.fft.rfft(sig)) ** 2
+qq = np.fft.rfftfreq(len(Z), d=40e-6)
+q0 = (qq * spec).sum() / spec.sum()
+q_nominal = 2 * ((1 / (LAM * NM)) * W).sum() / W.sum()  # 2/λ in cycles per mm, weighted
+assert abs(q0 / q_nominal - math.cos(theta)) < 0.01, (q0 / q_nominal, math.cos(theta))
+_, e_na = heights(ks.scan_of(Z, synthetic(-topo, Z, LAM, W, cos_t=np.sqrt(1 - (np.arange(6) + 0.5) / 6 * 0.8 ** 2)),
+                             EXTENT), "envelope_phase")
+assert e_na.valid.all()
+assert abs(ks.mean_cos(0.8) - (2 / 3) * (1 - 0.6 ** 3) / 0.64) < 1e-12 and ks.mean_cos(0.0) == 1.0
+
+# ---- pixels without height: dark, not lit in every position, low contrast, fringes at the scan's end
+bg = np.ones((len(Z), NY, NX))
+bg[:, :, 0] = 0.0  # dark column
+bg[:, 1, :] = np.linspace(1.0, 0.5, len(Z))[:, None]  # row 1: the light fades over the scan
+zs = np.zeros((NY, NX))
+zs[5, 5] = Z[-1]  # equal paths at the very end
+frames = synthetic(zs, Z, LAM, W, background=bg)
+frames = [f.copy() for f in frames]
+low = synthetic(np.zeros((1, 1)), Z, LAM, W, contrast=0.2)
+for f, g in zip(frames, low):
+    f[7, 7] = g[0, 0]
+ev = ks.evaluate(ks.scan_of(Z, frames, EXTENT), "envelope_centroid")
+assert not ev.valid[:, 0].any() and not ev.valid[1, 1:].any() and not ev.valid[5, 5] and not ev.valid[7, 7]
+assert ev.dropped["dark"] == NY - 1 and ev.dropped["not lit in every position"] == NX  # (1, 0) fades
+assert ev.dropped["low contrast"] == 1 and ev.dropped["fringes at the end of the scan"] == 1
+assert abs(ev.contrast[7, 7] - 0.2) < 0.02 and abs(ev.contrast[3, 3] - 1.0) < 0.02
+assert "without height" in ev.note() and np.isnan(ev.zero[7, 7])
+
+# ---- camera → sample: magnification −2 turns both axes, mirror x
+vals = np.arange(6.0).reshape(2, 3)
+out, ext = ks.to_sample(vals, (-3.0, 3.0, -1.0, 1.0), -2.0)
+assert np.array_equal(out, vals[::-1, ::-1]) and ext == (-1.5, 1.5, -0.5, 0.5)
+out, ext = ks.to_sample(vals, (0.0, 3.0, 0.0, 1.0), 1.0, flip_x=True)
+assert np.array_equal(out, vals[:, ::-1]) and ext == (-3.0, 0.0, 0.0, 1.0)
+
+# ---- scans that cannot be evaluated
+for z_bad, fr, why in ((Z[:5], [np.ones((2, 2))] * 5, "at least 8"),
+                       (np.r_[Z[:-1], Z[-1] + 1e-3], [np.ones((2, 2))] * len(Z), "evenly spaced"),
+                       (Z, [np.ones((2, 2))] * (len(Z) - 1) + [np.ones((3, 3))], "one size")):
+    try:
+        ks.scan_of(z_bad, fr, EXTENT)
+        raise AssertionError(why)
+    except ks.SignalError as err:
+        assert why in str(err), err
+
+# ---- blocks: catalogue, through the engine's remote evaluator equal to the plugin, displays
+plugin = WhiteLightPlugin()
+catalogue = plugin.blocks()
+assert [c["type"] for c in catalogue] == list(kli_blocks.TYPES)
+for entry in catalogue:
+    t = NodeType.from_dict(entry)
+    assert entry["representations"] == [] and all(s.kind.value == "data" for s in t.sockets)
+types = {c["type"]: NodeType.from_dict(c) for c in catalogue}
+assert types[kli_blocks.HEIGHT_MAP].sockets[1].accepts == frozenset({"height_map"})
+
+images = [Image(f, EXTENT) for f in synthetic(-topo, Z, LAM, W)]
+sweep_result = MetaResult("Probe.drive", list(Z), images, [0.0] * len(Z), "centre")
+params = {"method": "phase", "magnification": -2.0, "sign": "sag"}
+g = Graph()
+for t in types.values():
+    g.add(Node(t.type_id.replace(".", "_"), t.type_id, params=dict(params) if t.type_id == kli_blocks.HEIGHT_MAP
+               else {}))
+with tempfile.TemporaryDirectory() as d:
+    remote = RemoteEvaluator("kli", lambda _p, r: plugin.evaluate_block(r), frozenset(), d)
+    far = remote(Context(g, shared={}), g.nodes["kli_height_map"], "height", {"scan": [sweep_result]})
+    contrast_view = remote(Context(g, shared={}), g.nodes["kli_height_map"], "contrast", {"scan": [sweep_result]})
+    curves = remote(Context(g, shared={}), g.nodes["kli_correlogram"], "curves", {"scan": [sweep_result]})
+near, view, _ = kli_blocks.height_map(params, ks.scan_of_result(sweep_result))
+assert isinstance(far, HeightMap) and np.array_equal(far.heights, near.heights, equal_nan=True)
+expected, ext = ks.to_sample(topo, EXTENT, -2.0)
+assert far.extent == ext and np.nanmax(np.abs(far.heights - expected)) < 0.05 * NM
+assert contrast_view.unit == "1" and contrast_view.image.values.shape == (NY, NX)
+assert [c.name for c in curves.curves] == ["signal", "envelope", "envelope (lower)"] and curves.x_label == "z (µm)"
+assert len(curves.curves[0].x) == len(Z) and abs(curves.curves[0].x[0] - Z[0] * 1000) < 1e-9
+
+reg = builtin_registry()
+evaluators = display.register(reg)
+shown = evaluators["display.height_map"](Context(Graph()), Node("d", "display.height_map"), "view", {"in": far})
+assert shown.unit == "nm" and np.nanmax(np.abs(shown.image.values - expected / NM)) < 0.05
+plotted = evaluators["display.plot"](Context(Graph()), Node("p", "display.plot"), "view", {"in": curves})
+assert plotted.kind == "curves" and len(plotted.curves) == 3
+
+# the comparison: the sample's topography as a grid_sag term (on the sample: magnification −2 above)
+spacing = (EXTENT[1] - EXTENT[0]) / NX / 2  # mm on the sample
+term = {"type": "grid_sag", "nx": NX, "ny": NY, "spacing_x": spacing, "spacing_y": spacing,
+        "sag": list(expected.reshape(-1))}
+ref = kli_blocks.grid_of(term)
+assert ref[1] == ext and np.array_equal(ref[0], expected)
+diff, profile, stats = kli_blocks.compare({"sign": "sag"}, far, ref)
+assert stats["rms"] < 0.05 and stats["valid"] == 1.0, stats
+assert profile.unit == "nm" and [c.name for c in profile.curves] == ["measured", "topography"]
+assert "rms" in profile.title
+with tempfile.TemporaryDirectory() as d:
+    remote = RemoteEvaluator("kli", lambda _p, r: plugin.evaluate_block(r), frozenset(), d)
+    g.nodes["kli_compare"].params.update(grid=json.dumps(term), sign="sag")
+    far_diff = remote(Context(g, shared={}), g.nodes["kli_compare"], "difference", {"height": [far]})
+assert np.array_equal(far_diff.heights, diff.heights, equal_nan=True)
+# a piston and a tilt of the measurement go with piston (always) and tilt (on request)
+xx, yy = np.meshgrid(*far.centres())
+moved = HeightMap(far.heights + 30 * NM + 4e-4 * xx, far.extent)
+assert kli_blocks.compare({}, moved, ref)[2]["rms"] > 1.0
+assert kli_blocks.compare({"tilt": True}, moved, ref)[2]["rms"] < 0.05
+# the default convention: heights towards the light, −sag – the same map with the other sign, and
+# a comparison with the sample's grid (a sag) in that convention matches it
+toward, _, _ = kli_blocks.height_map({**params, "sign": "minus_sag"}, ks.scan_of_result(sweep_result))
+assert np.array_equal(toward.heights, -far.heights, equal_nan=True)
+grid_ref = kli_blocks.reference_of({"grid": json.dumps(term)}, {})
+assert np.array_equal(grid_ref[0], -expected)
+assert kli_blocks.compare({}, toward, grid_ref)[2]["rms"] < 0.05
+# a file reference (nm, centred, pitch µm)
+with tempfile.TemporaryDirectory() as d:
+    np.save(Path(d) / "topo.npy", expected / NM)
+    file_ref = kli_blocks.reference_of({"file": str(Path(d) / "topo.npy"), "pitch": spacing * 1000}, {})
+    assert np.allclose(file_ref[0], expected) and np.allclose(file_ref[1], ext)
+    saved = Path(d) / "run" / "map"
+    kli_blocks.height_map({**params, "file": str(saved)}, ks.scan_of_result(sweep_result))
+    npz = np.load(str(saved) + ".npz")
+    assert npz["frames"].shape == (len(Z), NY, NX) and np.allclose(npz["heights_nm"], near.heights / NM, equal_nan=True)
+try:
+    kli_blocks.reference_of({}, {})
+    raise AssertionError("no reference")
+except kli_blocks.BlockError as err:
+    assert "Set topography" in str(err)
+assert not plugin.evaluate_block({"node": {"id": "x", "type": kli_blocks.HEIGHT_MAP, "params": {}},
+                                  "socket": "height", "inputs": {}, "folders": {}, "out": "."})["ok"]
+
+# ---- the actions on a workflow like the user's Linnik (source, sample driven by a sweep, camera)
+def linnik_workflow():
+    system = {"schema_version": "0.9.0", "name": "Linnik", "units": {"length": "mm", "wavelength": "um"},
+              "wavelengths": [{"um": 0.55, "reference": True}], "aperture": {"type": "epd", "value": 1.0},
+              "fields": {"type": "angle_deg", "points": [{}]}}
+    sample = {"id": "Probe", "type": "rtt.mirror", "name": "Probe", "position": [1100.0, 0.0],
+              "params": {"surfaces": ["SPM"], "rtt": {"/root/children/4": {
+                  "type": "mirror", "name": "Probe", "surfaces": [{
+                      "id": "SPM", "aperture": {"type": "circular", "radius": 0.025},
+                      "interaction": {"type": "ideal_mirror"}, "shape": {"base": {"type": "plane"}}}]}}}}
+    return {"model": {"format": "rtt-fusion-graph", "version": 2, "nodes": [
+        {"id": "source", "type": "rtt.source", "name": "Source", "params": {"rtt_system": system}},
+        sample,
+        {"id": "z_Scan", "type": "meta.sweep", "name": "z-Scan", "position": [1540.0, 260.0],
+         "params": {"measure": "centre", "values": [-1e-3, 0.0, 1e-3]}},
+    ], "links": [{"from": ["z_Scan", "drive"], "to": ["Probe", "drive"]}], "connections": []}}
+
+
+class Ctx:
+    def __init__(self, wf, params=None, target=None):
+        self.wf, self.target, self.written, self.logged = wf, target or {}, None, []
+        self.params = plugin.convert_params(dict(params or {}))
+
+    def workflow(self):
+        return json.loads(json.dumps(self.wf))
+
+    def set_workflow(self, wf):
+        self.written = wf
+        self.wf = wf
+
+    def log(self, text):
+        self.logged.append(text)
+
+
+ctx = Ctx(linnik_workflow(), {"count": 11})
+msg = plugin.set_spectrum(ctx)
+source = kli_setup.source_of(ctx.written["model"])
+lam_um, weights = kli_setup.wavelengths_of(source)
+assert len(lam_um) == 11 and "11 wavelengths" in msg and "repeats after" in msg
+refs = [e for e in source["params"]["rtt_system"]["wavelengths"] if e.get("reference")]
+assert len(refs) == 1 and abs(refs[0]["um"] - 0.56) < 0.02
+
+msg = plugin.set_topography(ctx)  # bump and groove over the sample's aperture (field 0)
+probe = kli_setup.node(ctx.written["model"], "Probe")
+term = kli_setup.grid_term(probe)
+sag = np.asarray(term["sag"]).reshape(term["ny"], term["nx"])
+# a bump of 200 nm towards the light is a sag of −200 nm (as in the user's Linnik), the groove +100
+assert term["nx"] == 121 and abs(sag.min() / NM + 200) < 1 and abs(sag.max() / NM - 100) < 1, msg
+assert abs((term["nx"] - 1) * term["spacing_x"] - 0.048) < 1e-9  # 96 % of the 50 µm aperture
+lo_nm, hi_nm = kli_setup.sag_nm(probe)
+
+msg = plugin.plan_scan(ctx)
+sweep = kli_setup.node(ctx.written["model"], "z_Scan")
+values = np.asarray(sweep["params"]["values"])
+assert len(values) > 20 and np.allclose(np.diff(values), np.diff(values)[0], atol=1e-12)
+assert values[0] < -hi_nm * NM and values[-1] > -lo_nm * NM, (values[0], values[-1])  # z* = −sag inside
+assert "positions" in msg
+
+msg = plugin.add_evaluation(ctx)
+model = ctx.written["model"]
+added = {n["type"] for n in model["nodes"]} - {"rtt.source", "rtt.mirror", "meta.sweep"}
+assert added == {kli_blocks.HEIGHT_MAP, kli_blocks.CORRELOGRAM, kli_blocks.COMPARE, "display.height_map",
+                 "display.image", "display.plot"}, added
+cmp_node = next(n for n in model["nodes"] if n["type"] == kli_blocks.COMPARE)
+assert json.loads(cmp_node["params"]["grid"]) == term
+# every new link joins sockets of the same data type
+by_id = {n["id"]: n for n in model["nodes"]}
+for link in model["links"][1:]:
+    (a, out), (b, inp) = link["from"], link["to"]
+    if a == "z_Scan":
+        assert out == "results"
+        continue
+    so = next(s for s in by_id[a]["sockets"] if s["name"] == out)
+    si = next(s for s in by_id[b]["sockets"] if s["name"] == inp)
+    assert so["accepts"] == si["accepts"] and so["direction"] == "out" and si["direction"] == "in", link
+# a second evaluation gets new ids; a new topography reaches the comparison blocks
+twice = Ctx(ctx.written, target={"block": "z_Scan"})
+plugin.add_evaluation_here(twice)
+ids = [n["id"] for n in twice.written["model"]["nodes"]]
+assert len(ids) == len(set(ids)) and "kli_height_map_2" in ids
+ctx2 = Ctx(ctx.written, {"topography": "tilt", "slope": 2.0, "size": 40.0, "points": 41})
+plugin.set_topography(ctx2)
+grids = [json.loads(n["params"]["grid"]) for n in ctx2.written["model"]["nodes"] if n["type"] == kli_blocks.COMPARE]
+assert len(grids) == 1 and grids[0]["nx"] == 41
+assert "fit the spectrum" in plugin.check_scan(Ctx(ctx.written))
+try:
+    plugin.add_evaluation(Ctx({"model": {"nodes": [], "links": []}}))
+    raise AssertionError("no sweep")
+except UserError as err:
+    assert "no sweep" in str(err)
+# the model reads back with every block type known
+registry, _ = workflow.registry()
+for t in kli_blocks.node_types():
+    registry.add(t)
+back = graph_io.model_from_dict(ctx.written["model"], registry)
+assert sum(1 for n in back.nodes.values() if n.type_id.startswith("kli.")) == 3
+
+# ---- the real engine: a Michelson (Raytatouille's reference, MIT) with a tilted test mirror
+try:
+    import raytatouille as rt
+    from rtt_fusion.graph import backend_rtt, graph_from_raytatouille
+    from rtt_fusion.graph.execute import Executor
+except ImportError:
+    rt = None
+if rt is not None:
+    michelson = {
+        "schema_version": "0.9.0", "name": "Michelson", "units": {"length": "mm", "wavelength": "um"},
+        "wavelengths": [], "aperture": {"type": "epd", "value": 5.0}, "fields": {"points": [{}]},
+        "root": {"type": "assembly", "name": "interferometer", "children": [
+            {"type": "thin_element", "name": "beam splitter",
+             "pose": {"position": [0.0, 0.0, 50.0], "rotation_deg": [45.0, 0.0, 0.0]},
+             "surfaces": [{"id": "BS", "aperture": {"type": "circular", "radius": 12.5},
+                           "interaction": {"type": "ideal_beam_splitter"}}]},
+            {"type": "mirror", "name": "reference mirror", "pose": {"position": [0.0, 0.0, 100.0]},
+             "surfaces": [{"id": "M1", "aperture": {"type": "circular", "radius": 12.5},
+                           "interaction": {"type": "ideal_mirror"}}]},
+            {"type": "mirror", "name": "test mirror",
+             "pose": {"position": [0.0, 50.0, 50.0], "rotation_deg": [-90.0, 0.0, 0.0]},
+             "surfaces": [{"id": "M2", "aperture": {"type": "circular", "radius": 12.5},
+                           "interaction": {"type": "ideal_mirror"}}]},
+            {"type": "detector", "name": "camera",
+             "pose": {"position": [0.0, -50.0, 50.0], "rotation_deg": [-90.0, 0.0, 0.0]},
+             "surfaces": [{"id": "DET", "aperture": {"type": "rectangular", "half_width_x": 4.0,
+                                                     "half_width_y": 3.0}}]}]},
+        "paths": [
+            {"name": "reference arm", "events": [{"surface": "BS", "kind": "transmit"},
+                                                 {"surface": "M1", "kind": "reflect"},
+                                                 {"surface": "BS", "kind": "reflect"},
+                                                 {"surface": "DET", "kind": "transmit"}]},
+            {"name": "test arm", "events": [{"surface": "BS", "kind": "reflect"},
+                                            {"surface": "M2", "kind": "reflect"},
+                                            {"surface": "BS", "kind": "transmit"},
+                                            {"surface": "DET", "kind": "transmit"}]}]}
+    lam_e, w_e = ks.sample_spectrum("gaussian", 11, (470.0, 680.0), centre=560, fwhm=120)
+    michelson["wavelengths"] = [{"um": float(v) / 1000, "weight": float(x), **({"reference": True} if k == 5 else {})}
+                                for k, (v, x) in enumerate(zip(lam_e, w_e))]
+    alpha = 1e-4  # rad: the test mirror tilted about x
+    mirror = michelson["root"]["children"][2]
+    mirror["pose"]["rotation_deg"][0] = -90.0 + math.degrees(alpha)
+    z_e = np.arange(-1.2e-3, 1.2e-3 + 1e-9, 40e-6)
+    shots = []
+    for dz in z_e:  # the test mirror moved back by dz: the path difference grows by 2 dz
+        mirror["pose"]["position"][1] = {"value": 50.0 + float(dz), "variable": True}
+        g_e = graph_from_raytatouille(michelson)
+        ex = Executor(g_e, builtin_registry(), dict(backend_rtt.EVALUATORS),
+                      {"system": rt.System.from_json(json.dumps(michelson)), "rtt_execution": "paths",
+                       "rings": 8, "pixels": [32, 24]})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            shots.append(ex.evaluate("camera", "image"))
+    result = MetaResult("test mirror.y", list(z_e), shots, [0.0] * len(z_e), "centre")
+    hm, _, ev = kli_blocks.height_map({"method": "phase", "min_contrast": 0.3}, ks.scan_of_result(result))
+    ok = np.isfinite(hm.heights)
+    u, v = hm.centres()
+    uu, vv = np.meshgrid(u, v)
+    assert ok.sum() > 0.5 * np.pi * 2.5 ** 2 / (8 * 6 / (32 * 24)), ev.dropped  # most of the lit disc
+    a = np.stack([np.ones(ok.sum()), uu[ok], vv[ok]], axis=1)
+    coef, *_ = np.linalg.lstsq(a, hm.heights[ok], rcond=None)
+    gradient = math.hypot(coef[1], coef[2])
+    residual = hm.heights[ok] - a @ coef
+    assert abs(gradient / math.tan(alpha) - 1) < 0.01, gradient / math.tan(alpha)
+    assert np.abs(residual).max() < 1 * NM, np.abs(residual).max() / NM
+    assert abs(coef[0]) < 1 * NM, coef[0] / NM  # equal paths at dz = 0 in the centre
+
+print("kli plugin: ok")

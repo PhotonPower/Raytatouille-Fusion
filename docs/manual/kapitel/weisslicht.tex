@@ -1,0 +1,154 @@
+\chapter{Weißlicht-Interferometrie}\label{kap:weisslicht}
+\index{Weißlicht-Interferometrie}\index{KL-Interferometrie}
+
+Das Plugin \plugin{White-light interferometry} (Id \code{kli}) macht aus einem kurzkohärenten
+Interferometer im Node-Workflow -- Linnik, Michelson oder Mirau -- ein Messgerät für
+\textbf{Topografien}: Es wertet den z-Scan der Probe zu einer \textbf{Höhenkarte} aus, zeigt
+Korrelogramme und vergleicht die Höhenkarte mit der Topografie, die die Probe im Modell hat. Damit
+beantwortet der digitale Zwilling die eigentliche Frage: welchen systematischen Fehler macht dieses
+Gerät an dieser Probe.
+
+Das Plugin rechnet keine Optik. Strahlen, Felder und Kohärenzgruppen rechnen die Blöcke des
+Raytracers (\autoref{kap:raytracer}), den Scan führt der Block \block{meta.sweep} der
+Workflow-Engine aus (\autoref{kap:workflow}). Das Plugin bringt Auswerte-Blöcke und Aktionen, die
+Spektrum, Topografie und Scan im Workflow setzen.
+
+\section{Voraussetzungen}\label{sec:wli-voraussetzungen}
+
+\begin{itemize}
+  \item Ein Interferometer im Node-Workflow: eine Quelle (\block{rtt.source}), die Probe als
+    Spiegel-Block, eine Kamera und ein \block{meta.sweep}, dessen Ausgang \code{drive} die Probe
+    entlang ihrer Normalen bewegt und dessen Eingang \code{observe} am Kamerabild hängt. Ein
+    Linnik dieser Art ist das Beispiel \datei{wli\_linnik\_de10316415.rttf}.
+  \item In der Umgebung der Plugins \code{numpy} und \code{rtt\_fusion} mit Höhenkarten (nach
+    0.6.1). Mit einem älteren RTT-Fusion stehen die Aktionen zur Verfügung, die Auswerte-Blöcke
+    nicht; \gui{Plugins → Settings → Upgrade packages} holt das neue RTT-Fusion.
+\end{itemize}
+
+\section{Arbeitsablauf}\label{sec:wli-ablauf}
+
+\begin{enumerate}
+  \item \textbf{Spektrum setzen.} Im Panel unter \gui{Spectrum} die Form wählen -- Gauß (z.\,B.
+    eine LED), Schwarzkörper (eine Halogenlampe) oder eine Datei mit zwei Spalten (Wellenlänge in
+    nm, relative Leistung) -- und \gui{Set spectrum}. Die Aktion legt \param{count} Wellenlängen
+    \emph{gleichabständig in der Wellenzahl} $\sigma = 1/\lambda$ über das Band und gibt jeder die
+    Leistung je Wellenzahl $S(\lambda)\,\lambda^2$ als Gewicht (Mittelwert 1). So bleibt das
+    Korrelogramm bis zu seiner Wiederholung nach $1/(2\,\Delta\sigma)$ Scanweg sauber
+    (\autoref{sec:wli-verfahren}); die Meldung nennt diese Länge.
+  \item \textbf{Topografie setzen.} Unter \gui{Topography} eine Form wählen -- Ebene, Kippung,
+    Kuppe und Rille (das Beispiel: Gauß-Kuppe und eine Rille bei einem Viertel des Felds), Stufe --
+    oder eine Datei (Höhen in nm, Zeilen sind y, Abstand \param{pitch}) und \gui{Set topography}.
+    Die Aktion legt die Höhen -- zum Licht hin, also mit umgekehrtem Vorzeichen als Pfeilhöhe --
+    als \code{grid\_sag} auf die Fläche der Probe (der Block, den der Scan bewegt) und trägt sie in
+    jeden Vergleichsblock ein. \param{Field} 0 nimmt 96\,\% der
+    Apertur der Probe.
+  \item \textbf{Scan planen.} \gui{Plan scan} setzt die Positionen des Sweeps aus dem Spektrum der
+    Quelle, der \param{Illumination NA} und dem Höhenbereich der Probe: Schrittweite
+    $\lambda_\text{min}/$\param{Samples per fringe} (auf 5\,nm abgerundet; die Grenze nach Nyquist
+    ist $\lambda_\text{min}/4$), Bereich der Höhenbereich plus die Hüllkurve auf beiden Seiten.
+    Warnungen erscheinen, wenn der Scan länger als die Wiederholung des Korrelogramms wird.
+    \gui{Check scan} prüft einen vorhandenen Scan ebenso.
+  \item \textbf{Auswertung anlegen.} \gui{Add evaluation} -- oder im Kontextmenü des Sweeps
+    \gui{White-light interferometry: add evaluation} -- hängt an den Sweep: \block{kli.height\_map}
+    mit Anzeige der Höhenkarte (\block{display.height\_map}) und des Streifenkontrasts,
+    \block{kli.correlogram} mit einer Kurvenanzeige und, wenn die Probe eine Topografie hat,
+    \block{kli.compare} mit der Abweichung und einem Profil.
+  \item \textbf{Abbildungsmaßstab eintragen.} Im Block \block{kli.height\_map} den
+    \param{magnification} von der Kamera auf die Probe eintragen, mit Vorzeichen: ein umgekehrtes
+    Bild hat einen negativen Maßstab (Linnik mit Tubuslinse: $-f_\text{Tubus}/f_\text{Objektiv}$,
+    z.\,B. $-100$). Ein Spiegelbild durch einen Strahlteiler kehrt \param{Mirror x} um.
+  \item \gui{Run workflow}. Die Fenster zeigen Höhenkarte (nm), Kontrast, Korrelogramm, Abweichung
+    und Profil; der Titel des Profils nennt RMS und Spitze-Tal der Abweichung.
+\end{enumerate}
+
+\section{Auswerteverfahren}\label{sec:wli-verfahren}
+
+Ein Pixel sieht bei der Probenstellung $z$, summiert über Wellenlängen und
+Beleuchtungsrichtungen,
+\[
+  I(z) = \sum w \left[ I_R + I_M + 2\sqrt{I_R I_M}\,
+         \cos\!\left( \frac{4\pi (z - z^*) \cos\theta}{\lambda} + \varphi \right) \right],
+\]
+also Streifen, die bei gleichen Wegen in beiden Armen ($z = z^*$) am stärksten sind. Der Scan
+bewegt die Probe entlang der z-Achse ihrer Fläche; ein Punkt mit der Pfeilhöhe $s$ erreicht gleiche
+Wege bei $z^* = c - s$. Die Höhe ist $h = z^* = -s + c$ (\param{sign}~\code{minus\_sag}, die
+Vorgabe): die Höhe zum Licht hin, denn bei den Spiegeln von Raytatouille zeigt die z-Achse in
+Richtung des einfallenden Lichts -- eine Kuppe zum Objektiv hat eine negative Pfeilhöhe.
+\code{sag} gibt die Pfeilhöhe selbst. Die Höhen sind relativ: der Versatz $c$ hängt von der Lage
+des Referenzspiegels ab, der Vergleich zieht ihn ab.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\param{method}} & \textbf{Verfahren} \\
+\midrule
+\endhead
+\code{envelope\_centroid} & Schwerpunkt der quadrierten Hüllkurve über den Stellungen, in denen
+  sie über \param{threshold} ihrer Spitze liegt. Robust, einige nm genau. \\
+\code{envelope\_peak} & Scheitel der Parabel durch den Logarithmus der quadrierten Hüllkurve an
+  der Spitze und ihren Nachbarn (genau für eine Gauß-förmige Hüllkurve). \\
+\code{phase} & Frequenzbereich: die Phase der Fourier-Transformierten ist über das Band linear in
+  der Streifenfrequenz $q$; die Steigung gibt die Streifenordnung, die Phase am Schwerpunkt des
+  Spektrums den Feinwert. Sub-nm genau. \\
+\code{envelope\_phase} & Streifenordnung aus dem Schwerpunkt der Hüllkurve, Feinwert aus der Phase. \\
+\bottomrule
+\end{referenz}
+
+Die Streifenfrequenz kommt aus den Daten und enthält den Faktor $\cos\theta$ der schrägen
+Beleuchtung schon: die Phasenverfahren brauchen keine Aperturkorrektur. Der Phasensprung $\varphi$
+bei der Reflexion hängt aber vom Material ab -- an einem Übergang zwischen zwei Materialien
+messen die Phasenverfahren ihn als Höhenstufe, die Hüllkurve kaum.
+
+Ein Pixel bekommt keine Höhe, wenn es dunkel ist, wenn seine Streifen an einem Ende des Scans
+liegen, wenn sein Hintergrund (eine Parabel in $z$, nach kleinsten Quadraten) über den Scan um mehr
+als \param{edge} schwankt -- es ist nicht in jeder Stellung voll beleuchtet -- oder wenn sein
+Streifenkontrast (Spitze der Hüllkurve durch den mittleren Hintergrund) unter
+\param{min\_contrast} liegt. Das Protokoll nennt, wie viele Pixel aus welchem Grund fehlen.
+
+\section{Blöcke}\label{sec:wli-bloecke}
+
+Die Blöcke sind in \autoref{kap:workflow-bloecke} beschrieben:
+\block{kli.height\_map} (\autoref{sec:block-kli-height-map}),
+\block{kli.correlogram} (\autoref{sec:block-kli-correlogram}),
+\block{kli.compare} (\autoref{sec:block-kli-compare}) und die Anzeige
+\block{display.height\_map} (\autoref{sec:block-display-height-map}). Mit \param{Save to}
+schreibt \block{kli.height\_map} nach jeder Auswertung Höhenkarte (nm), Kontrast und den ganzen
+Bildstapel als \datei{.npz}.
+
+\section{Parameter im Panel}\label{sec:wli-parameter}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Standard} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{Spectrum}} \\
+\param{Spectrum} & gaussian & \code{gaussian}, \code{blackbody} oder \code{file} \\
+\param{Centre}, \param{Width} & 560, 120 nm & Mitte und volle Halbwertsbreite (Gauß) \\
+\param{Temperature} & 3200 K & Schwarzkörper \\
+\param{Spectrum file} & -- & zwei Spalten: Wellenlänge (nm), relative Leistung \\
+\param{Band from/to} & 0 & Band der Stützstellen; 0: wo das Spektrum über 1\,\% seiner Spitze liegt \\
+\param{Wavelengths} & 15 & Zahl der Stützstellen, gleichabständig in der Wellenzahl \\
+\multicolumn{3}{@{}l}{\textit{Topography}} \\
+\param{Topography} & bump\_and\_groove & \code{plane}, \code{tilt}, \code{bump\_and\_groove}, \code{step}, \code{file} \\
+\param{Height}, \param{Width}, \param{Groove depth} & 200 nm, 8 µm, 100 nm & Kuppe (Höhe, $1/e^2$-Radius) und Rille; Stufe: \param{Height} \\
+\param{Slope} & 1 nm/µm & Kippung entlang x \\
+\param{Field}, \param{Points per edge} & 0, 121 & Kante des Rasters (0: 96\,\% der Apertur) und Punkte je Kante \\
+\param{Topography file}, \param{Pitch} & --, 0,5 µm & Höhen in nm, Zeilen sind y; Abstand der Punkte \\
+\multicolumn{3}{@{}l}{\textit{Scan}} \\
+\param{Illumination NA} & 0,5 & numerische Apertur der Beleuchtung an der Probe (für Hüllkurve und Wiederholung) \\
+\param{Samples per fringe} & 8 & Schrittweite $= \lambda_\text{min}/$dieser Wert \\
+\bottomrule
+\end{referenz}
+
+\section{Grenzen}\label{sec:wli-grenzen}
+
+\begin{itemize}
+  \item Den Aufbau aus einer Objektivdatei anlegen (\enquote{Aufbau anlegen}) kann das Plugin noch
+    nicht; das Interferometer kommt wie bisher aus einer Systemdatei oder einem Skript.
+  \item Der Abbildungsmaßstab wird von Hand eingetragen.
+  \item Gescannt wird die Probe. Ein Scan über Referenzspiegel oder Objektiv folgt.
+  \item Der ganze Bildstapel liegt im Speicher (61 Bilder zu $128^2$ Pixeln sind unkritisch, 500
+    zu $1024^2$ etwa 4\,GB).
+\end{itemize}
+
+Konzept, Stufen und Referenzfälle: RTT-Fusion, \datei{docs/konzept-plugin-kl-interferometrie.md}.

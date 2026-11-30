@@ -2,7 +2,8 @@
 
 Dieser Anhang beschreibt alle Blocktypen, die der Node-Workflow (Kapitel~\ref{kap:workflow})
 in der vorliegenden Version kennt: die eingebauten Typen der Workflow-Maschine (RTT-Fusion) und die
-Typen, die die Plugins \plugin{Raytracer}, \plugin{FourierGrating} und \plugin{hp-FEM} liefern. Die Angaben stammen
+Typen, die die Plugins \plugin{Raytracer}, \plugin{FourierGrating}, \plugin{hp-FEM}, \plugin{Path Tracer}
+und \plugin{White-light interferometry} liefern. Die Angaben stammen
 aus der Blockbibliothek, die die Workflow-Maschine dem Editor übergibt; im Editor finden Sie
 die Typen unter \gui{Add block}, geordnet nach Kategorie -- dort aber nur die, die Ihre
 Installation rechnen kann (Abschnitt~\ref{sec:bloecke-auswertung}).
@@ -113,6 +114,10 @@ Dialog nicht direkt zeigt.
 \block{display.image} & analysis & Workflow & Bildanzeige \\
 \block{display.plot} & analysis & Workflow & Kurvenanzeige \\
 \block{display.beam} & analysis & Workflow & Sonde \\
+\block{display.height\_map} & analysis & Workflow & Anzeige einer Höhenkarte \\
+\block{kli.height\_map} & data & White-light interferometry & Höhenkarte aus einem z-Scan \\
+\block{kli.correlogram} & data & White-light interferometry & Korrelogramm eines Bildpunkts \\
+\block{kli.compare} & data & White-light interferometry & Höhenkarte gegen die Topografie \\
 \block{meta.sweep} & meta & Workflow & Parameterstudie \\
 \block{meta.replicates} & meta & Workflow & Wiederholungen \\
 \block{meta.optimise} & meta & Workflow & Optimierung \\
@@ -917,6 +922,26 @@ mittlere Zeile und Spalte, an Zahlen ihre Werte über dem Index.
 \bottomrule
 \end{referenz}
 
+\subsection{\block{display.height\_map}}\label{sec:block-display-height-map}\index{display.heightmap@\texttt{display.height\_map} (Block)}
+
+\textbf{Kategorie:} \code{analysis} \quad \textbf{Anbieter:} \plugin{Workflow} (RTT-Fusion, eingebaut, nach 0.6.1)
+
+\textit{Display: a height map (e.g. of an interferometric evaluation) in nm}
+
+Zeigt eine Höhenkarte (Datentyp \code{height\_map}) in nm in einem eigenen Fenster; Pixel ohne
+Höhe bleiben leer.
+
+\textbf{Daten:} \code{in} (ein, \code{height\_map}, \enquote{height map}); \code{view} (aus, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{title} & Text & leer & -- & Fenstertitel; leer: der Name des Blocks. \\
+\bottomrule
+\end{referenz}
+
 \subsection{\block{display.beam}}\label{sec:block-display-beam}\index{display.beam@\texttt{display.beam} (Block)}
 
 \textbf{Kategorie:} \code{analysis} \quad \textbf{Anbieter:} \plugin{Workflow} (RTT-Fusion, eingebaut)
@@ -942,6 +967,88 @@ Block ziehen (Beobachter-Link).
 \param{title} & Text & leer & -- & Fenstertitel; leer: der Name des Blocks. \\
 \param{pixels} & Ganzzahl & \code{128} & 16 … 2048 & Pixelzahl des Sondenbilds. \\
 \param{margin} & Zahl & \code{0.1} & $\geq$ 0.0 & Rand des Fensters um das Licht (relativ). \\
+\bottomrule
+\end{referenz}
+
+\section{Weißlicht-Interferometrie}\label{sec:bloecke-kli}
+
+Blöcke des Plugins \plugin{White-light interferometry} (\autoref{kap:weisslicht}). Sie brauchen
+RTT-Fusion mit Höhenkarten (nach 0.6.1).
+
+\subsection{\block{kli.height\_map}}\label{sec:block-kli-height-map}\index{kli.heightmap@\texttt{kli.height\_map} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: the height map from the scan of a sample}
+
+Wertet die Ergebnisse eines \block{meta.sweep} der Probe (ein Kamerabild je Stellung, gleiche
+Schritte) zu einer Höhenkarte auf der Probe aus (\autoref{sec:wli-verfahren}).
+
+\textbf{Daten:} \code{scan} (ein, \code{result}); \code{height} (aus, \code{height\_map});
+\code{contrast} (aus, \code{result}: der Streifenkontrast als Bild für \block{display.image}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{method} & Auswahl & envelope\_centroid & -- & \code{envelope\_centroid}, \code{envelope\_peak}, \code{phase}, \code{envelope\_phase}. \\
+\param{threshold} & Zahl & 0,25 & 0,01 … 0,99 & Anteil der Spitze der Hüllkurve (Leistung), ab dem eine Stellung in den Schwerpunkt eingeht; bei den Phasenverfahren: des Spektrums. \\
+\param{min\_contrast} & Zahl & 0,5 & 0 … 1 & Pixel mit geringerem Streifenkontrast bekommen keine Höhe. \\
+\param{edge} & Zahl & 0,05 & 0 … 1 & Pixel, deren Hintergrund über den Scan um mehr als diesen Anteil schwankt, bekommen keine Höhe. \\
+\param{magnification} & Zahl & 1 & -- & Kamera → Probe; negativ für ein umgekehrtes Bild. \\
+\param{flip\_x} & Ja/Nein & nein & -- & Bild gespiegelt (z.\,B. durch einen Strahlteiler). \\
+\param{sign} & Auswahl & minus\_sag & -- & \code{minus\_sag}: Höhe zum Licht hin ($-$Pfeilhöhe, $+z^*$); \code{sag}: die Pfeilhöhe. \\
+\param{file} & Datei & leer & \datei{.npz} & Höhenkarte (nm), Kontrast und Bildstapel nach jeder Auswertung speichern. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.correlogram}}\label{sec:block-kli-correlogram}\index{kli.correlogram@\texttt{kli.correlogram} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: signal and envelope at one place of the camera}
+
+Signal und Hüllkurve eines Bildpunkts über $z$ (µm), für \block{display.plot}.
+
+\textbf{Daten:} \code{scan} (ein, \code{result}); \code{curves} (aus, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{u}, \param{v} & Zahl & 0 & mm & Ort auf der Kamera. \\
+\param{size} & Ganzzahl & 1 & 1 … 101 & Mittel über \param{size} × \param{size} Pixel. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.compare}}\label{sec:block-kli-compare}\index{kli.compare@\texttt{kli.compare} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: a height map against the sample's topography}
+
+Zieht die Topografie der Probe von der Höhenkarte ab, dazu den Mittelwert (und auf Wunsch die
+beste Ebene); das Profil zeigt beide entlang der Mitte, sein Titel RMS und Spitze-Tal der
+Abweichung. Die Topografie kommt vom Eingang \code{reference}, aus \param{grid} (\gui{Set
+topography} trägt sie ein) oder aus einer Datei.
+
+Mit \param{sign} wie in \block{kli.height\_map} wird aus dem \code{grid\_sag} der Probe eine Höhe.
+
+\textbf{Daten:} \code{height} (ein, \code{height\_map}); \code{reference} (ein, \code{height\_map},
+optional); \code{difference} (aus, \code{height\_map}); \code{profile} (aus, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Typ} & \textbf{Standard} & \textbf{Einheit / Bereich} & \textbf{Bedeutung} \\
+\midrule
+\endhead
+\param{tilt} & Ja/Nein & nein & -- & auch die Kippung abziehen. \\
+\param{profile} & Auswahl & x & x, y & Richtung des Profils. \\
+\param{file} & Datei & leer & -- & Topografie: Höhen in nm (\datei{.npy} oder Text), zentriert. \\
+\param{pitch} & Zahl & 0,5 & µm & Abstand der Punkte der Datei. \\
+\param{grid} & Text & leer & -- & von \gui{Set topography} eingetragen: das \code{grid\_sag} der Probe. \\
 \bottomrule
 \end{referenz}
 
