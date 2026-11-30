@@ -149,7 +149,7 @@ def height_map(params: dict, scan: ks.Scan):
     sign = ks.SIGNS.get(str(params.get("sign", "minus_sag")), 1.0)
     try:
         ev = ks.evaluate(scan, method, float(params.get("threshold", 0.25)),
-                         float(params.get("min_contrast", 0.5)), float(params.get("edge", 0.05)))
+                         float(params.get("min_contrast", 0.5)), float(params.get("edge", 0.3)))
         magnification = float(params.get("magnification", 1.0))
         flip = bool(params.get("flip_x", False))
         heights, extent = ks.to_sample(sign * ev.zero, scan.extent, magnification, flip)
@@ -302,9 +302,9 @@ def node_types() -> list:
                                   "(centroid; for the phase methods: of the spectrum's peak)"),
             ParamSpec("min_contrast", "number", 0.5, minimum=0.0, maximum=1.0, label="Minimum contrast",
                       description="pixels whose fringe contrast is lower get no height"),
-            ParamSpec("edge", "number", 0.05, minimum=0.0, maximum=1.0, label="Edge",
-                      description="pixels whose background changes by more than this share over the scan "
-                                  "(not lit in every position) get no height"),
+            ParamSpec("edge", "number", 0.3, minimum=0.0, maximum=1.0, label="Edge",
+                      description="pixels whose background falls somewhere in the scan by more than this share "
+                                  "of its maximum (not lit in every position) get no height"),
             ParamSpec("magnification", "number", 1.0, label="Magnification",
                       description="camera → sample; negative for an inverted image (e.g. −100)"),
             ParamSpec("flip_x", "boolean", False, label="Mirror x",
