@@ -9,8 +9,11 @@ Two stacks I_p(z), I_s(z) (same positions, uniform steps). Per pixel:
   tan Ψ = |R/V|, Δ = arg R − arg V (Eqs. 16, 17) – reported in the N = n − ik convention;
 - the height H from the s-stack as in white-light interferometry (envelope for the fringe order,
   phase at the carrier for the fine value);
-- the material: the region model nearest in (Ψ, Δ) (the paper's segmentation of the Ψ–Δ diagram);
-- the corrected height h = H − λ arg{S} / (4π cos φ0) (Eq. 20), S the s-reflection of that model.
+- the material: the region model nearest in (Ψ, Δ) (the paper's segmentation of the Ψ–Δ diagram) –
+  for a region with a variable layer (an oxide of unknown thickness) its curve Ψ(t), Δ(t), and the
+  thickness the point of the curve nearest to the pixel (inverse ellipsometry, the paper's Fig. 14);
+- the corrected height h = H − λ arg{S} / (4π cos φ0) (Eq. 20), S the s-reflection of that model at
+  that thickness.
 
 Ψ, Δ in degrees, heights in nm.
 """
@@ -38,6 +41,7 @@ class Result:
     valid: np.ndarray
     carrier_bin: int
     notes: list[str] = field(default_factory=list)
+    thickness: np.ndarray | None = None  # of the variable layer (nm), NaN where the region has none
 
 
 def _component(z: np.ndarray, frames: np.ndarray, f: float) -> np.ndarray:
@@ -85,9 +89,13 @@ RHO_REFERENCE = -1.0
 
 
 def instrument_v(instrument: em.Instrument) -> complex:
-    """V of the model (Eq. 15): what R is for ρ = 1 – the instrument's d_p / d_s over the reference
-    mirror's ρ."""
-    return complex(instrument.d_p) / complex(instrument.d_s) / RHO_REFERENCE
+    """V of the model (Eq. 15): what R is for ρ = 1 – the instrument's d_p / d_s, the objectives'
+    |t_p|² / |t_s|² (both arms; mean over the source's directions), over the reference mirror's ρ."""
+    v = complex(instrument.d_p) / complex(instrument.d_s) / RHO_REFERENCE
+    if instrument.per_direction is not None:
+        tp, ts = (np.asarray(x, dtype=complex) for x in instrument.per_direction)
+        v *= float(np.mean(np.abs(tp) ** 2) / np.mean(np.abs(ts) ** 2))
+    return v
 
 
 def calibrate(z, frames_p, frames_s, f: float, rho_normal: complex) -> complex:
@@ -99,6 +107,25 @@ def calibrate(z, frames_p, frames_s, f: float, rho_normal: complex) -> complex:
         raise EvaluationError("the calibration scan has no fringes")
     v = r / rho_normal
     return complex(np.median(v.real), np.median(v.imag))
+
+
+def model_curves(regions: list[em.Region], angle_deg: float, wavelength_nm: float, library=None, step: float = 0.05):
+    """Per region: (thicknesses, Ψ, Δ, r_s) along its variable layer's range (one point without)."""
+    cos0 = np.array([np.cos(np.radians(angle_deg))])
+    lam = np.array([wavelength_nm])
+    out = []
+    for region in regions:
+        ts = np.arange(0.0, region.max_thickness + step / 2, step) if region.variable is not None \
+            else np.array([np.nan])
+        psi, delta, rs_all = [], [], []
+        for t in ts:
+            rp, rs = em.fresnel(*region.stack(library, None if np.isnan(t) else t), cos0, lam)
+            p, d = em.psi_delta(rp, rs)
+            psi.append(p[0])
+            delta.append(d[0])
+            rs_all.append(complex(rs[0]))
+        out.append((ts, np.array(psi), np.array(delta), np.array(rs_all)))
+    return out
 
 
 def models_psi_delta(regions: list[em.Region], angle_deg: float, wavelength_nm: float, library=None):
@@ -136,20 +163,36 @@ def evaluate(z, frames_p, frames_s, angle_deg: float, wavelength_nm: float, v: c
     notes = []
     material = np.full(psi.shape, -1, dtype=int)
     height = raw.copy()
+    thickness = None
     if models:
-        refs = models_psi_delta(models, angle_deg, wavelength_nm, library)
-        # nearest model in (Ψ, Δ); Δ wraps at 360°
-        dist = []
-        for p0, d0, _ in refs:
-            dd = (delta - d0 + 180.0) % 360.0 - 180.0
-            dist.append(np.hypot(psi - p0, dd))
-        material = np.argmin(np.array(dist), axis=0)
-        material = np.where(valid, material, -1)
-        # the s-fringes carry arg(r_s / r_s,ref) (the reference mirror: r_s = −1)
-        phase_s = np.array([np.angle(-rs) for _, _, rs in refs])
-        correction = np.where(material >= 0, phase_s[np.clip(material, 0, None)], 0.0)
+        curves = model_curves(models, angle_deg, wavelength_nm, library)
+        # nearest model curve in (Ψ, Δ); Δ wraps at 360°
+        flat_p, flat_d = psi.reshape(-1), delta.reshape(-1)
+        dist, best = [], []
+        for ts, cp, cd, _ in curves:
+            dd = (flat_d[:, None] - cd[None, :] + 180.0) % 360.0 - 180.0
+            d2 = np.hypot(flat_p[:, None] - cp[None, :], dd)
+            j = np.argmin(np.where(np.isfinite(d2), d2, np.inf), axis=1)
+            dist.append(d2[np.arange(len(j)), j])
+            best.append(j)
+        dist_a = np.array(dist)
+        material = np.argmin(np.where(np.isfinite(dist_a), dist_a, np.inf), axis=0)
+        index_t = np.array(best)[material, np.arange(material.size)]
+        fitted = np.full(material.size, np.nan)
+        phase_s = np.zeros(material.size)
+        for m, (ts, _, _, rs) in enumerate(curves):
+            sel = material == m
+            # the s-fringes carry arg(r_s / r_s,ref) (the reference mirror: r_s = −1)
+            phase_s[sel] = np.angle(-rs[index_t[sel]])
+            if models[m].variable is not None:
+                fitted[sel] = ts[index_t[sel]]
+        material = np.where(valid.reshape(-1), material, -1).reshape(psi.shape)
+        correction = np.where(material >= 0, phase_s.reshape(psi.shape), 0.0)
         # Eq. 20: the s-reflection's phase shifts the fringes by arg S / (2k cos φ0)
         height = raw + wavelength_nm * correction / (4 * np.pi * np.cos(np.radians(angle_deg)))
+        if any(m.variable is not None for m in models):
+            thickness = np.where(valid, fitted.reshape(psi.shape), np.nan)
+        refs = models_psi_delta(models, angle_deg, wavelength_nm, library)
         notes.append(" / ".join(f"{m.name}: Ψ {p:.1f}°, Δ {d:.1f}°" for m, (p, d, _) in zip(models, refs, strict=True)))
     return Result(np.where(valid, psi, np.nan), np.where(valid, delta, np.nan), np.where(valid, raw, np.nan),
-                  np.where(valid, height, np.nan), material, valid, k, notes)
+                  np.where(valid, height, np.nan), material, valid, k, notes, thickness)

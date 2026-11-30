@@ -60,6 +60,43 @@ $|d_p/d_s|$, $\arg(d_p/d_s)$), Scan (Schritt, Rand). \block{eht.evaluate} (Eing�
 \code{materials}, \code{diagram}): \param{calibration} \code{normal}, \code{model} oder \code{none},
 das Normal (\param{normal}, \param{normal\_layers}).
 
-Noch nicht: Materialkarten aus Dateien, Schichtdickenkarten (inverse Ellipsometrie, Abb.~14 des
-Papers), das Gerät aus einem durchgerechneten Objektiv, der strenge Weg (Gitterblock unter schrägem
-Einfall in der Engine; die Auswertung nimmt einen Polarisator-Sweep um einen z-Scan schon an).
+\section{Schichtdicken, Proben aus Dateien}\label{sec:eht-schichten}
+
+Bereiche lassen sich als Text angeben: \enquote{\code{name: substrat [+ schicht d, \dots] [@ höhe]}},
+durch \enquote{\code{;}} getrennt, etwa \code{quartz: quartz; gold: quartz + gold 180, titanium 5 @
+185; silicon: silicon + sio2 ?}. Eine Dicke \enquote{\code{?}} kennzeichnet die \textbf{variable
+Schicht} (ein Oxid unbekannter Dicke): Die Probe gibt sie je Pixel vor, die Auswertung passt sie an
+(inverse Ellipsometrie, Abb.~14 des Papers) -- entlang der Kurve $\Psi(t)$, $\Delta(t)$ des Bereichs;
+das Material ist die nächste Kurve, und die Höhe wird mit $r_s$ bei der gefundenen Dicke korrigiert.
+Die Probe \code{silitec} bildet Abschnitt~7 nach (Silizium in Aluminium, SiO$_2$ und Al$_2$O$_3$
+wechselnder Dicke): Materialkarte über 99\,\%, SiO$_2$ auf 0,3\,nm, Al$_2$O$_3$ auf etwa 1,5\,nm.
+Die Probe \code{file} liest Materialkarte, Höhen und Dicken aus Dateien (\datei{.npy} oder Text).
+
+\section{Das Gerät aus dem Objektiv}\label{sec:eht-objektiv}
+
+Mit \param{objective} (dem System des Objektivs) gibt die Jones-Pupille die Transmission für p
+(radial) und s (tangential); jeder Arm des Linnik durchläuft sein Objektiv zweimal, die Interferenz
+trägt deshalb $|J_\text{rad}|^4$ und $|J_\text{tan}|^4$. Beim unvergüteten Zeiss 100×/0,95 ist $\tan\Psi$
+bei $47{,}5^\circ$ ohne Kalibrierung 1,9-mal zu groß (Quarz zeigt $22{,}9^\circ$, Gold $53^\circ$);
+nach dem Quarznormal $12{,}56^\circ$ und $35{,}05^\circ$.
+
+\section{EHT am Linnik in der Engine}\label{sec:eht-engine}
+
+\gui{Set up EHT on a Linnik} (Panelgruppe \gui{Engine}) macht aus einem Linnik-System (etwa
+\datei{wli\_linnik\_de10316415.rtt.json}) eine EHT: Die Feldpunkte der Quelle liegen auf einer
+Scheibe um den Winkel, der $\varphi_0$ ergibt (durchgerechnet; beim Beispiel $\sin\varphi = 61{,}3
+\tan\theta$), das Spektrum als gewichtete Wellenlängen, ein idealer Polarisator 5\,mm vor der
+Tubuslinse; dazu der Workflow: z-Scan der Probe, ein Sweep der Pose des Polarisators ($0$, $\pi/2$)
+um ihn (ein Sweep um einen Sweep) und \block{eht.evaluate} -- strenge Strahlenoptik mit
+Polarisation durch die echten Objektive, Strahlteiler und Polarisator. Die Probe ist die des
+Systems. Am Beispiel mit idealem Probenspiegel (7 Quellpunkte, 5 Wellenlängen, 139 Stellungen, 75\,s):
+$\Psi = 43{,}98^\circ$, $\Delta = 178{,}9^\circ$ (erwartet $45^\circ$ / $180^\circ$) -- das genäherte
+Gerätemodell stimmt mit der strengen Rechnung auf 8\,\% in $|V|$ überein; ein Normal entfernt den Rest.
+
+\section{Grenzen}\label{sec:eht-grenzen}
+
+Übersprechen zwischen p und s fehlt im lokalen Modell (8\,\% in $|V|$, ein Normal entfernt es); die
+materialabhängige Mittelung über die Winkel der Quelle kann ein Normal nicht entfernen (Gold
+$+0{,}5^\circ$ in $\Psi$). Strukturierte Proben mit Kanten in der Engine brauchen einen Gitterblock
+eines strengen Lösers unter schrägem Einfall -- viele Ordnungen bei 32\,µm Periode, eine Aufgabe für
+den Server.

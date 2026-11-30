@@ -34,8 +34,9 @@ def _sockets(type_id: str) -> list[dict]:
     return [s.to_dict() for s in t.sockets]
 
 
-def set_up(workflow: dict, instrument: dict, normal: str = "quartz") -> tuple[dict, list[str]]:
-    """Adds the EHT blocks (sample: the paper's gold bars) with the instrument parameters given."""
+def set_up(workflow: dict, instrument: dict, normal: str = "quartz", sample: str = "gold_bars") -> tuple[dict, list[str]]:
+    """Adds the EHT blocks (sample: the paper's gold bars or its Silitec surface) with the
+    instrument parameters given."""
     wf = dict(workflow or {})
     model = wf.get("model") or {"format": "rtt-fusion-graph", "version": 2, "nodes": [], "links": [], "connections": []}
     wf["model"] = model
@@ -54,7 +55,8 @@ def set_up(workflow: dict, instrument: dict, normal: str = "quartz") -> tuple[di
     def link(a, out, b, inp):
         model["links"].append({"from": [a, out], "to": [b, inp]})
 
-    add("eht_scan", eht_blocks.SCAN, "EHT scan (gold bars)", 0, 0, {"sample": "gold_bars", **instrument})
+    title = {"gold_bars": "gold bars", "silitec": "Silitec surface"}.get(sample, sample)
+    add("eht_scan", eht_blocks.SCAN, f"EHT scan ({title})", 0, 0, {"sample": sample, **instrument})
     add("eht_normal", eht_blocks.SCAN, f"EHT scan of the normal ({normal})", 0, 200,
         {"sample": "uniform", "substrate": normal, "points": 16, "field": 5.0, **instrument})
     add("eht_evaluate", eht_blocks.EVALUATE, "EHT evaluation", 260, 60, {"calibration": "normal", "normal": normal})
@@ -64,6 +66,8 @@ def set_up(workflow: dict, instrument: dict, normal: str = "quartz") -> tuple[di
     views = (("psi", "display.image", "Ψ map"), ("delta", "display.image", "Δ map"),
              ("height", "display.height_map", "Height h (corrected)"), ("raw_height", "display.height_map", "Height H"),
              ("materials", "display.image", "Material map"), ("diagram", "display.image", "Ψ–Δ diagram"))
+    if sample == "silitec":
+        views += (("thickness", "display.height_map", "Oxide thickness"),)
     for k, (out, kind, title) in enumerate(views):
         nid = f"eht_show_{out}"
         add(nid, kind, title, 520, -120 + 90 * k, {"title": title})

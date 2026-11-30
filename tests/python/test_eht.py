@@ -37,6 +37,7 @@ from rtt_fusion.graph.model import NodeType  # noqa: E402
 from rtt_fusion.graph.remote import RemoteEvaluator  # noqa: E402
 
 import eht_blocks  # noqa: E402
+import eht_engine  # noqa: E402
 import eht_model as em  # noqa: E402
 import eht_signal as es  # noqa: E402
 import kli_blocks  # noqa: E402
@@ -158,6 +159,91 @@ assert np.nanstd(rr.psi[q_r]) > 3 * max(np.nanstd(r.psi[on_quartz]), 0.01), (np.
 # the spread follows the local slope: Ψ correlates with the tilt along the plane of incidence
 assert abs(np.corrcoef(rr.psi[q_r], gxr[q_r])[0, 1]) > 0.5
 
+# ---- regions as text, samples from files, inverse ellipsometry (the variable layer's thickness)
+regions = em.parse_regions("quartz: quartz; gold: quartz + gold 180, titanium 5 @ 185; si: silicon + sio2 ?")
+assert [r.name for r in regions] == ["quartz", "gold", "si"] and regions[1].height == 185.0
+assert regions[2].variable == 0 and regions[1].variable is None
+assert regions[2].describe() == "si: silicon + sio2 ?"
+for bad, why in (("quartz", "write name"), ("x: quartz + gold", "material and thickness"),
+                 ("x: unobtainium", "unknown material"), ("x: si + sio2 ?, al2o3 ?", "one variable layer")):
+    try:
+        em.parse_regions(bad)
+        raise AssertionError(bad)
+    except em.ModelError as e:
+        assert why in str(e), (bad, e)
+# a known oxide: 5 nm SiO2 on silicon, given as maps, found again by the fit
+oxide_regions = em.parse_regions("si: silicon + sio2 ?")
+known = em.from_files(oxide_regions, np.zeros((4, 4)), None, np.full((4, 4), 5.0), 0.5)
+z = np.arange(-6000.0, 6200.0, 25.0)
+r5 = es.evaluate(z, em.scan(known, fine, "p", z), em.scan(known, fine, "s", z), PHI, LAM, es.instrument_v(fine),
+                 oxide_regions)
+assert abs(np.nanmedian(r5.thickness) - 5.0) < 0.2, np.nanmedian(r5.thickness)
+try:
+    em.from_files(oxide_regions, np.ones((4, 4)), None, None)
+    raise AssertionError("index beyond the regions")
+except em.ModelError as e:
+    assert "indices" in str(e)
+# the paper's Silitec surface: silicon in aluminium, oxides of varying thickness (Section 7)
+si = em.silitec(48, 30.0, seed=3)
+ins47 = em.Instrument(angle_deg=47.0)
+zs = eht_blocks.z_positions({}, ins47, si)
+rs_ = es.evaluate(zs, em.scan(si, ins47, "p", zs), em.scan(si, ins47, "s", zs), 47.0, LAM, es.instrument_v(ins47),
+                  si.regions)
+assert np.mean(rs_.material[rs_.valid] == si.labels[rs_.valid]) > 0.99 and rs_.valid.mean() > 0.95
+for idx, limit in ((1, 0.5), (0, 2.0)):  # SiO2 on Si: sharp; Al2O3 on Al: less sensitive
+    m = rs_.valid & (si.labels == idx)
+    err = rs_.thickness[m] - si.thickness[m]
+    assert abs(np.median(err)) < limit / 2 and np.sqrt(np.mean(err ** 2)) < limit, (idx, np.sqrt(np.mean(err ** 2)))
+    dh = (rs_.height - si.heights)[m]
+    assert abs(np.median(dh)) < 1.0, (idx, np.median(dh))
+
+# ---- the objectives from a Raytatouille system: p and s transmission act in both arms
+ideal_objective = {
+    "schema_version": "0.11.0", "name": "ideal objective", "units": {"length": "mm", "wavelength": "um"},
+    "object": {"at_infinity": False, "distance": 164.5}, "wavelengths": [{"um": 0.455, "reference": True}],
+    "aperture": {"type": "object_na", "value": 0.95 * 1.645 / 164.5 / math.sqrt(1 - 0.95 ** 2)},
+    "fields": {"type": "object_height", "points": [{}]},
+    "root": {"type": "assembly", "name": "microscope", "children": [
+        {"type": "thin_element", "name": "tube", "surfaces": [{"id": "TL", "aperture": {"type": "circular", "radius": 20.0},
+                                                              "interaction": {"type": "ideal_lens", "focal_length": 164.5,
+                                                                              "object_distance": 164.5}}]},
+        {"type": "stop", "name": "stop", "pose": {"position": [0.0, 0.0, 99.99]},
+         "surfaces": [{"id": "STO", "aperture": {"type": "circular", "radius": 20.0}}]},
+        {"type": "thin_element", "name": "objective", "pose": {"position": [0.0, 0.0, 100.0]},
+         "surfaces": [{"id": "OB", "aperture": {"type": "circular", "radius": 20.0},
+                       "interaction": {"type": "ideal_lens", "focal_length": 1.645}}]},
+        {"type": "detector", "name": "sample plane", "pose": {"position": [0.0, 0.0, 101.645]},
+         "surfaces": [{"id": "IMG", "aperture": {"type": "circular", "radius": 1.0}}]}]},
+    "paths": [{"name": "main", "events": [{"surface": "TL", "kind": "transmit"}, {"surface": "STO"},
+                                          {"surface": "OB", "kind": "transmit"}, {"surface": "IMG"}]}]}
+try:
+    import raytatouille  # noqa: F401
+    have_rt = True
+except ImportError:
+    have_rt = False
+if have_rt:
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "objective.rtt.json"
+        path.write_text(json.dumps(ideal_objective), encoding="utf-8")
+        tp, ts = em.objective_factors(str(path), em.Instrument())
+    # ideal lenses: no Fresnel losses, p and s alike – the instrument stays ideal
+    assert np.allclose(np.abs(tp), np.abs(ts), rtol=1e-6) and len(tp) == len(em.Instrument().directions_of()[0])
+de = Path.home() / "Documents/Beispiele/OptikDesign/Objektiv100x095/de10316415_objektiv.rtt.json"
+if have_rt and de.exists():  # the user's Zeiss 100×/0.95: uncoated, p passes better than s
+    zeiss = em.Instrument()
+    zeiss.per_direction = em.objective_factors(str(de), zeiss)
+    sq = em.uniform(quartz, 4, 2.0)
+    z = np.arange(-3000.0, 3200.0, 20.0)
+    qp, qs = em.scan(sq, zeiss, "p", z), em.scan(sq, zeiss, "s", z)
+    raw_q = es.evaluate(z, qp, qs, PHI, LAM, es.RHO_REFERENCE)
+    assert np.nanmedian(raw_q.psi) > 20  # 1.9 × in tan Ψ: an instrument error
+    rq = em.fresnel([], em.index("quartz"), np.array([COS]), np.array([LAM]))
+    v_z = es.calibrate(z, qp, qs, es.carrier(PHI, LAM), complex(rq[0][0] / rq[1][0]))
+    assert abs(abs(v_z) / abs(es.instrument_v(zeiss)) - 1) < 0.03  # the model's V explains it
+    gold_z = em.uniform(gold, 4, 2.0)
+    gz = es.evaluate(z, em.scan(gold_z, zeiss, "p", z), em.scan(gold_z, zeiss, "s", z), PHI, LAM, v_z)
+    assert abs(np.nanmedian(gz.psi) - 35.1) < 0.3 and abs(np.nanmedian(gz.delta) - 147.7) < 0.5
+
 # ---- blocks through the engine's remote evaluator; the set-up action
 plugin = EhtPlugin()
 catalogue = plugin.blocks()
@@ -176,8 +262,18 @@ with tempfile.TemporaryDirectory() as d:
     normal = remote(Context(g, shared={}), g.nodes["n"], "scans", {})
     out = {sock: remote(Context(g, shared={}), g.nodes["e"], sock, {"scans": [scans], "calibration": [normal],
                                                                         "setup": [setup]})
-           for sock in ("psi", "delta", "height", "raw_height", "materials", "diagram")}
+           for sock in ("psi", "delta", "height", "raw_height", "materials", "diagram", "thickness")}
 assert scans.values == [0.0, 90.0] and len(scans.results) == 2 and isinstance(topo, HeightMap)
+# a sweep of the polariser's pose gives radians: the same p and s
+from rtt_fusion.graph.meta import MetaResult  # noqa: E402
+
+as_radians = MetaResult("polariser.pose_by_pol[5]", [0.0, math.pi / 2], list(scans.results), [0.0, 0.0])
+psi_rad = eht_blocks.evaluate({"calibration": "model"}, as_radians, None, setup)[0]
+psi_deg = eht_blocks.evaluate({"calibration": "model"}, scans, None, setup)[0]
+assert np.array_equal(psi_rad.image.values, psi_deg.image.values, equal_nan=True)
+swapped = MetaResult("polariser", [90.0, 0.0], list(scans.results)[::-1], [0.0, 0.0])
+assert np.array_equal(eht_blocks.evaluate({"calibration": "model"}, swapped, None, setup)[0].image.values,
+                      psi_deg.image.values, equal_nan=True)
 assert out["psi"].unit == "°" and out["delta"].unit == "°" and isinstance(out["height"], HeightMap)
 assert out["diagram"].image.values.sum() > 0.9 * 48 * 48 and out["diagram"].x_label == "Ψ (°)"
 # calibrated on quartz, the bars' quartz reads quartz: the normal and the sample are read at the same
@@ -189,6 +285,7 @@ assert abs(np.median(out["psi"].image.values[q48]) - 12.6) < 0.15, np.median(out
 _, _, stats = kli_blocks.compare({}, out["height"], (topo.heights, topo.extent))
 assert stats["valid"] > 0.85 and stats["rms"] < 3.0, stats
 assert set(setup) == {"angle", "wavelength", "v_model", "regions"}
+assert isinstance(out["thickness"], HeightMap) and np.isnan(out["thickness"].heights).all()  # no variable layer
 try:
     eht_blocks.evaluate({"calibration": "normal"}, scans, None, setup)
     raise AssertionError("no normal")
@@ -226,5 +323,25 @@ try:
     raise AssertionError("twice")
 except UserError as e:
     assert "already" in str(e)
+
+# ---- EHT on a Linnik system for the engine (the user's files, when they are there)
+linnik = Path.home() / "Downloads/wli_linnik_de10316415.rtt.json"
+agf = Path.home() / "Documents/Beispiele/OptikDesign/Objektiv100x095/de10316415.agf"
+assert eht_engine.rotation([90, 0, 0]) @ np.array([0, 0, 1.0]) @ np.array([0, -1.0, 0]) > 0.999  # +a: z towards −y
+if have_rt and linnik.exists() and agf.exists():
+    system = json.loads(linnik.read_text(encoding="utf-8"))
+    scale = eht_engine.incidence_scale(system, [str(agf)])
+    assert 55 < scale < 70, scale  # f_illumination / f_objective of the Köhler Linnik (100 / 1.65)
+    made = eht_engine.eht_system(system, em.Instrument(), scale, 1)
+    assert len(made["fields"]["points"]) == 7 and abs(math.sin(math.radians(PHI)) - scale * math.tan(
+        math.radians(made["fields"]["points"][0]["x"]))) < 1e-9
+    assert all("EHT_POL" in [e["surface"] for e in p_["events"]] for p_ in made["paths"])
+    ctx_l = Ctx({}, {"linnik": str(linnik), "catalogs": [str(agf)]})
+    assert "Run workflow" in plugin.set_up_linnik(ctx_l)
+    nodes_l = {n["id"]: n for n in ctx_l.wf["model"]["nodes"]}
+    assert nodes_l["eht_polariser"]["params"]["component"] == "rz" and nodes_l["eht_evaluate"]["params"]["calibration"] == "none"
+    links_l = [(tuple(lk["from"]), tuple(lk["to"])) for lk in ctx_l.wf["model"]["links"]]
+    assert (("eht_polariser", "results"), ("eht_evaluate", "scans")) in links_l
+    assert any(f == ("eht_polariser", "drive") and t[1] == "pose" for f, t in links_l)
 
 print("eht plugin: ok")

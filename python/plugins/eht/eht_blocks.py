@@ -22,7 +22,7 @@ import eht_signal as es
 SCAN = "eht.scan"
 EVALUATE = "eht.evaluate"
 TYPES = (SCAN, EVALUATE)
-SAMPLES = ("gold_bars", "uniform")
+SAMPLES = ("gold_bars", "silitec", "uniform", "file")
 
 
 class BlockError(ValueError):
@@ -59,14 +59,36 @@ def layers_of(text: str) -> list[tuple[str, float]]:
     return out
 
 
+_OBJECTIVES: dict[str, tuple] = {}
+
+
 def instrument_of(params: dict) -> em.Instrument:
     amp = float(params.get("dp_amplitude", 1.0))
     phase = np.radians(float(params.get("dp_phase", 0.0)))
-    return em.Instrument(angle_deg=float(params.get("angle", 47.5)), wavelength_nm=float(params.get("wavelength", 455.0)),
-                         bandwidth_nm=float(params.get("bandwidth", 20.0)),
-                         source_radius=float(params.get("source_radius", 0.08)), na=float(params.get("na", 0.95)),
-                         wavelengths=int(params.get("wavelengths", 9)), directions=int(params.get("rings", 6)),
-                         d_p=amp * np.exp(1j * phase), d_s=1.0)
+    ins = em.Instrument(angle_deg=float(params.get("angle", 47.5)), wavelength_nm=float(params.get("wavelength", 455.0)),
+                        bandwidth_nm=float(params.get("bandwidth", 20.0)),
+                        source_radius=float(params.get("source_radius", 0.08)), na=float(params.get("na", 0.95)),
+                        wavelengths=int(params.get("wavelengths", 9)), directions=int(params.get("rings", 6)),
+                        d_p=amp * np.exp(1j * phase), d_s=1.0)
+    path = str(params.get("objective", "") or "").strip()
+    if path:  # the objectives' p and s transmission from the Jones pupil of their system
+        catalogs = [str(c) for c in params.get("catalogs") or [] if str(c).strip()]
+        key = _key("objective", path, catalogs, ins.angle_deg, ins.wavelength_nm, ins.source_radius, ins.na,
+                   ins.directions)
+        if key not in _OBJECTIVES:
+            _OBJECTIVES[key] = em.objective_factors(path, ins, catalogs)
+        ins.per_direction = _OBJECTIVES[key]
+    return ins
+
+
+def _load_grid(path: str, what: str):
+    path = str(path or "").strip()
+    if not path:
+        return None
+    try:
+        return np.load(path) if path.lower().endswith(".npy") else np.loadtxt(path, ndmin=2)
+    except (OSError, ValueError) as e:
+        raise BlockError(f"the {what} file {path}: {e}") from None
 
 
 def sample_of(params: dict) -> em.Sample:
@@ -78,11 +100,22 @@ def sample_of(params: dict) -> em.Sample:
                                 float(params.get("gold", 180.0)), float(params.get("titanium", 5.0)),
                                 float(params.get("roughness", 0.0)), float(params.get("correlation", 1.0)),
                                 int(params.get("seed", 1)))
+        if kind == "silitec":
+            return em.silitec(int(params.get("points", 128)), float(params.get("field", 30.0)),
+                              float(params.get("silicon_share", 0.4)), seed=int(params.get("seed", 1)),
+                              roughness_nm=float(params.get("roughness", 2.0)))
         if kind == "uniform":
             region = em.Region(str(params.get("substrate", "quartz")), str(params.get("substrate", "quartz")),
                                layers_of(params.get("layers", "")), 0.0)
             region.stack()  # the materials exist
             return em.uniform(region, int(params.get("points", 32)), float(params.get("field", 10.0)))
+        if kind == "file":
+            labels = _load_grid(params.get("labels_file", ""), "material map")
+            if labels is None:
+                raise BlockError("sample file: choose the material map (region indices, .npy or text)")
+            regions = em.parse_regions(params.get("regions", ""))
+            return em.from_files(regions, labels, _load_grid(params.get("heights_file", ""), "height"),
+                                 _load_grid(params.get("thickness_file", ""), "thickness"), float(params.get("pitch", 0.5)))
     except em.ModelError as e:
         raise BlockError(str(e)) from None
     raise BlockError(f"sample {kind!r}: one of {', '.join(SAMPLES)}")
@@ -137,7 +170,11 @@ def scan(params: dict):
     setup = {"angle": instrument.angle_deg, "wavelength": instrument.wavelength_nm,
              "v_model": [es.instrument_v(instrument).real, es.instrument_v(instrument).imag],
              "regions": [{"name": r.name, "substrate": r.substrate, "layers": [[m, t] for m, t in r.layers],
-                          "height": r.height} for r in sample.regions]}
+                          "height": r.height, "nominal": r.nominal, "max_thickness": r.max_thickness}
+                         for r in sample.regions]}
+    if sample.thickness is not None:
+        from rtt_fusion.graph.heightmap import HeightMap as _HM
+        setup["thickness"] = _HM(sample.thickness * 1e-6, ext)
     return scans, topo, setup
 
 
@@ -159,7 +196,9 @@ def _stacks(result, what: str):
     if len(inner) != 2 or not all(hasattr(r, "results") for r in inner):
         raise BlockError(f"{what}: connect the scans of an eht.scan (or a sweep of the polariser, 0° and 90°, "
                          "around a z-scan)")
-    p, s = (inner[0], inner[1]) if values[0] % 180 < 45 else (inner[1], inner[0])
+    # the polariser's angle in degrees – or in radians from a sweep of its pose (rz)
+    degrees = values if max(abs(v) for v in values) > 2 * np.pi + 1e-9 else [np.degrees(v) for v in values]
+    p, s = (inner[0], inner[1]) if degrees[0] % 180 < 45 or degrees[0] % 180 > 135 else (inner[1], inner[0])
     z = np.asarray(p.values, dtype=float) * 1e6
     if not np.allclose(z, np.asarray(s.values, dtype=float) * 1e6):
         raise BlockError(f"{what}: the p and s scans have different positions")
@@ -170,7 +209,8 @@ def _stacks(result, what: str):
 
 
 def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
-    """(Ψ view, Δ view, height HeightMap, raw HeightMap, materials view, diagram view, notes)."""
+    """(Ψ view, Δ view, height HeightMap, raw HeightMap, materials view, diagram view, notes,
+    thickness HeightMap or None)."""
     from rtt_fusion.graph.display import View
     from rtt_fusion.graph.heightmap import HeightMap
     from rtt_fusion.graph.imaging import Image
@@ -178,8 +218,14 @@ def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
     setup = setup or {}
     angle = float(setup.get("angle", params.get("angle", 47.5)))
     lam = float(setup.get("wavelength", params.get("wavelength", 455.0)))
-    regions = [em.Region(r["name"], r["substrate"], [(m, float(t)) for m, t in r["layers"]], float(r["height"]))
+    regions = [em.Region(r["name"], r["substrate"], [(m, None if t is None else float(t)) for m, t in r["layers"]],
+                         float(r["height"]), float(r.get("nominal", 0.0)), float(r.get("max_thickness", 20.0)))
                for r in setup.get("regions", [])]
+    if not regions and str(params.get("regions", "")).strip():
+        try:
+            regions = em.parse_regions(params.get("regions", ""))
+        except em.ModelError as e:
+            raise BlockError(str(e)) from None
     z, fp, fs, ext = _stacks(scans, "Scans")
     mode = str(params.get("calibration", "normal"))
     notes = []
@@ -201,8 +247,10 @@ def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
             v = complex(*setup["v_model"])
         elif mode == "none":
             v = complex(es.RHO_REFERENCE)
+        elif mode == "given":
+            v = float(params.get("v_abs", 1.0)) * np.exp(1j * np.radians(float(params.get("v_arg", 180.0))))
         else:
-            raise BlockError(f"calibration {mode!r}: normal, model or none")
+            raise BlockError(f"calibration {mode!r}: normal, model, given or none")
         res = es.evaluate(z, fp, fs, angle, lam, v, regions or None)
     except (em.ModelError, es.EvaluationError) as e:
         raise BlockError(str(e)) from None
@@ -220,7 +268,12 @@ def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
     hist, xe, ye = np.histogram2d(res.delta[ok], res.psi[ok], bins=(180, 90), range=((0, 360), (0, 45)))
     diagram = View("image", "Ψ–Δ diagram (pixels per bin)", image=Image(hist, (0.0, 45.0, 0.0, 360.0)),
                    x_label="Ψ (°)", y_label="Δ (°)", unit="pixels")
-    return psi_view, delta_view, height, raw, materials, diagram, notes
+    thickness = None
+    if res.thickness is not None:
+        thickness = HeightMap(res.thickness * 1e-6, ext, note="thickness of the variable layer (inverse ellipsometry)")
+    else:
+        thickness = HeightMap(np.full(res.psi.shape, np.nan), ext, note="no region with a variable layer")
+    return psi_view, delta_view, height, raw, materials, diagram, notes, thickness
 
 
 _EV: dict[str, object] = {}
@@ -244,9 +297,9 @@ def _evaluate_evaluate(ctx, node, socket, inputs):
         _EV[key] = evaluate(params, scans, calibration, setup)
         if isinstance(getattr(ctx, "log", None), list):
             ctx.log.extend(f"{node.name or node.id}: {n}" for n in _EV[key][6])
-    psi, delta, height, raw, materials, diagram, _ = _EV[key]
+    psi, delta, height, raw, materials, diagram, _, thickness = _EV[key]
     return {"psi": psi, "delta": delta, "height": height, "raw_height": raw, "materials": materials,
-            "diagram": diagram}[socket]
+            "diagram": diagram, "thickness": thickness}[socket]
 
 
 def _wrap(f):
@@ -267,8 +320,17 @@ def node_types() -> list:
                                        data_out("topography", "height_map", "topography"),
                                        data_out("setup", "result", "setup")), (
             ParamSpec("sample", "choice", "gold_bars", options=SAMPLES, label="Sample",
-                      description="gold_bars: the paper's gold grating on quartz glass; uniform: one material "
-                                  "(e.g. a calibration normal)"),
+                      description="gold_bars: the paper's gold grating on quartz glass; silitec: silicon crystals "
+                                  "in aluminium with oxides of varying thickness (the paper's Section 7); uniform: "
+                                  "one material (e.g. a calibration normal); file: maps from files"),
+            ParamSpec("regions", "text", "", label="Regions (file)",
+                      description="'name: substrate [+ layer t, …] [@ height]' separated by ';', index 0 first; "
+                                  "'?' as a thickness: the variable layer (its map from the thickness file)"),
+            ParamSpec("labels_file", "file", "", label="Material map (file)", description="region indices, .npy or text"),
+            ParamSpec("heights_file", "file", "", label="Height map (file)", description="nm; empty: the regions' heights"),
+            ParamSpec("thickness_file", "file", "", label="Thickness map (file)", description="nm, of the variable layers"),
+            ParamSpec("pitch", "number", 0.5, unit="µm", minimum=1e-4, label="Pitch (file)"),
+            ParamSpec("silicon_share", "number", 0.4, minimum=0.05, maximum=0.95, label="Silicon share (silitec)"),
             ParamSpec("period", "number", 32.0, unit="µm", minimum=0.1, label="Period (bars)"),
             ParamSpec("width", "number", 16.0, unit="µm", minimum=0.01, label="Bar width"),
             ParamSpec("gold", "number", 180.0, unit="nm", minimum=0.0, label="Gold"),
@@ -293,6 +355,10 @@ def node_types() -> list:
             ParamSpec("na", "number", 0.95, minimum=0.01, maximum=0.99, label="NA"),
             ParamSpec("wavelengths", "integer", 9, minimum=1, maximum=101, label="Spectrum samples"),
             ParamSpec("rings", "integer", 6, minimum=0, maximum=40, label="Source rings"),
+            ParamSpec("objective", "file", "", label="Objective (.rtt.json)",
+                      description="optional: the objectives' p and s transmission from the Jones pupil of their "
+                                  "Raytatouille system (both arms of the Linnik), e.g. de10316415_objektiv.rtt.json"),
+            ParamSpec("catalogs", "files", [], label="Glass catalogues", description="empty: the .agf next to it"),
             ParamSpec("dp_amplitude", "number", 1.0, minimum=0.0, label="Instrument |d_p/d_s|",
                       description="beam splitter, objectives (the paper's D): p over s"),
             ParamSpec("dp_phase", "number", 0.0, unit="°", label="Instrument arg(d_p/d_s)"),
@@ -307,14 +373,21 @@ def node_types() -> list:
                                            data_out("height", "height_map", "height h"),
                                            data_out("raw_height", "height_map", "height H"),
                                            data_out("materials", "result", "materials"),
-                                           data_out("diagram", "result", "Ψ–Δ diagram")), (
-            ParamSpec("calibration", "choice", "normal", options=("normal", "model", "none"), label="Calibration of V",
+                                           data_out("diagram", "result", "Ψ–Δ diagram"),
+                                           data_out("thickness", "height_map", "layer thickness")), (
+            ParamSpec("calibration", "choice", "normal", options=("normal", "model", "given", "none"),
+                      label="Calibration of V",
                       description="normal: from the scans of a normal at Calibration (Eq. 19); model: the instrument "
-                                  "of the setup; none: an ideal instrument"),
+                                  "of the setup; given: |V| and arg V below; none: an ideal instrument"),
+            ParamSpec("v_abs", "number", 1.0, minimum=0.0, label="|V| (given)"),
+            ParamSpec("v_arg", "number", 180.0, unit="°", label="arg V (given)"),
             ParamSpec("normal", "text", "quartz", label="Normal (substrate)"),
             ParamSpec("normal_layers", "text", "", label="Normal (layers)"),
             ParamSpec("angle", "number", 47.5, unit="°", label="φ0 (without setup)"),
-            ParamSpec("wavelength", "number", 455.0, unit="nm", label="λ (without setup)"),),
+            ParamSpec("wavelength", "number", 455.0, unit="nm", label="λ (without setup)"),
+            ParamSpec("regions", "text", "", label="Region models (without setup)",
+                      description="e.g. 'quartz: quartz; gold: quartz + gold 180, titanium 5 @ 185; "
+                                  "silicon: silicon + sio2 ?' – '?' the layer whose thickness is fitted"),),
             description="EHT: Ψ, Δ, the height as measured and corrected for the materials, the material map"),
     ]
 
