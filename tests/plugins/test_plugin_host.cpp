@@ -54,7 +54,7 @@ class TestPluginHost : public QObject {
     host_->start(python_, plugins::PluginManager::nfcadPythonPath());
     QVERIFY2(ready.wait(20000), qPrintable(failed.isEmpty() ? QStringLiteral("timeout")
                                                             : failed.first().at(0).toString()));
-    QCOMPARE(host_->actions().size(), std::size_t{14});
+    QCOMPARE(host_->actions().size(), std::size_t{15});
     QCOMPARE(host_->paramsSchema().size(), 5);
     QCOMPARE(host_->paramsSchema()[0].toObject()["name"].toString(), QStringLiteral("count"));  // order kept
   }
@@ -220,6 +220,30 @@ class TestPluginHost : public QObject {
     QVERIFY(host_->run(QStringLiteral("other_params")) > 0);
     QVERIFY(waitFinished(finished));
     QCOMPARE(finished.first().at(3).toString(), QStringLiteral("['/a/b.agf']|{}"));
+  }
+
+  void pluginPublishesMaterials() {
+    // ctx.set_materials (materials.set): the choices of Properties and Layers; the entities carry
+    // their layer and its material; on_params_edit reaches CAD with the hello
+    bool follows = false;
+    for (const auto& a : host_->actions()) follows = follows || (a.id == QLatin1String("materials") && a.on_params_edit);
+    QVERIFY(follows);
+    const auto l = doc_.addLayer({0, QStringLiteral("paint"), QColor(Qt::red), true, false, QStringLiteral("white")});
+    const auto ids = doc_.addEntities({document::make_entity(nf::Vec3{0, 0, 0})}, QStringLiteral("add"));
+    doc_.assignLayer(ids, l);
+    doc_.setMaterial(ids, QStringLiteral("glass"));
+    selection_.apply({{ids[0], {}}}, document::Selection::Mode::Replace);
+    QSignalSpy changed(&doc_, &document::Document::materialsChanged);
+    QSignalSpy finished(host_.get(), &plugins::PluginHost::finished);
+    QVERIFY(host_->run(QStringLiteral("materials")) > 0);
+    QVERIFY(waitFinished(finished));
+    QCOMPARE(finished.first().at(3).toString(), QStringLiteral("True|%1|white|glass").arg(l));
+    QCOMPARE(changed.count(), 1);
+    const auto offered = doc_.materials();
+    QCOMPARE(static_cast<int>(offered.size()), 2);  // the blank name is dropped
+    QCOMPARE(offered[0].name, QStringLiteral("glass"));
+    QCOMPARE(offered[0].kind, QStringLiteral("glass"));
+    QCOMPARE(offered[1].plugin, host_->manifest().id);
   }
 
   void pluginSetsOnlyTheFieldsOfBlocks() {

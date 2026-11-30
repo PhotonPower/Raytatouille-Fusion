@@ -16,8 +16,9 @@ enum class LayerContents;
 
 namespace nfcad::ui {
 
-/// Right dock: the layers with visibility (check box), name (editable), lock and colour
-/// (double-click the swatch). The current layer – where new objects go – is shown in bold;
+/// Right dock: the layers with visibility (check box), name (editable), lock, colour
+/// (double-click the swatch) and material (double-click: the material of the layer's objects
+/// without one of their own). The current layer – where new objects go – is shown in bold;
 /// buttons and the context menu add, delete and make a layer current and move the selection to
 /// the highlighted layer.
 class LayerPanel : public QWidget {
@@ -42,6 +43,7 @@ class LayerPanel : public QWidget {
   void onItemDoubleClicked(QTreeWidgetItem* item, int column);
   void showContextMenu(const QPoint& pos);
   void updateButtons();
+  void chooseMaterial(std::uint32_t layer);
 
   document::Document* doc_;
   document::Selection* selection_;

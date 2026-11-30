@@ -136,6 +136,9 @@ class MainWindow : public QMainWindow {
   /// Runs the actions plugins mark as following the node workflow (e.g. the Raytracer's drawing);
   /// `forced`: also report plugins that are busy (the Update drawing button)
   void followWorkflow(bool forced);
+  /// Runs the on_params_edit actions of the plugins in params_pending_ (e.g. the Path Tracer
+  /// publishes its materials); a busy plugin is tried again a little later.
+  void followParams();
   /// An opened document whose node workflow is an old socket graph (version 1): the Workflow
   /// plugin converts it into a model (Convert to model); the document is then modified and is
   /// saved as version 2. Without the plugin the editor says so and the graph stays as it is.
@@ -159,6 +162,8 @@ class MainWindow : public QMainWindow {
   /// shortly after an edit of the node workflow, an opened document or a plugin that became ready:
   /// followWorkflow (the plugins describe their blocks' dialogs, the Raytracer draws)
   QTimer* follow_timer_ = nullptr;
+  QTimer* params_timer_ = nullptr;  ///< runs the on_params_edit actions of params_pending_
+  QSet<QString> params_pending_;
   QMenu* plugins_menu_ = nullptr;
   QProgressBar* job_progress_ = nullptr;
   QToolButton* job_cancel_ = nullptr;

@@ -122,6 +122,11 @@ void MainWindow::connectPlugin(plugins::PluginHost* host) {
     // a plugin started after the document was opened describes its blocks too
     if (ready && follow_timer_ != nullptr && !doc_->workflow().isEmpty()) follow_timer_->start();
   });
+  connect(host, &plugins::PluginHost::readyChanged, this, [this, host](bool ready) {
+    if (!ready || params_timer_ == nullptr) return;  // e.g. the Path Tracer publishes its materials
+    params_pending_.insert(host->manifest().id);
+    params_timer_->start();
+  });
   connect(host, &plugins::PluginHost::logLine, this, [this, host](const QString& line) {
     plugin_log_->appendPlainText(QStringLiteral("[%1] %2").arg(host->manifest().id, line));
   });

@@ -255,19 +255,15 @@ class AddLayerCommand : public QUndoCommand {
 
 class ChangeLayerCommand : public QUndoCommand {
  public:
-  ChangeLayerCommand(Document* doc, const QString& text, const Layer& before, QString name, QColor color)
-      : QUndoCommand(text), doc_(doc), id_(before.id), old_name_(before.name), old_color_(before.color),
-        name_(std::move(name)), color_(std::move(color)) {}
-  void redo() override { doc_->changeLayer(id_, name_, color_); }
-  void undo() override { doc_->changeLayer(id_, old_name_, old_color_); }
+  ChangeLayerCommand(Document* doc, const QString& text, const Layer& before, const Layer& after)
+      : QUndoCommand(text), doc_(doc), before_(before), after_(after) {}
+  void redo() override { doc_->changeLayer(after_.id, after_.name, after_.color, after_.material); }
+  void undo() override { doc_->changeLayer(before_.id, before_.name, before_.color, before_.material); }
 
  private:
   Document* doc_;
-  LayerId id_;
-  QString old_name_;
-  QColor old_color_;
-  QString name_;
-  QColor color_;
+  Layer before_;
+  Layer after_;
 };
 
 class RemoveLayerCommand : public QUndoCommand {
@@ -508,6 +504,63 @@ void Document::setAttribute(EntityId id, const QString& key, const QVariant& val
   undo_.push(new AttributeCommand(this, id, e->attributes, after));
 }
 
+void Document::setMaterial(const std::vector<EntityId>& ids, const QString& material) {
+  const QString m = material.trimmed();
+  Edit edit;
+  for (EntityId id : ids) {
+    const Entity* e = entity(id);
+    if (e == nullptr) continue;
+    QVariantMap after = e->attributes;
+    after.remove(QStringLiteral("pt.material"));  // the Path Tracer's key before 1.4
+    if (m.isEmpty()) {
+      after.remove(kMaterialAttribute);
+    } else {
+      after.insert(kMaterialAttribute, m);
+    }
+    if (after != e->attributes) edit.attributes.emplace_back(id, std::move(after));
+  }
+  if (edit.empty()) return;
+  apply(std::move(edit), m.isEmpty() ? tr("Material by layer") : tr("Material %1").arg(m));
+}
+
+QString Document::materialOf(const Entity& e, bool* own) const {
+  QString m = e.attributes.value(kMaterialAttribute).toString().trimmed();
+  if (m.isEmpty()) m = e.attributes.value(QStringLiteral("pt.material")).toString().trimmed();
+  if (own != nullptr) *own = !m.isEmpty();
+  if (!m.isEmpty()) return m;
+  const Layer* l = layer(e.layer);
+  return l != nullptr ? l->material : QString();
+}
+
+std::vector<MaterialEntry> Document::materials() const {
+  std::map<QString, MaterialEntry> by_name;
+  for (const auto& [plugin, list] : plugin_materials_) {
+    for (const MaterialEntry& m : list) by_name.try_emplace(m.name, m);
+  }
+  std::vector<MaterialEntry> out;
+  out.reserve(by_name.size());
+  for (auto& [name, m] : by_name) out.push_back(std::move(m));
+  return out;
+}
+
+void Document::setPluginMaterials(const QString& plugin, std::vector<MaterialEntry> materials) {
+  for (MaterialEntry& m : materials) m.plugin = plugin;
+  const auto it = plugin_materials_.find(plugin);
+  const bool same = it != plugin_materials_.end() ? std::equal(it->second.begin(), it->second.end(),
+                                                                materials.begin(), materials.end(),
+                                                                [](const MaterialEntry& a, const MaterialEntry& b) {
+                                                                  return a.name == b.name && a.kind == b.kind;
+                                                                })
+                                                  : materials.empty();
+  if (same) return;
+  if (materials.empty()) {
+    plugin_materials_.erase(plugin);
+  } else {
+    plugin_materials_[plugin] = std::move(materials);
+  }
+  emit materialsChanged();
+}
+
 GroupId Document::insertGroup(Group g) {
   GroupId next = 1;
   for (const Group& o : groups_) next = std::max(next, o.id + 1);
@@ -602,6 +655,7 @@ void Document::setPluginParameters(const QString& plugin, const QJsonObject& val
     settings_dirty_ = true;
     emit modificationChanged(true);
   }
+  emit pluginParametersChanged(plugin);
 }
 
 void Document::setAllPluginParameters(const QJsonObject& all) { plugin_parameters_ = all; }
@@ -706,13 +760,26 @@ LayerId Document::addLayer(Layer layer) {
 void Document::renameLayer(LayerId id, const QString& name) {
   const Layer* l = layer(id);
   if (l == nullptr || l->name == name || name.isEmpty()) return;
-  undo_.push(new ChangeLayerCommand(this, tr("Rename layer"), *l, name, l->color));
+  Layer after = *l;
+  after.name = name;
+  undo_.push(new ChangeLayerCommand(this, tr("Rename layer"), *l, after));
 }
 
 void Document::setLayerColor(LayerId id, const QColor& color) {
   const Layer* l = layer(id);
   if (l == nullptr || l->color == color || !color.isValid()) return;
-  undo_.push(new ChangeLayerCommand(this, tr("Layer colour"), *l, l->name, color));
+  Layer after = *l;
+  after.color = color;
+  undo_.push(new ChangeLayerCommand(this, tr("Layer colour"), *l, after));
+}
+
+void Document::setLayerMaterial(LayerId id, const QString& material) {
+  const Layer* l = layer(id);
+  const QString m = material.trimmed();
+  if (l == nullptr || l->material == m) return;
+  Layer after = *l;
+  after.material = m;
+  undo_.push(new ChangeLayerCommand(this, tr("Layer material"), *l, after));
 }
 
 bool Document::removeLayer(LayerId id, LayerContents contents) {
@@ -796,12 +863,13 @@ void Document::eraseLayer(LayerId id) {
   emit layersChanged();
 }
 
-void Document::changeLayer(LayerId id, const QString& name, const QColor& color) {
+void Document::changeLayer(LayerId id, const QString& name, const QColor& color, const QString& material) {
   for (Layer& l : layers_) {
-    if (l.id != id || (l.name == name && l.color == color)) continue;
+    if (l.id != id || (l.name == name && l.color == color && l.material == material)) continue;
     const bool recolour = l.color != color;
     l.name = name;
     l.color = color;
+    l.material = material;
     if (recolour) touchLayer(id);
     emit layersChanged();
   }

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QWidget>
+#include <cstdint>
+#include <vector>
 
 class QLabel;
 class QPushButton;
@@ -14,8 +16,10 @@ class Selection;
 
 namespace nfcad::ui {
 
-/// Right dock: properties of the selection (docs/ui-concept.md). One item: name, layer and the
-/// geometric data from kernel::describe; several items: counts per type.
+/// Right dock: properties of the selection (docs/ui-concept.md). One item: name, layer, material
+/// and the geometric data from kernel::describe; several items: layer, material and counts per
+/// type. Layer and material are chosen in place (for every selected object at once); the
+/// material is one the plugins offer, a name typed in, or "By layer".
 class PropertyPanel : public QWidget {
   Q_OBJECT
  public:
@@ -25,6 +29,10 @@ class PropertyPanel : public QWidget {
   void refresh();
   void onItemChanged(QTreeWidgetItem* item, int column);
   void addAttribute();
+  /// The selected whole objects (not parts of them): what Layer and Material change.
+  [[nodiscard]] std::vector<std::uint64_t> wholeObjects() const;
+  void addLayerRow(const std::vector<std::uint64_t>& ids);
+  void addMaterialRow(const std::vector<std::uint64_t>& ids);
 
   document::Document* doc_;
   document::Selection* selection_;

@@ -65,10 +65,14 @@ std::vector<T> read_array(const QJsonValue& descriptor, const QString& dir) {
   return out;
 }
 
-QJsonObject entity_json(const document::Entity& e) {
+QJsonObject entity_json(const document::Document& doc, const document::Entity& e) {
+  const document::Layer* layer = doc.layer(e.layer);
   return {{"id", static_cast<qint64>(e.id)},
           {"name", e.name},
           {"group", static_cast<int>(e.group)},
+          {"layer", static_cast<int>(e.layer)},
+          // what an object without a material of its own takes (docs/plugin-api.md, "Materials")
+          {"layer_material", layer != nullptr ? layer->material : QString()},
           {"attributes", QJsonObject::fromVariantMap(e.attributes)},
           {"geometry", document::geometry_to_json(*e.geometry)}};
 }
@@ -279,7 +283,7 @@ void PluginHost::handle(const QJsonObject& msg) {
       QStringList types;
       for (const QJsonValue& t : o["block_types"].toArray()) types << t.toString();
       actions_.push_back({o["id"].toString(), o["label"].toString(), o["description"].toString(),
-                          o["on_workflow_edit"].toBool(), types});
+                          o["on_workflow_edit"].toBool(), types, o["on_params_edit"].toBool()});
     }
     params_ = msg["params"].toArray();
     blocks_ = msg["blocks"].toArray();
@@ -345,7 +349,7 @@ QJsonValue PluginHost::request(const QString& method, const QJsonObject& args) {
       for (const auto& [id, e] : doc_->entities()) ids.push_back(id);
     }
     for (EntityId id : ids) {
-      if (const document::Entity* e = doc_->entity(id)) out.append(entity_json(*e));
+      if (const document::Entity* e = doc_->entity(id)) out.append(entity_json(*doc_, *e));
     }
     return out;
   }
@@ -457,6 +461,16 @@ QJsonValue PluginHost::request(const QString& method, const QJsonObject& args) {
     doc_->setPluginParameters(manifest_.id, values);
     emit doc_->pluginParametersSet(manifest_.id);
     return true;
+  }
+  if (method == QLatin1String("materials.set")) {  // the names Properties and Layers offer
+    std::vector<document::MaterialEntry> list;
+    for (const QJsonValue& v : args["materials"].toArray()) {
+      const QJsonObject m = v.toObject();
+      const QString name = (v.isString() ? v.toString() : m["name"].toString()).trimmed();
+      if (!name.isEmpty()) list.push_back({name, m["kind"].toString(), manifest_.id});
+    }
+    doc_->setPluginMaterials(manifest_.id, std::move(list));
+    return static_cast<int>(doc_->materials().size());
   }
   if (method == QLatin1String("params.of")) {  // another plugin's parameters, as its panel holds them (read only)
     return doc_->pluginParameters(args["plugin"].toString());
@@ -758,6 +772,7 @@ bool PluginHost::provides(const QString& type) const {
 bool PluginHost::draws(const QString& type) const { return matches(manifest_.previews, type); }
 
 void PluginHost::onProcessFinished(int code, QProcess::ExitStatus status) {
+  doc_->setPluginMaterials(manifest_.id, {});  // what it offered is not resolved any more
   emit stopped();
   failPreviews(tr("the plugin %1 stopped").arg(manifest_.name));
   const bool was_ready = ready_;

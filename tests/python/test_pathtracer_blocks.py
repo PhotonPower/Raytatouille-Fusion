@@ -227,6 +227,10 @@ patterns = [{"id": "p1", "type": pt_blocks.PATTERN, "params": {"name": "zebra", 
 rows_p = pt_blocks.workflow_patterns(wf(nodes + patterns, links))
 assert [r["name"] for r in rows_p] == ["zebra", "tiles"] and rows_p[1]["pattern"]["image"].shape == (2, 2)
 assert pt_blocks.has_patterns(wf(patterns, [])) and not pt_blocks.has_patterns(wf(nodes, links))
+# the names offered to CAD's Properties and Layers, without computing the blocks
+offered = pt_blocks.material_names(wf(nodes + patterns + [{**patterns[0], "id": "p3", "muted": True}], links))
+assert offered == [("white block", "workflow block"), ("half metal", "workflow block"), ("zebra", "pattern"),
+                   ("tiles", "pattern"), ("copper", "workflow block")], offered     # p3 is muted
 zebra_model = [{**model[0], "attributes": {"pt.material": "zebra"}}] + model[1:]
 zebra_params = {**params, "workflow_patterns": rows_p}
 assert abs(up_light(zebra_model, zebra_params) / plain - 0.5) < 0.03      # half white block, half black

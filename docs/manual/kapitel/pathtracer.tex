@@ -238,25 +238,41 @@ Name & \gui{Kind} & Werte \\
 
 \subsection{Materialien zuweisen}
 
+Das Material ist eine Eigenschaft des Objekts, wie seine Ebene. Am einfachsten wählen Sie es im
+Dock \gui{Properties} (\autoref{sec:materialien-objekte}):
+
 \begin{schritte}
-  \item Wählen Sie Flächen oder Körper im Modell aus.
-  \item Schreiben Sie den Namen eines Materials der Tabelle in \gui{Material for the selection}
-    (Standard \code{white}).
-  \item Klicken Sie auf \gui{Selection: set material}.
+  \item Wählen Sie Flächen oder Körper im Modell aus -- eines oder viele.
+  \item Wählen Sie im Dock \gui{Properties} in der Zeile \gui{Material} einen Namen. Die Liste
+    enthält die Materialien der Tabelle und die Material- und Musterblöcke des Workflows; das
+    Plugin aktualisiert sie nach jeder Änderung der Tabelle oder des Workflows.
 \end{schritte}
 
-Das Plugin setzt auf jedem ausgewählten Objekt das Attribut \param{pt.material} auf den Namen;
-die Statuszeile meldet \enquote{\textit{n}\texttt{ object(s): material …}}. Objekte ohne eigenes
-Material erhalten das \gui{Material of the other objects} (Standard \code{white}). Sie können das
-Attribut auch im Dock \gui{Properties} ansehen und ändern. Da Objekte über den \emph{Namen} auf ein
-Material verweisen, wirkt eine Änderung der Tabellenzeile sofort auf alle Objekte mit diesem
-Material.
+Für viele gleichartige Teile geben Sie das Material der \emph{Ebene}: Doppelklick in die
+Spalte \gui{Material} des Docks \gui{Layers}. Objekte, die in \gui{Properties} auf \gui{By
+layer} stehen, nehmen dann das Material ihrer Ebene. Welches Material ein Objekt bekommt:
+
+\begin{enumerate}
+  \item sein eigenes (Attribut \param{material}),
+  \item sonst das seiner Ebene,
+  \item sonst das \gui{Material of the other objects} des Panels (Standard \code{white}).
+\end{enumerate}
+
+\gui{Show materials and sources} listet die Objekte mit ihrem Material; ein Material der Ebene
+steht dort mit dem Zusatz \enquote{(layer)}. Der bisherige Weg geht weiterhin: Namen in
+\gui{Material for the selection} schreiben und \gui{Selection: set material} klicken.
+\gui{Selection: no material, no source} nimmt das eigene Material wieder weg.
+
+Da Objekte und Ebenen über den \emph{Namen} auf ein Material verweisen, wirkt eine Änderung der
+Tabellenzeile sofort auf alle Objekte mit diesem Material. Dokumente vor Version~1.4 tragen das
+Material im Attribut \param{pt.material}; es gilt weiter, und eine neue Wahl in \gui{Properties}
+ersetzt es.
 
 \begin{warnung}
-Wenn Sie ein Material in der Tabelle umbenennen oder löschen, behalten die Objekte den alten
-Namen. Die nächste Rechnung bricht dann mit \enquote{\textit{Objekt}\texttt{: its material …
-is not in the table of materials}} ab. Weisen Sie das Material neu zu oder ergänzen Sie die
-Tabelle.
+Wenn Sie ein Material in der Tabelle umbenennen oder löschen, behalten Objekte und Ebenen den
+alten Namen. Die nächste Rechnung bricht dann mit \enquote{\textit{Objekt}\texttt{: its material
+… is not in the table of materials}} ab (bzw.\ \enquote{its layer's material}). Wählen Sie das
+Material neu oder ergänzen Sie die Tabelle.
 \end{warnung}
 
 \subsection{Materialien als Blöcke im Workflow}\label{sec:pt-materialbloecke}
@@ -401,7 +417,7 @@ die Rechnungen nicht mehr dazu: Die Rechnung bricht mit \enquote{\texttt{the run
 job}} ab, bis Sie einen neuen Job schreiben und rechnen lassen.
 
 Der Name eines Material-Blocks steht gleichberechtigt neben den Namen der Tabelle: Sie weisen ihn
-wie in \autoref{sec:pt-materialien} beschrieben über \gui{Material for the selection} zu. Ein Name
+wie in \autoref{sec:pt-materialien} beschrieben im Dock \gui{Properties} oder einer Ebene zu. Ein Name
 darf nur einmal vorkommen -- in der Tabelle oder in einem Block. Beim Rechnen liest das Plugin die
 Blöcke selbst aus dem Workflow; \gui{Run workflow} ist dafür nicht nötig. Stummgeschaltete
 Material-Blöcke zählen nicht; Blöcke in einer Gruppe zählen in ihrer aktiven Variante.
@@ -975,6 +991,7 @@ Meldung oder Beobachtung & Ursache und Abhilfe \\
 \texttt{The source … is not in the table of sources.} & Der Name in \gui{Source for the selection} steht nicht in der Tabelle. \\
 \texttt{no object is a source: …} & Kein Objekt verweist auf eine Quelle. Objekt auswählen, \gui{Selection: make it a source}. \\
 \textit{Objekt}\texttt{: its material … is not in the table of materials} & Material umbenannt oder gelöscht; neu zuweisen. \\
+\textit{Objekt}\texttt{: its layer's material … is not in the table of materials} & Das Material der Ebene (Dock \gui{Layers}) fehlt in der Tabelle; neu wählen oder die Tabelle ergänzen. \\
 \texttt{the default material … is not in the table of materials} & \gui{Material of the other objects} nennt kein Material der Tabelle. \\
 \texttt{sources need different, non-empty names} & Zwei Quellen heißen gleich oder eine hat keinen Namen. \\
 \texttt{source …: a surface already belongs to another source} & Eine Fläche darf nur zu einer Quelle gehören. \\

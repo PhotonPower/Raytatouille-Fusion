@@ -69,6 +69,7 @@ class PluginHost : public QObject {
     QString description;
     bool on_workflow_edit = false;  ///< also run quietly after an edit of the node workflow
     QStringList block_types;        ///< an action on one block of these types (its context menu)
+    bool on_params_edit = false;    ///< also run quietly after an edit of the plugin's parameters
   };
 
   PluginHost(Manifest manifest, document::Document* doc, document::Selection* selection,
