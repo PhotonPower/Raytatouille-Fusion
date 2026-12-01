@@ -7,6 +7,20 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [Unreleased]
 
 ### Added
+- **A further light source in the node workflow** (RTT-Fusion #176, design a; RTT-Fusion ≥ 0.10) –
+  the Raytracer's *Add light source* imports the system chosen under *Further light source* (e.g. a
+  heating laser with its own wavelengths, fields and paths) into the document's workflow with
+  `add_raytatouille`: its blocks get the prefix *Name* (default: from the file name) and
+  `rtt_source`, its source block keeps the system's glass catalogues. Every light source's system is
+  drawn in a group of its own ("… (workflow)", "… – <source> (workflow)", entities marked
+  `rtt.source`) and redrawn on its own when the workflow changes it; *Trace rays*, *Camera image*
+  and *Rays for the Path Tracer* take the paths of every source (a surface id both systems have is
+  looked up in the right one). *Remove light source* takes a source out again with its blocks,
+  connections, branches and the displays only it fed. *Workflow from system* keeps further sources;
+  *Optimise* writes back into the first system's blocks only; *Section → group* refuses a
+  further source's section (RTT-Fusion's `section_to_group` would put its tree into the first
+  system). The workflow engine's catalogue key covers every source. Refused cleanly without a
+  workflow, with an older RTT-Fusion or with a name in use. Manual: Raytracer chapter (further light sources), appendix, thermomechanics (both languages).
 - **Manual: thermomechanics of the sample** (both languages) – the blocks `hpfem.thermoelastic`
   (steady and modulated heating, a void, shrinkage, transparent layers) and `hpfem.bonded_part`,
   the height input of `rtt.mirror`, the heating path as a second light source and the camera noise

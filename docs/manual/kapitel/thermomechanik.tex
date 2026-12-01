@@ -113,9 +113,18 @@ Ein Raytatouille-System hat eine Lichtquelle mit einer Liste von Wellenlängen. 
 (etwa 808\,nm aus einer Faser) ist deshalb ein \emph{zweites System} im selben Workflow, mit eigener
 Quelle; Elemente, die beide Pfade nutzen (Dichroit, Objektiv), stehen in beiden Systemen. Ein
 Detektor in der Probenebene des Heizpfads liefert das Bild für \code{heating}. Licht verschiedener
-Quellen interferiert nicht, und jeder Detektor gehört zu einer Quelle. Das zweite System wird
-heute aus Python angelegt (RTT-Fusion \code{add\_raytatouille}); die Raytracer-Ansicht zeigt das
-erste System.
+Quellen interferiert nicht, und jeder Detektor gehört zu einer Quelle. Das zweite System kommt
+mit \gui{Add light source} des Raytracers in den Workflow (Datei unter \gui{Further light source},
+Abschnitt~\ref{sec:rt-lichtquellen}); seine Blöcke tragen ein Präfix, z.\,B. \code{heat\_}. Die
+Raytracer-Ansicht zeigt jedes System in einer eigenen Gruppe, \gui{Trace rays} und
+\gui{Camera image} nehmen die Strahlengänge beider Quellen. Der Detektor in der Probenebene des
+Heizpfads (etwa \code{heat\_sample}) wird mit dem Eingang \code{heating} verbunden.
+
+Die Strahlform legt die Systemdatei jeder Quelle nur zum Teil fest: Wellenlängen mit Gewichten,
+Feldpunkte, Objekt im Endlichen oder Unendlichen und Apertur (etwa die NA der Faser) sind je
+Quelle; die Gaußsche Beleuchtung (\gui{Gaussian illumination} der Workflow-Engine) gilt dagegen für
+alle Quellen eines Laufs. Eine Faser lässt sich daher nur näherungsweise abbilden: Feldpunkte
+(Objekthöhen) über dem Kern mit der NA als Apertur.
 
 \section{Rauschen der Kamera}\label{sec:tm-rauschen}
 \index{Kamerarauschen}
@@ -136,6 +145,6 @@ Simulation eine Aussage, ob sich ein Signal -- etwa das eines Lunkers -- vom Rau
     flüssig $\to$ fest (Verschiebungen brauchbar, Spannungen überschätzt).
   \item Durchsichtige Schichten: die Ausgänge des Blocks; zwei Reflexe im Messarm sind noch nicht
     modelliert.
-  \item Heizpfad: Strahlform je Quelle, die Faserquelle und Streulicht des Heizlasers auf der Kamera
-    fehlen noch.
+  \item Heizpfad: eine Gaußsche Beleuchtung je Quelle, eine Faserquelle als eigener Quelltyp
+    (gleichmäßig ausgeleuchteter Kern) und Streulicht des Heizlasers auf der Kamera fehlen noch.
 \end{itemize}
