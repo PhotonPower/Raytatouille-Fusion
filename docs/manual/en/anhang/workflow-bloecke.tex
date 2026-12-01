@@ -1122,7 +1122,9 @@ the previous block);
 
 Blocks of the plugin \plugin{Confocal microscopy} (\autoref{kap:konfokal}); they need raytatouille
 and RTT-Fusion with height maps. \block{confocal.objective} (output \code{objective}): parameters
-\param{file} (system of the objective), \param{catalogs} (empty: the \datei{.agf} next to it),
+\param{file} (system of the objective; empty: the copy in the workflow), \param{catalogs} (empty: the
+\datei{.agf} next to it), \param{system\_data} and \param{catalog\_data} (system and glass catalogues
+held by the workflow -- \gui{Set up confocal scan} stores them),
 \param{wavelength} (nm, 0: reference), \param{grid} (rays per pupil diameter, 121).
 \block{confocal.scan} (inputs \code{objective}, \code{sample} optional (the sample's topography); outputs
 \code{scan}, \code{topography}): \param{model} \code{local} or \code{rays}; topography \param{shape} with

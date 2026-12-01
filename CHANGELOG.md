@@ -20,6 +20,10 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   a block as `graph.socket_duplicate` and lets a model of data blocks only (the confocal and EHT
   set-ups on an empty workflow) run without a branch. The plugin tests now check the set-ups'
   workflows.
+- **A confocal document needed the objective's file** (#216): *Set up confocal scan* stores the
+  objective's system and its glass catalogues in the `confocal.objective` block (`system_data`,
+  `catalog_data`, the catalogues as RTT-Fusion's embedded sources hold them); the document computes
+  without the files, also on another computer. A file named in the block still comes first.
 - **Manual** (both languages): the bundled-plugins table lists all nine plugins with their current
   versions and requirements (it still said five); the Path Tracer chapter names its eight material
   blocks and says measured materials come as tabulated BSDFs; Chamfer surfaces is no longer

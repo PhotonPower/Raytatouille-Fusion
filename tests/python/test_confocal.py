@@ -285,6 +285,10 @@ with tempfile.TemporaryDirectory() as d:
     graph_io.model_from_dict({**model, "nodes": [n for n in model["nodes"] if n["type"] != "rtt.mirror"],
                               "links": model["links"]}, registry)
     assert_checkable(model, cf_blocks.node_types() + kli_blocks.node_types())
+    # the set-up stores the objective in the workflow: no file is named, the document computes without it
+    held = by_id["cf_objective"]["params"]
+    assert held["file"] == "" and held["system_data"] == SYSTEM and held["catalog_data"] == []
+
     try:
         plugin.set_up(Ctx(ctx.wf, {"objective": str(path)}))
         raise AssertionError("twice")
@@ -295,5 +299,29 @@ with tempfile.TemporaryDirectory() as d:
         raise AssertionError("no objective")
     except UserError as e:
         assert "Choose the objective" in str(e)
+
+# ---- an objective of glass held by the workflow with its catalogue: computes after the files are gone
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d) / "glass.rtt.json"
+    path.write_text(json.dumps(GLASS), encoding="utf-8")
+    (Path(d) / "test.agf").write_text(CATALOG, encoding="utf-8")
+    import cf_setup  # noqa: E402
+
+    held = cf_setup.embedded_objective(str(path))
+    assert [c["name"] for c in held["catalog_data"]] == ["TEST"] and held["system_data"] == GLASS
+    from_file = cf_blocks.objective({"file": str(path), "grid": 41})
+    file_pass = from_file.double_pass(0.0)
+assert not path.exists()
+for params in ({**held, "grid": 41}, {**held, "system_data": json.dumps(GLASS), "grid": 41}):
+    from_doc = cf_blocks.objective(params)
+    assert abs(from_doc.na - from_file.na) < 1e-12 and abs(from_doc.fwhm - from_file.fwhm) < 1e-12
+    assert abs(from_doc.double_pass(0.0) - file_pass) < 1e-9  # the rays use the held catalogue
+    again = co.Objective.from_dict(from_doc.to_dict())  # as the scan block gets it
+    assert abs(again.double_pass(0.0) - file_pass) < 1e-9
+try:
+    cf_setup.embedded_objective(str(path))
+    raise AssertionError("gone")
+except cf_setup.SetupError as e:
+    assert "Cannot read the objective" in str(e)
 
 print("confocal plugin: ok")
