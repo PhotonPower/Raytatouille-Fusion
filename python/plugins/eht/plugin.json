@@ -1,9 +1,9 @@
 {
   "id": "eht",
   "name": "Ellipso-height topometry",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "entry": "eht_plugin:EhtPlugin",
-  "requires": ["numpy", "rtt_fusion>=0.7.0 (rtt-fusion)"],
+  "requires": ["numpy", "rtt_fusion>=0.7.1 (rtt-fusion)"],
   "description": "Ellipso-height topometry (Leonhardt): a Linnik interferometer with oblique illumination and p/s z-scans – maps of the ellipsometric angles Ψ and Δ, the height as measured and corrected for the materials, the material map and the Ψ–Δ diagram. Local model of the sample's regions (thin films by Fresnel); the spatial coherence of the off-axis source narrows the envelope."
 }
