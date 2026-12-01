@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-01
+
 ### Fixed
 - **EHT with the reference mirror scanned** (RTT-Fusion #170): `eht.evaluate` takes the parameter
   `scanned` (sample / reference) like the white-light blocks – scanning the reference by +d acts
@@ -13,20 +15,26 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   reference mirror* of the white-light plugin sets it on the EHT evaluation too.
 
 ### Added
+- **White-light interferometry: scan a rigorous sample** – *Scan the sample* now also moves a
+  grating block (`fg.grating`, `hpfem.grating`) as the sample, with RTT-Fusion 0.8: the block moves
+  the surface it replaced, its solution is reused, so the scan costs what one of a mirror does; the
+  sample leaves the focus as in the instrument (scanning the reference keeps it sharp). The grating
+  blocks' `drive` input is in the block reference of both manuals.
+
 - **hp-FEM plugin: block `hpfem.thermoelastic`** – the thermoelastic deformation of a laser-heated
   sample (Linnik micro-dilatometer): steady, axisymmetric, a stack of layers; input the heating
   laser's irradiance on the sample (or a Gaussian spot), outputs the surface displacement as a
   height map, the temperature rise, the profiles and a report. Offered when RTT-Fusion has it
   (0.8, PhotonPower/RTT-Fusion#169) and hp-FEM computes it (0.7, PhotonPower/hp-FEM#257).
 
-## [1.5.1] - 2026-12-01
+### Changed
+- **Companion releases**: RTT-Fusion 0.8.0 (rigorous samples move, the block hpfem.thermoelastic,
+  interference with a replaced sample) and hp-FEM 0.7.0 (boundary heat flux, axisymmetric heat
+  conduction). New plugin versions: White-light interferometry 0.2.0 and Ellipso-height topometry
+  0.2.0 (both need RTT-Fusion 0.8.0), hp-FEM 0.6.0 (the thermoelastic block needs hp-FEM 0.7.0);
+  the others unchanged. Manual version 1.6.
 
-### Added
-- **White-light interferometry: scan a rigorous sample** – *Scan the sample* now also moves a
-  grating block (`fg.grating`, `hpfem.grating`) as the sample, with RTT-Fusion 0.8: the block moves
-  the surface it replaced, its solution is reused, so the scan costs what one of a mirror does; the
-  sample leaves the focus as in the instrument (scanning the reference keeps it sharp). The grating
-  blocks' `drive` input is in the block reference of both manuals.
+## [1.5.1] - 2026-12-01
 
 ### Added
 - **User manual in English**: `docs/manual/en/manual.pdf`, a complete translation of the German
