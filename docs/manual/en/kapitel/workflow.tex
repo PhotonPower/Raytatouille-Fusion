@@ -1,0 +1,1221 @@
+\chapter{The Node Workflow}\label{kap:workflow}\index{Node workflow}
+
+Many optical tasks cannot be solved with \emph{one} calculation method. A
+reflected-light microscope, for instance, consists of objectives and beam splitters that are calculated with rays,
+a sample at which the light is diffracted (a grating, a layer stack, a particle), and
+a camera near a focus, where rays fail and wave optics is needed. The
+\emph{node workflow} composes such a calculation from \emph{blocks}: each block is an
+optical element or an evaluation, connections show where the light goes, and each
+block is calculated by the kernel that handles it best.
+
+This chapter explains the idea, the editor in the \gui{Node workflow} window, the branches, groups and
+variants, checking and running with the \plugin{Workflow} plugin, the display windows and
+saving the results. All block types with their ports and parameters are listed in
+Appendix~\ref{kap:workflow-bloecke}.
+
+% ---------------------------------------------------------------------------
+\section{The Idea}\label{sec:workflow-idee}
+
+\subsection{Blocks, Ports and Connections}
+
+A workflow consists of:
+
+\begin{description}
+  \item[Blocks] (also called \emph{nodes}) – light sources, optical elements
+        (lens groups, mirrors, beam splitters, gratings, layer stacks, ideal lenses),
+        detectors or cameras, conversions, meta blocks (parameter studies, optimisation)
+        and display blocks. Each block has a \emph{type} (e.g.\ \block{rtt.section}),
+        an identifier (e.g.\ \code{objective}), a name and parameters.
+  \item[Ports] – the places where light enters or leaves a block,
+        e.g.\ \code{front} and \code{back} of a lens. A port is a reference surface of the
+        block and carries light in \emph{both} directions.
+  \item[Connections] – they connect two ports of two blocks.
+        A connection has no direction: the light can traverse it there and back
+        (for example to the sample and back from it).
+  \item[Data sockets] and \emph{links} – directed connections
+        for data that is not light: the image of a camera to a display, the
+        \emph{drive} of a meta block to a mirror, the results of a sweep to a
+        chart.
+  \item[Branches] – named light paths from a source via a sequence
+        of blocks to a detector. \emph{Exactly the branches are calculated}; a connection
+        that no branch uses carries no light (Section~\ref{sec:workflow-aeste}).
+\end{description}
+
+\begin{hinweis}
+Older workflows consisted only of directed sockets (inputs on the left, outputs on the right)
+without ports and branches. They can still be opened, checked and run. \gui{Workflow from
+system} of the ray tracer converts such a workflow into the new form with ports and branches and
+keeps your changes (positions, parameters, replaced and added blocks,
+connections, transports, your own branches). This chapter describes the new form; where the old one
+differs, this is noted.
+\end{hinweis}
+
+\subsection{Representations: Rays, Fields and Spectra}\label{sec:workflow-darstellungen}\index{Representation}
+
+Light can be transported over a connection in different \emph{representations}.
+Each has an identifying letter:
+
+\begin{referenz}{@{}>{\bfseries}p{0.06\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}X@{}}
+\toprule
+\textbf{} & \textbf{Representation} & \textbf{Content} \\
+\midrule
+\endhead
+R & Rays & Ray bundle with position, direction and optical path length (and thus phase);
+  the fastest representation. Lenses, mirrors and beam splitters of an optical system
+  (\block{rtt.*}) always calculate with rays. \\
+H & Hybrid field & Field without a grid (amplitude and phase with their derivatives), calculated
+  with \emph{Fieldtracing}; for foci, diffraction and interference. \\
+S & Plane-wave spectrum & the light as a sum of plane waves: a sampled
+  angular spectrum (a bounded beam) or individual waves or diffraction orders. Gratings,
+  layer stacks and scatterers act exactly on each plane wave, and between parallel
+  planes free propagation is exact (just a phase per wave). \\
+G & Grid field & Field values on a grid. \\
+T & Table & Scattering matrix or Jones table per order over wavelength and
+  direction of incidence. \\
+P & Radiometric & Rays without phase (incoherent only). \\
+\bottomrule
+\end{referenz}
+
+Currently \textbf{R} can be calculated and – if the Python package \code{fieldtracing}
+is installed in the plugin environment – \textbf{H} and \textbf{S}. G, T and P are already known to the
+planner; in the transport menu they are greyed out (Section~\ref{sec:workflow-transport}),
+and a connection that is fixed to one of them in an older document reports an error when checking
+or running.
+
+Normally the \emph{transport} of a connection is set to \code{auto}: the \emph{planner}
+chooses for each connection and direction the most favourable representation that both ends can
+accept, and where a block needs a different representation, it plans a conversion
+(e.g.\ R $\to$ H). \code{auto} never chooses P as long as a representation with phase is possible.
+You can also set the transport to a fixed value (Section~\ref{sec:workflow-transport}), such as
+\code{H} for the connection into a camera near a focus or \code{S} between two gratings.
+
+\paragraph{When is S used?}\index{Plane-wave spectrum}
+A spectrum of plane waves pays off between blocks that calculate in the spectrum anyway. These
+blocks take S \emph{natively}, i.e.\ without conversion at their input:
+
+\begin{itemize}
+  \item the grating \block{fg.grating} and the layer stack \block{fg.stack}: each wave on its own through
+        FourierGrating; each diffraction order continues as a spectrum of its own,
+  \item a condensed group (\gui{Condensed (plane-wave tables)},
+        Section~\ref{sec:workflow-gruppen}),
+  \item the scatterer \block{fusion.particle}: the spectrum at the input, the backscattered
+        far field as a spectrum at the output,
+  \item the detectors \block{optics.detector} and \block{rtt.detector}: the image as the sum of the
+        waves on the pixels,
+  \item \block{fusion.convert} with \param{to}~=~\code{S}.
+\end{itemize}
+
+\code{auto} chooses S between two blocks that both take S natively as soon as the light leaving
+the first one is a spectrum: behind a \block{fusion.convert} with \param{to}~=~\code{S},
+behind a connection fixed to \code{S}, or behind a grating, stack,
+condensed group or scatterer that has received a spectrum. The whole chain of
+native blocks behind it thus stays at S. From rays, by contrast, \code{auto} does not create a spectrum
+by itself (R $\to$ S goes via a field and can yield very many waves); workflows without a
+spectrum therefore keep their plan. You start S by setting a transport to \code{S}
+or inserting a \block{fusion.convert}, typically
+\begin{itemize}
+  \item between two gratings or a grating and a stack: no round trip via a field
+        at each block, the chain is as accurate as FourierGrating with both gratings in one
+        structure;
+  \item between focus and scatterer or between scatterer and camera: no rays
+        in between;
+  \item into a camera near a focus: the sum of the waves is there the Debye integral without
+        its approximation (far from the focus the detector itself goes via H).
+\end{itemize}
+
+If a spectrum arrives on a connection set to \code{auto} (for example from a
+\block{fusion.convert} or a grating that received a spectrum), it remains a spectrum if
+the next block takes S natively. Before all other blocks the execution converts:
+rays become a spectrum via a field (R $\to$ H $\to$ S), a field via the
+PFT\footnote{Fourier transform by stationary phase (Fieldtracing).} or an FFT (H $\to$
+S); a spectrum becomes a field again before a block that takes fields (S $\to$ H), and before a
+block that takes only rays, rays (S $\to$ H $\to$ R). Lenses and mirrors of a system
+therefore never take S. What a spectrum costs: many waves per ray (often thousands), for gratings
+one FourierGrating solution per wave -- for wide bundles \param{field\_transfer}~=~%
+\code{interpolated} helps.
+
+\paragraph{Automatic wave optics near a focus.} If
+\gui{Wave optics near a focus (automatic)} is switched on in the panel of the Workflow plugin (default), a detector on a
+connection set to \code{auto} checks whether the rays cross or focus near it. If so,
+it calculates with fields from the last surface on, as if the connection were set to H; otherwise it stays
+with rays. A connection fixed to R, H or S keeps its setting.
+
+\paragraph{What was used?}\label{sec:workflow-verwendet}
+After a run, a connection set to \code{auto} shows what it actually carried if this
+differs from the plan: \textbf{R$\to$H} means planned R, calculated as a field (detector near a
+focus); \textbf{R$\to$S} would mean planned R, but a spectrum flowed -- since \code{auto}
+plans S by itself behind a spectrum, this practically no longer occurs. The tooltip names in the line \gui{last run} the
+representation, the conversions on the way and the reason, e.g.\
+\code{last run: S (R$\to$H$\to$S) – lens gave rays; spectra on the link; Camera takes them as
+they are} -- this also for a fixed transport. \enquote{takes them as they are} means: the
+block calculates natively with this representation; otherwise it says \enquote{converted to rays at the
+port of …}. The display remains as long as the result of the block at the end of the connection is up to
+date, and falls back to the planned representation as soon as it becomes outdated.
+
+\paragraph{Spectrum notices.} The conversions check their validity and report
+deviations as warnings: \code{exec.spectrum\_cut} (part of the power fell out of the spectrum,
+mostly evanescent waves; the message names the fraction) and \code{exec.spectrum\_rays} (a
+spectrum became rays although the bundle is not large compared with the wavelength or
+diffraction orders overlap -- the rays then lose their interference). After the run, the
+affected connection or block carries a warning sign (triangle with exclamation mark) next to the
+representation, the tooltip carries the messages; the status bar names the first, the plugin log all of them
+(Section~\ref{sec:workflow-fehler}).
+
+\subsection{Who Calculates?}
+
+The workflow is checked and run by the bundled \plugin{Workflow} plugin, the
+\emph{workflow engine}\index{Workflow engine}. It knows no kernel itself. The
+blocks are brought along by the plugins that can calculate them:
+
+\begin{itemize}
+  \item the \plugin{Raytracer} the Raytatouille blocks \block{rtt.*} (sections of an
+        optical system, beam splitters, mirrors, detectors, new parts),
+  \item \plugin{FourierGrating} the grating \block{fg.grating} and the layer stack
+        \block{fg.stack},
+  \item the workflow engine itself the general blocks: ideal optical elements
+        (\block{optics.*}), conversions, meta and display blocks.
+\end{itemize}
+
+The engine asks the other plugins for their block types, takes them into its library
+and has each block calculated in the process of its plugin. If a plugin is missing, its block remains in the document with
+all its data; the check reports \code{graph.provider\_missing}
+(Section~\ref{sec:workflow-anbieter}).
+
+\subsection{What Is Calculated?}\label{sec:workflow-was}
+
+Similar to the viewer nodes in Blender, \gui{Run workflow} calculates only what a
+\emph{display block} is to show – and everything before it. Cameras and meta blocks deliver
+no results of their own: only a \block{display.image} on a camera, a
+\block{display.plot} on a meta block or a \block{display.beam} as a probe on any
+light output makes their result visible. Without a display block, \gui{Run workflow} reports
+\gui{Nothing to show: …} (Section~\ref{sec:workflow-fehler}).
+
+Results of earlier runs are kept. If you change a parameter, the next
+run calculates only the changed block and everything behind it (Section~\ref{sec:workflow-status}).
+
+\subsection{How Is a Workflow Created?}\label{sec:workflow-entstehen}
+
+A workflow is created by a plugin; an empty document has none. The usual ways:
+
+\begin{description}
+  \item[From an optical system] Load a system in the ray tracer (\gui{Load system}) and
+        choose \gui{Workflow from system}. Each assembly (e.g.\ an objective), each
+        beam splitter and each detector becomes a block with all its data, and each path of the
+        system becomes a branch. Chapter~\ref{kap:raytracer}.
+  \item[New without a file] \gui{New Raytatouille system} (Raytracer) creates a source with
+        default settings (mm/\si{\micro\metre}, d line, entrance pupil 4~mm, one
+        field point on the axis), a stop, a detector and the branch \code{main}.
+        In between you insert parts from the library (Section~\ref{sec:workflow-beispiel}).
+\end{description}
+
+You then extend the workflow in the editor: add, replace and group blocks,
+change parameters, record branches. The workflow is saved with the document in the
+\datei{.rttf} file.
+
+\paragraph{Old documents.}\label{sec:workflow-alte-form} Older versions and scripts
+saved the workflow as a graph of sockets (version~1). If you open such a
+document, the Workflow plugin immediately converts it into a model (\gui{Convert to model}, reported in the
+status bar); the light paths of the graph become the branches. Gratings in transmission that
+are chained there with \code{out} $\to$ \code{in} continue via their rear port
+\code{back\_out}. The document then counts as modified and is written as a model when saving;
+the conversion can be undone like an editing step. If the
+Workflow plugin or RTT-Fusion 0.5.1 or later is missing from the plugin environment, the editor shows a notice instead of the
+blocks and leaves the graph unchanged; after the installation, open the
+document again or choose \gui{Convert to model}. Raytatouille Fusion no longer writes
+version~1.
+
+% ---------------------------------------------------------------------------
+\section{The \enquote{Node workflow} Window}\label{sec:workflow-fenster}
+
+The editor sits in the \gui{Node workflow} dock (bottom). It opens by itself as soon as a
+plugin creates a workflow or a document with a workflow is opened, and can be shown and hidden with
+\menu{View,Node workflow}. Like any dock, you can detach it, drag it onto a
+second screen or dock it at another side.
+
+The dock is divided in two (the dividing line can be moved):
+
+\begin{itemize}
+  \item on the left the \emph{canvas} with the blocks and connections,
+  \item on the right the \gui{Branches} list with the branches and below it \gui{Steps} with the
+        steps of the selected branch (Section~\ref{sec:workflow-aeste}). For workflows in
+        the old form this part is missing.
+\end{itemize}
+
+Above the canvas is \gui{Update drawing}: all running plugins that follow the workflow
+immediately bring their representation up to the state of the workflow – the ray tracer draws the
+optical system as CAD bodies –, as otherwise happens shortly after each change in the editor. Useful after
+opening a document whose workflow has not yet been drawn.
+
+While a workflow is running, the dock is called \gui{Node workflow – running}.
+
+\subsection{What a Block Looks Like}\label{sec:workflow-blockbild}
+
+A block is a rectangle with a coloured header. The colour shows the
+\emph{category}\index{Category} of the block type:
+
+\begin{referenz}{@{}p{0.22\linewidth}p{0.2\linewidth}X@{}}
+\toprule
+\textbf{Category} & \textbf{Colour} & \textbf{Examples} \\
+\midrule
+\endhead
+\code{source} & green & Source of a system, collimated beam \\
+\code{domain} & blue & Lens group, mirror, interface, layer stack, group \\
+\code{splitter} & violet & Beam splitter, grating \\
+\code{detector} & orange & Detector, camera \\
+\code{conversion} & grey & Conversion between representations \\
+\code{data} & turquoise & Data sources \\
+\code{analysis} & ochre & Camera image, display blocks \\
+\code{meta}, \code{group} & dark grey & Sweep, repetitions, optimisation; groups \\
+\bottomrule
+\end{referenz}
+
+Further features:
+
+\begin{itemize}
+  \item \textbf{Title}: the name of the block (without a name, its identifier), shortened if too long.
+  \item \textbf{Ports} (yellow-orange dots) for light: on the left the ports through which the light enters on
+        a branch's first visit, on the right the others. \textbf{Data sockets}
+        (blue dots) are on the left (inputs) or right (outputs). Next to each dot is
+        its name; the tooltip names the kind and accepted representations or data type.
+  \item \textbf{State} (circle at top left): a green tick \checkmark{} (\gui{Up to date:
+        kept from the last run}) or a red cross $\times$ (\gui{Out of date: computed again
+        at the next run}); see Section~\ref{sec:workflow-status}.
+  \item \textbf{Conversions}: if the planner plans a conversion in this block, the sign
+        $\rightleftarrows$ appears at the top right; the tooltip lists the conversions under
+        \gui{planned conversions:} (\code{R $\to$ H: …}).
+  \item \textbf{Problems}: a block with an error from the last check has a
+        \emph{red frame}; the tooltip names code and message.
+  \item \textbf{Running}: the block currently being calculated has a light-blue frame and the suffix
+        \gui{– running …}.
+  \item \textbf{Muted}: a muted block has a grey header and the suffix
+        \gui{(muted)} (Section~\ref{sec:workflow-bloecke-bearbeiten}).
+\end{itemize}
+
+The tooltip of a block shows \textit{identifier}~\code{–}~\textit{type} in the first line and
+below it its simple parameters as \code{name = value}.
+
+\subsection{What Connections Look Like}
+
+\begin{itemize}
+  \item Light connections are yellow-orange, data links blue. If a connection runs
+        backwards (the light comes back, e.g.\ from a mirror), it is drawn as an arc
+        below the blocks.
+  \item In the middle of a connection there is a tag for each direction that a branch uses:
+        an arrow $\blacktriangleright$ or $\blacktriangleleft$ (as on the
+        screen; the tag above the band applies to the direction named first, the one below
+        to the other) and the representation – the planned one, e.g.\ \code{R}, or a fixed
+        transport with an asterisk, e.g.\ \code{H*}. If the last run used something other than
+        planned, both are shown: \code{R$\to$H} or \code{R$\to$S}
+        (Section~\ref{sec:workflow-verwendet}). A warning sign (triangle with exclamation mark)
+        after it: the conversion into or out of a spectrum has reported something.
+  \item The tooltip names both directions with block names, e.g.\
+        \code{Objective A $\to$ Sample: H,} \code{transport fixed H}, and \code{no branch} for an
+        unused direction; after a run also \code{last run: …} with the conversions and
+        the spectrum notices.
+  \item A connection with a problem is dashed red.
+  \item Fixed transports are drawn slightly thicker than \code{auto}.
+  \item The connections of the highlighted branch are thicker and light blue; the tags of the
+        used direction take on this colour.
+\end{itemize}
+
+After a change the last plan remains visible, but \emph{grey}: it is outdated until
+\gui{Check workflow} renews it; the tooltip carries the suffix \gui{(planned before the last
+edit – Check workflow renews it)}.
+
+% ---------------------------------------------------------------------------
+\section{Navigating in the Editor}\label{sec:workflow-navigation}
+
+You operate the canvas like the CAD views. Keyboard shortcuts act as long as the editor
+has the focus (click into it once), and then do \emph{not} act on the CAD views.
+
+\begin{referenz}{@{}p{0.34\linewidth}X@{}}
+\toprule
+\textbf{Action} & \textbf{Mouse / keys} \\
+\midrule
+\endhead
+Pan & \maus{middle-drag}, \maus{right-drag},
+  \keys{Alt} + \maus{left-drag}; trackpad: \maus{two-finger swipe} \\
+Zoom at the mouse pointer & \maus{mouse wheel}; trackpad: \maus{pinch} or \keys{Ctrl} +
+  \maus{two-finger swipe} \\
+Show all & \keys{Z} \keys{E} (in sequence), \keys{Home}, \maus{double-click with the
+  middle mouse button}, trackpad: \maus{two-finger double-tap}; context menu
+  \gui{Show all} \\
+Show selection & \keys{Z} \keys{S}; context menu \gui{Zoom selected} (without selection: everything) \\
+Select blocks & \maus{click} on a block; \maus{drag a rectangle} with the left
+  mouse button on an empty area \\
+Move block & \maus{drag the block by its header or body} \\
+Context menu & \maus{right-click without moving} \\
+Leave group & \keys{Esc} or click on the location display at the top left \\
+Cancel recording a branch & \keys{Esc} \\
+\bottomrule
+\end{referenz}
+
+A right-click during which the mouse is moved only pans and opens no menu. The zoom
+ranges from 0.05 times to 8 times.
+
+% ---------------------------------------------------------------------------
+\section{Editing Blocks}\label{sec:workflow-bloecke-bearbeiten}
+
+\subsection{Adding a Block}
+
+\begin{schritte}
+  \item Right-click on an empty spot of the canvas.
+  \item \gui{Add block} opens a submenu per category (\code{analysis}, \code{conversion},
+        \code{data}, \code{detector}, \code{domain}, \code{meta}, \code{source},
+        \code{splitter}); it contains the block types with their identifier, and the tooltip
+        describes the type. Blocks of other plugins appear here as soon as \gui{Check workflow}
+        has run once. Only types that this installation can calculate are offered
+        (plus the types the workflow already contains); planned types without a calculator and
+        blocks of plugins that are not loaded are missing from the list.
+  \item Choose a type. The block appears at the spot of the right-click, with the
+        default values of its parameters. Its identifier is the last part of the type, e.g.\
+        \code{image} for \block{display.image}, on repetition \code{image\_2},
+        \code{image\_3} etc.
+\end{schritte}
+
+\subsection{Moving, Arranging, Deleting}
+
+You move blocks with the mouse; the position is saved with the workflow.
+\gui{Arrange} (context menu of the canvas) rearranges all blocks of the current level in
+columns: in the new form a block stands in the column of the first step in which a branch
+reaches it. An imported workflow without positions is arranged this way automatically when it is
+first displayed.
+
+\gui{Delete block} (context menu of the block) deletes the block with its connections and links.
+Branches that ran through it remain; the check then reports them as faulty until you
+delete them or record them again.
+
+\subsection{Muting}
+
+\gui{Mute (bypass)} in the context menu mutes a block, \gui{Unmute} switches it on again. A
+muted block lets light pass unchanged and delivers nothing at its data outputs. For
+Raytatouille blocks, paths or branches on which a muted block lies are taken out of the
+calculation; the log names them (\code{… left out (muted block on it)}).
+
+\subsection{Replacing a Block}\label{sec:workflow-ersetzen}
+
+\gui{Replace with} exchanges a block for another type and \emph{keeps its
+connections}. The submenu lists only types for which this is possible: each connected port
+moves to the port of the same name, otherwise to the only port of the new type. Meta and
+analysis blocks are not offered. The steps of the branches are rewritten to the new ports;
+data links for which the new type has no socket are dropped.
+
+Example: you replace the sample mirror of a Linnik interferometer with a grating
+\block{fg.grating} – the port \code{front} stays connected, and the branches now run via the grating.
+If a block of another kind replaces a Raytatouille block, it keeps its element and
+passes, so that the ray tracer continues to draw it.
+
+\subsection{Plugin Actions on Blocks}
+
+Some plugins offer commands for certain block types. They appear in the block's context menu
+below \gui{Parameters…}, e.g.:
+
+\begin{itemize}
+  \item \gui{Section $\to$ group} (Raytracer) on an \block{rtt.section}: turns a
+        section of a system into a group with one block per element
+        (Section~\ref{sec:workflow-gruppen}).
+  \item \gui{Store panel configuration in block} and \gui{Load block configuration into panel}
+        (FourierGrating) on \block{fg.grating} and \block{fg.stack}
+        (Chapter~\ref{kap:fouriergrating}).
+  \item \gui{Store job in block} and \gui{Load block job into panel} (hp-FEM) on
+        \block{hpfem.grating} (Chapter~\ref{kap:hpfem}).
+\end{itemize}
+
+These commands run as normal plugin jobs (Section~\ref{sec:plugin-jobs}) and are one
+undo step.
+
+% ---------------------------------------------------------------------------
+\section{Connecting}\label{sec:workflow-verbinden}
+
+\subsection{Connecting Two Ports}
+
+Drag with the left mouse button from a port to a port of another block. While
+dragging, a dashed line follows the mouse. If you release over the target port, the
+connection is created. Rules:
+
+\begin{itemize}
+  \item A port has at most \emph{one} connection. If one of the two ports is already in use,
+        nothing happens. Branching and merging happen in blocks (beam splitters).
+  \item A port cannot be connected to a data socket.
+  \item If you drag a port onto a \emph{display block} (e.g.\ \block{display.beam}),
+        no connection is created but an \emph{observer link}: the display shows the light
+        leaving this port; an output may feed several links.
+\end{itemize}
+
+\subsection{Connecting Data}
+
+Data sockets remain directed: drag from an output to an input (or
+vice versa). Both must be of the same kind; two inputs or two outputs cannot be
+connected. An input accepts only \emph{one} link. Typical data links:
+
+\begin{itemize}
+  \item \code{image} of a detector $\to$ \code{in} of a \block{display.image},
+  \item \code{results} of a meta block $\to$ \code{in} of a \block{display.plot},
+  \item \code{drive} of a meta block $\to$ \code{drive} of a mirror, section or
+        beam splitter (displacement along the surface normal, like a piezo phase shifter)
+        or $\to$ \code{pose} of a block (change of position),
+  \item the output to be observed (e.g.\ \code{camera.image}) $\to$ \code{observe} of the
+        meta block.
+\end{itemize}
+
+For this, every block with a position – sources, optical elements, beam splitters, detectors – has the
+data input \code{pose} (six values: displacement \code{dx}, \code{dy}, \code{dz} in mm and
+rotation \code{rx}, \code{ry}, \code{rz} in rad).
+
+\subsection{Deleting a Connection}
+
+Right-click on the connection $\to$ \gui{Delete connection}, for a data link
+\gui{Delete link}. Connections can also be clicked with the mouse (they are highlighted
+in white); the hit zone is wider than the line.
+
+\subsection{Setting the Transport}\label{sec:workflow-transport}\index{Transport}
+
+Right-clicking on a connection of two ports offers three submenus:
+
+\begin{itemize}
+  \item \gui{Transport (both directions)} – for both directions,
+  \item \gui{Transport} \textit{A}~$\to$~\textit{B} – only for the direction from block A to B,
+  \item \gui{Transport} \textit{B}~$\to$~\textit{A} – only for the opposite direction.
+\end{itemize}
+
+Each offers \gui{auto – the planner chooses}, \gui{R – rays}, \gui{H – fields (hybrid,
+Fieldtracing)}, \gui{S – plane-wave spectra}, \gui{G – gridded fields}, \gui{T – tables (Jones,
+S-matrix)} and \gui{P – radiometric (no phase)}; the current transport is ticked. For a
+link of the old form the submenu is simply called \gui{Transport}. \code{auto} leaves the choice to the
+planner; any other letter fixes the representation (tag with an asterisk, e.g.\ \code{S*}).
+Greyed out is what your installation cannot calculate; the tooltip says why: H and S
+need \code{fieldtracing}, G, T and P are not yet calculated on connections. Which
+representations are available is entered into the document by \gui{Check workflow}.
+
+\begin{tipp}
+Two gratings (or a grating and a stack) in a row: set the connection between them
+to \code{S}. The spectrum passes from grating to grating without a detour via a field; before the next
+lens the execution converts into rays by itself. Whether and how it was converted is shown after
+the run by the tooltip of the connections (\gui{last run}).
+\end{tipp}
+
+\begin{tipp}
+For a diffraction-limited image near a focus (pupil or focus camera), set the
+connection into the camera to \code{H} and choose a small
+\gui{Image window (half width, mm)} in the Workflow panel, e.g.\ 0.05. Usually, however, it is sufficient to leave the connection at
+\code{auto} and have \gui{Wave optics near a focus (automatic)} switched on.
+\end{tipp}
+
+% ---------------------------------------------------------------------------
+\section{Branches}\label{sec:workflow-aeste}\index{Branch}
+
+A \emph{branch} is a named light path: from a source through a sequence of blocks to
+a detector. Each step names the block, the port through which the light enters, and the
+port through which it leaves it. A mirror is left through the same port through which the
+light came; a beam splitter through the port of the desired direction. \emph{Only the branches are
+calculated} – connections alone do not yet determine a light path. \gui{Workflow from system} creates
+one branch per path of the optical system.
+
+\subsection{The \enquote{Branches} List}
+
+To the right of the canvas:
+
+\begin{description}
+  \item[\gui{Branches}] all branches of the current level (tooltip: \gui{Exactly these branches are
+        computed. Select one to highlight it.}). A click highlights the branch: its blocks
+        get a light-blue frame, its connections become light blue.
+  \item[\gui{Steps}] the steps of the selected branch, one per line
+        \textit{block}\code{:}~\textit{port~in}~$\to$~\textit{port~out}, possibly with the
+        channel in square brackets; $\cdot$ stands for \enquote{none} (the source has no
+        input, the detector no output).
+  \item[\gui{New branch}] starts recording a branch (during recording the button is called
+        \gui{Cancel}).
+  \item[\gui{Delete}] deletes the highlighted branch.
+\end{description}
+
+Inside a group, \gui{Inside:} with the name of the group appears above the list, and the
+list shows the \emph{inner} branches of the group.
+
+\subsection{Recording a Branch}\label{sec:workflow-ast-aufnehmen}
+
+\begin{schritte}
+  \item Click \gui{New branch} (or \gui{New branch…} in the context menu of the
+        canvas). Below the list the notice \gui{New branch: click the
+        port of a source the light leaves by (Esc cancels)} appears.
+  \item Click the port of the \emph{source} through which the light leaves it.
+  \item For each following block in turn, click the port through which the light
+        \emph{leaves} it (notice: \gui{Click the port the light leaves the next block by, or the
+        detector (Esc cancels)}). The next block is always the one at the other end of the connection
+        of the port last chosen; clicks on other blocks are ignored. For a mirror
+        you therefore click the port through which the light came in.
+  \item Finally, click the \emph{detector} (the block or its port). The notice now
+        reads \gui{The branch reaches a detector}.
+  \item The \gui{New branch} dialog asks for the \gui{Name of the branch:} (suggestion
+        \code{branch 1}, \code{branch 2}, …). The name must be unique.
+\end{schritte}
+
+The recorded part is highlighted in yellow during recording. \keys{Esc} or
+\gui{Cancel} cancel. If the branch leads through a group, the inner branch of the
+group that matches the two ports is entered automatically.
+
+\subsection{Channels of a Step}\label{sec:workflow-kanaele}
+
+A step can carry a \emph{channel}, which says more precisely how the light passes through the block.
+Double-click the step in \gui{Steps}; the \gui{Channel of the step} dialog offers
+suggestions, but you can also type freely:
+
+\begin{itemize}
+  \item \gui{(none)} – no channel,
+  \item for a group: the inner branches that match the ports of the step,
+  \item for a Raytatouille block: \code{ghost:}\textit{surface} – a \emph{ghost image}
+        that is reflected at this surface (an odd number of surfaces leaves the block
+        through the port through which the light came, an even number through the other),
+  \item any text, e.g.\ a diffraction order.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Groups and Variants}\label{sec:workflow-gruppen}\index{Group}\index{Variant}
+
+A \emph{group} combines several blocks into one – such as the lenses of an objective. Towards
+the outside it has the ports via which connections lead into it; inside it has branches of its own.
+A group can have several \emph{variants} between which you switch, e.g.\ a
+real objective and an ideal lens.
+
+\subsection{Forming a Group}
+
+\begin{schritte}
+  \item Select the blocks (drag a rectangle or click them).
+  \item Right-click on one of the blocks $\to$ \gui{Group selected blocks…}.
+  \item Enter the \gui{Name of the group:} in the \gui{Group} dialog (suggestion
+        \code{Group}).
+\end{schritte}
+
+Connections across the border of the group become exported ports
+(\textit{block}\code{.}\textit{port}), each piece of a branch inside the group becomes an
+inner branch, and the step through the group names it as a channel. The grouping is refused – with
+a reason in a message box – if
+
+\begin{itemize}
+  \item the selection is empty (\gui{Select blocks of a model first.}),
+  \item a source or a detector is included (\gui{… is a source or a detector: branches
+        begin and end outside a group.}),
+  \item a data link crosses the border (\gui{The data link … crosses the group's border; group
+        the blocks it joins too, or remove it.}),
+  \item a branch does not enter and leave the group via connections.
+\end{itemize}
+
+\subsection{Entering a Group}
+
+A double-click on a group (or \gui{Open group}) shows its interior. At the top left is the
+location display, e.g.\ \code{Workflow $\blacktriangleright$ Objective (real)  – Esc: back}, with
+the name of the group and the active variant in parentheses. \keys{Esc}, a click on the
+location display or \gui{Back out of the group} (context menu of the canvas) lead one level
+back. Groups can be nested.
+
+A branch highlighted outside continues inside: on entering, the inner branch
+named by its step through the group is highlighted; on leaving, the outer one again.
+
+\subsection{Variants}
+
+The \gui{Variant} submenu in the context menu of a group lists the variants; a tick
+marks the active one. A click makes another variant active.
+
+\begin{description}
+  \item[\gui{New variant…}] copies the active variant under a new name (dialog
+        \gui{New variant}, \gui{A copy of "…", named:}, suggestion \textit{name}~\code{copy})
+        and makes the copy active. In it you then replace, for example, the lens group with an
+        ideal lens.
+  \item[\gui{Rename variant…}] renames the active variant; an empty or already used name
+        is refused with \gui{The name is empty or taken.}
+  \item[\gui{Delete variant "…"}] deletes the active variant; the last one always remains.
+\end{description}
+
+All variants must present the same ports and parameters to the outside, otherwise the check reports
+\code{graph.group\_ports} or \code{graph.group\_params}.
+
+\subsection{Condensing and Ungrouping}
+
+\gui{Condensed (plane-wave tables)} (tick) calculates a group not block by block, but
+as one block that applies a table over incident plane waves per inner branch. This
+pays off for laterally invariant groups such as layer stacks or plates; a group
+whose effect depends on the point of incidence (a lens) or that mixes s and p polarisation cannot
+be condensed this way (error \code{exec.condense} when running).
+
+\gui{Ungroup} dissolves the group and puts its blocks back on the outer level.
+
+\subsection{Turning a Section into a Group}
+
+An imported Raytatouille section (\block{rtt.section}) often contains several elements of an
+assembly, e.g.\ all lenses of an objective. \gui{Section $\to$ group} in the context menu (from the
+Raytracer) turns it into a group with one block per element (lens group, stop …), each
+with its data and its part of each pass; the passes of the section become the inner
+branches. The light remains the same. The command is one undo step.
+
+% ---------------------------------------------------------------------------
+\section{Block Parameters}\label{sec:workflow-parameter}
+
+A double-click on a block (except groups and display blocks) or \gui{Parameters…} in the
+context menu opens the dialog \gui{Parameters of} \textit{name}. It is divided into \emph{tabs}:
+first \gui{Overview}, an overview image of the block
+(Section~\ref{sec:workflow-uebersicht}), then the parameters of the block type
+(Appendix~\ref{kap:workflow-bloecke}) and – for blocks with data of their own – the fields that the
+responsible plugin describes for this block.
+
+\begin{itemize}
+  \item The \gui{Block} tab contains the parameters of the type. If a block has data fields
+        (e.g.\ an imported Raytatouille block), there follows one tab
+        per element or group of data – radii, conic constants, apertures,
+        positions of the surfaces, glasses, interactions. Lengths are in mm, angles in degrees; a
+        quantity that is \enquote{variable} in the optimisation appears as a checkbox.
+  \item The source of a system shows the system settings (wavelengths, fields, aperture,
+        object).
+  \item The unit is given in parentheses after the label, e.g.\ \gui{focal\_length (mm)}.
+  \item You type numbers with a decimal point; lists and points as comma-separated
+        numbers (\gui{comma-separated numbers}), e.g.\ \code{0, 0, 1}; files with \gui{…}.
+  \item The tooltip of a field describes the parameter.
+\end{itemize}
+
+With \gui{OK} \emph{only the values that you have changed are written}. A value with more
+digits than the dialog shows is thus preserved exactly as long as you do not touch it. If
+a block has no parameters, the dialog shows \gui{This block has no parameters.}
+
+Internal data parameters (e.g.\ the stored system of a source) are not shown by the dialog.
+
+\subsection{The Overview}\label{sec:workflow-uebersicht}\index{Overview image}\index{Overview}
+
+The first tab, \gui{Overview}, shows the block's partial model as a drawing: to scale, with
+axes in mm or µm, glass and material colours with legend, dimensions and notes below the
+image. It is drawn with the values that are \emph{in the dialog} – including those that you have not yet
+applied with \gui{OK}. This way you see what a change of radius, thickness or
+layer sequence does before you apply it.
+
+\begin{description}
+  \item[Raytatouille blocks] (\block{rtt.section}, \block{rtt.mirror}, \block{rtt.splitter},
+        \block{rtt.detector}, \block{rtt.part.*}): the meridional section (y–z plane, $z$ to the
+        right) of the block's elements. Each lens appears as a closed outline of its
+        glass parts from the exact sags of the surfaces over their apertures, coloured by glass;
+        the legend names the glass and its refractive index at the reference wavelength. Cemented elements
+        show one area per glass. Mirrors, ideal lenses (with arrowheads and $f$), beam splitters
+        (dashed) and detectors (blue) appear as a profile, a stop as marks next to
+        its opening with its diameter, the optical axis dash-dotted. For a
+        section, a fan of parallel rays runs along the block's first pass. For
+        a single lens the notes give radii, thickness and diameter; dimensioned is the
+        centre thickness or the length from the first to the last vertex. The coordinates are those
+        of the assembly in which the block lies.
+  \item[Source] (\block{rtt.source}): the whole system in meridional section, without rays, with
+        wavelengths and number of field points.
+  \item[FourierGrating blocks] (\block{fg.grating}, \block{fg.stack}): the cross-section of the
+        configuration in the x–y plane (µm) over two periods: substrate at the bottom, the layers from
+        bottom to top, superstrate at the top, each area in the colour of its material (legend with
+        $n$ or $n + \mathrm{i}k$ or the name of the model). Rectangular, sinusoidal, triangular and
+        sampled profiles are drawn exactly, 2D layers (\code{polygon2d},
+        \code{contour2d}) in section at the height of their first inclusion, unknown layer types
+        (\code{cad}, \code{json}) hatched with their name. On the right the layer thicknesses are
+        dimensioned, at the top the period $\Lambda$; an arrow shows the incidence ($\lambda$, $\theta$, possibly
+        $\psi$, TE/TM), for a grating the zeroth reflected and transmitted
+        orders dashed. If thickness and width are very different, the axes are scaled differently
+        (note below the image). A grating that holds only a Jones table appears as a
+        sample plane with its orders.
+  \item[Ideal optics] (\block{optics.*}, drawn by the Workflow plugin): lenses as a symbol with
+        focal points and $f$, detectors as a plane with size and incoming light, the
+        collimated source as a ray bundle, mirrors with a hatched back, beam splitters
+        dashed, interfaces with both refractive indices; the particle
+        (\block{fusion.particle}) as a circle in µm.
+  \item[All other blocks] (e.g.\ display, meta and conversion blocks) show their
+        \emph{schematic}: the block with its light ports (in on the left, out on the right),
+        data sockets, type, description and the first parameter values.
+\end{description}
+
+\paragraph{Updating.} The image is drawn as soon as the tab is visible, and
+again about 0.7~seconds after the last change of a value in the dialog; \gui{Update} draws
+immediately. While the plugin is calculating, \gui{computing the overview…} is shown at the top right; the
+previous image remains until then. The plugin is started for this if it is not yet running
+(the first time this can take a few seconds). For the session, the dialog remembers whether you
+last closed it on the overview or on a parameter tab, and opens the
+next one the same way; on a parameter tab nothing is drawn until you choose the overview.
+
+\paragraph{Copying or saving the image.} The context menu of the image offers \gui{Copy image}
+(to the clipboard) and \gui{Save image…} (PNG at double resolution).
+
+\paragraph{If no image comes.} If a plugin cannot draw the block, its reason is shown in
+red above the schematic, e.g.\ \gui{the Raytracer's overview needs the Python package raytatouille}
+or \gui{… holds no FourierGrating configuration (Store panel configuration in block, or name a
+configuration file)}. If the glass catalogues of a system are missing, the geometry is drawn
+anyway; the notice \gui{glasses unknown (…) – geometry only, no rays} names the reason
+(glass catalogues: Section~\ref{sec:workflow-eingebettet}). The image is tied to the dialog;
+if you close it before the response arrives, the response is discarded.
+
+\begin{hinweis}
+After each change in the editor, the application calls the plugins that follow the
+workflow after about 0.6~seconds, provided they are running and have nothing to do. The ray tracer thus uses
+\gui{Follow the workflow} to redraw its system in the CAD model when radii, positions etc.\ have
+changed. A half-entered value simply waits for the next change.
+\end{hinweis}
+
+\begin{hinweis}
+Every change in the node editor itself (blocks, connections, parameters, branches, groups) is an
+undo step (\enquote{Edit node workflow}); moving a block counts once,
+on release. The runs of plugins that have changed the workflow (e.g.\
+\gui{Workflow from system}, \gui{Section $\to$ group}, an optimisation) can also be
+undone: \menu{Edit,Undo} resets the workflow to the state before that run.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------
+\section{The Workflow Plugin}\label{sec:workflow-plugin}
+
+Checking and running are done with the \plugin{Workflow} plugin (plugin dock, Plugins menu or
+tool column). It has two actions and a panel with the image settings.
+
+\subsection{The Settings in the Panel}\label{sec:workflow-panel}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}X@{}}
+\toprule
+\textbf{Field} & \textbf{Default} & \textbf{Meaning} \\
+\midrule
+\endhead
+\gui{Rays per field and wavelength} & 20000 (7 … 500000) & Number of rays per field point
+  and wavelength for the sources of the workflow (coherent image). The rays lie on a
+  hexapolar grid; the number of rings $r$ is chosen whose $1 + 3r(r+1)$ rays come closest to the
+  value. The memory requirement grows with rays $\times$ events, because each
+  ray path is recorded. \\
+\gui{Pixels (long side)} & 512 (16 … 4096) & Number of pixels of the images on the long side. \\
+\gui{Image window (half width, mm)} & 0 & Half width of the image window of all
+  Raytatouille detectors; 0: each detector with its own size. For a focus that is
+  calculated as a field, a small window, e.g.\ 0.05~mm. \\
+\gui{Gaussian illumination (w / pupil radius)} & 0 (0 … 10) & 0: uniform illumination
+  (a sharply bounded bundle whose Fresnel diffraction a field connection shows); otherwise a
+  Gaussian profile with this ratio of waist radius to pupil radius, e.g.\ 0.5 for a
+  laser beam. \\
+\gui{Wave optics near a focus (automatic)} & on & Detectors on connections set to \code{auto}
+  calculate with fields near a focus or a caustic (Section~\ref{sec:workflow-darstellungen}).
+  Needs \code{fieldtracing}. \\
+\gui{Field accuracy $\varepsilon$ (H links)} & 0.02 (0.001 … 0.2) & Permitted error of a
+  field propagation (connection set to H), relative to the peak amplitude. Fieldtracing chooses the
+  most favourable method within this limit; near a focus 0.05 often allows
+  Debye (seconds) instead of Rayleigh–Sommerfeld (minutes to hours). The log names method and
+  error. \\
+\bottomrule
+\end{referenz}
+
+These settings belong to the document. If you change one of them, all results that depend on
+it count as outdated.
+
+\subsection{Check workflow}\label{sec:workflow-pruefen}
+
+\gui{Check workflow} (\enquote{Check the node workflow and mark problems; the plan per link})
+checks the workflow without calculating:
+
+\begin{enumerate}
+  \item It asks the other plugins for their block types and adds them to the library
+        (\gui{Add block}).
+  \item It takes over the glass catalogues from the Raytracer panel and stores files named by blocks
+        in the blocks (Section~\ref{sec:workflow-eingebettet}).
+  \item It checks blocks, ports, connections, branches, groups and variants. For every (non-muted)
+        block that this installation cannot calculate, there is the
+        warning \code{check.no\_evaluator}.
+  \item If everything is free of errors, the workflow is \enquote{unrolled} along the branches, and the
+        planner chooses the representation for each connection and direction.
+  \item It determines which blocks still have up-to-date results (ticks and crosses).
+\end{enumerate}
+
+Afterwards, problems are marked in the editor (red frames, red dashed connections, tooltips),
+and the connections show the new plan. The plugin log lists each message as
+\textit{severity}\code{:}~\textit{code}~\code{–}~\textit{message}~\code{(}\textit{location}\code{)},
+and the status bar summarises:
+
+\begin{lstlisting}
+Workflow: workflow: 0 error(s), 1 warning(s); planned RH, 2 conversion(s)
+\end{lstlisting}
+
+If the document has no workflow, the action reports \gui{No node workflow yet – a plugin makes
+one (Raytracer: Workflow from system, New Raytatouille system).}
+
+\subsection{Run workflow}\label{sec:workflow-ausfuehren}
+
+\gui{Run workflow} (\enquote{Compute what the display blocks of the node workflow show: camera
+images, sweep curves, beam probes; links set to H as fields}) calculates:
+
+\begin{enumerate}
+  \item As when checking, block catalogues are fetched and files embedded. If the workflow has
+        errors, the run stops: \gui{The workflow has errors – Check workflow marks them:
+        …}.
+  \item All display blocks are calculated in turn, each with everything before it;
+        shared blocks only once. The progress is shown in the status bar
+        (\code{display:}~\textit{name}, then per path, field point, wavelength and value), and the
+        block currently being calculated has a light-blue frame.
+  \item A display whose saved result matches the current state is
+        skipped (\code{(unchanged)}).
+  \item Each display becomes a result in the new run
+        \code{Workflow}~\textit{system name} (or \code{Workflow run}) – visible in the
+        \gui{Results} dock and in the display's window (Section~\ref{sec:workflow-anzeigen}).
+  \item The blocks get their state, the connections, where applicable, the representation actually
+        used (\code{R$\to$H}).
+\end{enumerate}
+
+At the end the status bar reports what was calculated, e.g.\
+\code{Workflow: workflow: Pupil camera, Image (unchanged)}. If nothing was calculated, it says
+\code{workflow: nothing computed –} and the first reason (\code{(and n more in the log)}).
+Warnings, such as too few pixels for a small focus, are appended as \code{– warning: …}.
+
+\paragraph{Cancelling.} \gui{Cancel} or \keys{Esc} take effect between the calculation steps
+(path, field point, wavelength, value). Displays already finished keep their result.
+
+\begin{tipp}
+A camera image stays black if the light focuses into less than one pixel. The log
+then suggests switching on \gui{Wave optics near a focus} or setting the connection into the camera
+to H and choosing a small image window. If an image covers too few pixel centres,
+the warning names the size of the spot and a suitable \gui{Image window} – or recommends increasing the
+\gui{Pixels}.
+\end{tipp}
+
+% ---------------------------------------------------------------------------
+\section{Status Indicators and Cache}\label{sec:workflow-status}\index{Cache}
+
+The workflow engine keeps the intermediate results of earlier runs (up to about 1~GB; the
+oldest drop out first, with a note in the plugin log). Each result is stored under a
+\emph{stamp}: a checksum of block type, parameters, transports,
+panel settings, glass catalogues and the stamps of everything before it. An
+identical stamp means an identical result.
+
+\begin{itemize}
+  \item \textbf{Green tick} \checkmark{} on a block: its result is up to date and will
+        not be recalculated at the next run.
+  \item \textbf{Red cross} $\times$: the result is outdated and will be
+        recalculated at the next run.
+  \item No circle: there is no state (yet) for this block, e.g.\ before the first
+        check.
+\end{itemize}
+
+A change in the editor immediately colours the changed block and \emph{everything behind it} red: along
+the branches, via data links and the inner dependencies of the blocks. An exception is the
+\code{drive} output of a meta block: it passes nothing on between runs. The next
+run calculates only the red blocks; \gui{Check workflow} and every run report the state afresh.
+
+\begin{hinweis}
+The cache lives in the process of the Workflow plugin. If the plugin is restarted
+(\menu{Plugins,Reload plugins}, new interpreter), it is empty. The results of the displays
+themselves, however, are saved in the document (Section~\ref{sec:workflow-gespeichert}); an
+unchanged display therefore still counts as up to date.
+\end{hinweis}
+
+\paragraph{Recalculating.} \gui{Recompute} in the context menu of a block recalculates this block and
+everything behind it, up to the displays that depend on it – even if they count as up to date.
+The saved and the cached result are discarded in the process. You need this
+if something outside the workflow has changed that the stamp does not capture: above
+all a new version of a plugin or of RTT-Fusion that fixes a bug. A document
+saved with the old version would otherwise go on showing the old result. If no
+display depends on the block, the status bar says so, and nothing is calculated.
+
+% ---------------------------------------------------------------------------
+\section{Display Windows}\label{sec:workflow-anzeigen}\index{Display block}
+
+Each display block has a window of its own. A \emph{double-click} on the block or
+\gui{Show window} in the context menu opens it; you then reach the parameters of the display block
+via \gui{Parameters…} in the context menu. The window opens floating with the title
+\gui{Display:}~\textit{name}; drag its title bar to one side of the main window to
+dock it. It always shows the latest result of this display.
+
+\begin{description}
+  \item[\block{display.image}] shows an image – the result of a detector or a
+        camera – like the Image window
+        (Section~\ref{sec:image-fenster}): axes in mm, colour bar, \gui{log}, reading values,
+        zooming, panning.
+  \item[\block{display.plot}] shows curves like the Plot dock (Section~\ref{sec:plot-dock}):
+        on a meta block the measured quantity over the varied parameter, on an image its
+        middle row and column, on numbers their values over the index.
+  \item[\block{display.beam}] is a \emph{probe}: it shows the light at any
+        output as an image of the intensity on the port plane (the plane through the centroid of the
+        light, perpendicular to its mean direction) – rays as a coherent ray image,
+        fields as a field image. The window encloses the light with a margin (parameter
+        \param{margin}).
+\end{description}
+
+The results of the displays also appear in the \gui{Results} dock (in the run created by the workflow run), but
+do not open the general Image window or Plot dock.
+
+\subsection{Parameter Studies with Meta Blocks}\label{sec:workflow-meta}
+
+Meta blocks repeat the part of the workflow before an output with changed parameters and
+collect the results:
+
+\begin{description}
+  \item[\block{meta.sweep}] one parameter over a list of values (wavelength, tilt,
+        defocus, path difference …),
+  \item[\block{meta.replicates}] repetitions with replicate values (e.g.\ random numbers);
+        the collected images are averaged,
+  \item[\block{meta.optimise}] one parameter within limits until a measured quantity of the
+        result reaches its maximum or minimum.
+\end{description}
+
+You specify the parameter as \code{Block.Parameter} or \code{Block.Parameter[i]} (e.g.\
+\code{mirror.point[0]}), the collected output as \code{Block.Socket} (e.g.\
+\code{camera.image}). Instead, you can also wire the meta block: \code{drive} into
+the \code{drive} input of a mirror, section or beam splitter (the block moves
+along its surface normal by the value in mm – a piezo phase shifter) or into the
+\code{pose} input of a block (component \param{component}), and the output to be observed into
+\code{observe}. The measured quantities of an image are \code{peak} (maximum), \code{centre} (mean of the
+$3 \times 3$ central pixels) and \code{power} (sum). Connect \code{results} to a
+\block{display.plot} to see the result. Thanks to the cache, each repetition calculates only what
+lies behind the changed block.
+
+\subsection{Actuators}\label{sec:workflow-aktuatoren}\index{Actuator}
+
+A \block{fusion.actuator} represents a stage of the setup: a translation stage under the
+exposure head, a rotary mount, a focus drive. It has \emph{one} value
+(\param{value}), and this moves everything that belongs to the stage:
+
+\begin{itemize}
+  \item \param{parameter} names a free parameter of the Raytatouille system (e.g.\
+        \code{DX}). The actuator sets it to its value, within the range
+        (\code{min}, \code{max}) that the parameter line of the system specifies. All elements whose
+        position uses the parameter follow, as do expressions such as \code{Z\_G2 = Z\_G1 + DP}.
+  \item \param{moves} names the blocks carried by the stage, with the component of their position, e.g.\
+        \code{E1.dx, G1.dx, G2.dx, E2.dx}. Each is shifted by (value $-$ \param{zero}), with
+        \code{*factor} by a multiple of it. The actuator takes rotations (\code{rx}, \code{ry}, \code{rz})
+        in degrees if \param{unit} is \code{deg}. \param{zero} is the setting at
+        which the carried blocks stand where the model places them, for the grating spacing
+        therefore the nominal value.
+\end{itemize}
+
+A grating that has replaced a Raytatouille element otherwise stands where the system places the element.
+If an actuator carries it, it keeps its own position (\code{keep\_pose}) so that the
+movement counts only once. The actuator changes only the calculation, not the model: the
+parameter in the system keeps its value, and \param{value} applies as long as the actuator is not
+muted. The ray tracer's drawing shows the elements in the setting of the actuators.
+
+A meta block can drive an actuator: \code{drive} of the meta block into the input
+\code{drive} of the actuator. The value of the meta block is added to \param{value}, and after the
+run the actuator is back at \param{value}.
+
+\begin{hinweis}
+The example \datei{belichtungskopf\_frobsy\_fg-4.rttf} has actuators for the head (X, Y,
+rotation; they carry the gratings G1 and G2 with their faces E1 and E2), the grating spacing (carries
+G2 and E2) and the focus drives of substrate, FrObSy and NPMM.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------
+\section{Saved Results}\label{sec:workflow-gespeichert}
+
+When saving, the application also writes the \emph{latest result of each display window} –
+camera images, pupil images, sweep curves, tables, bars – into the
+\datei{.rttf} file (section \code{results}, Appendix~\ref{kap:dateiformat}), each with the
+stamp of what it was calculated from. After opening
+
+\begin{itemize}
+  \item these results are in the run \gui{Saved results} and in the windows of their
+        display blocks,
+  \item a display whose stamp still matches the workflow and its settings counts
+        as up to date (green tick), and \gui{Run workflow} does not recalculate it
+        (\code{(unchanged)} in the status bar),
+  \item a display is recalculated as soon as something it depends on has changed.
+\end{itemize}
+
+The intermediate results (ray bundles, fields) are \emph{not} saved. A run with new
+results marks the document as modified.
+
+% ---------------------------------------------------------------------------
+\section{Embedded Files and Glass Catalogues}\label{sec:workflow-eingebettet}\index{Glass catalogue}
+
+A document should calculate on any computer – even without the files from which it was created.
+Therefore \gui{Check workflow} and \gui{Run workflow} store files named by blocks
+\emph{in the blocks} and clear the paths:
+
+\begin{itemize}
+  \item for \block{fg.grating} the Jones table (\param{table} $\to$ \param{table\_data}) and the
+        FourierGrating configuration (\param{fouriergrating} $\to$ \param{config}),
+  \item for \block{fg.stack} the configuration of the stack.
+\end{itemize}
+
+The log names each stored file. If a named file cannot be read and the
+block holds no copy, this is a warning (\code{graph.file\_unreadable}): the block only calculates
+once the file has been readable here. STEP files of CAD layers in a
+FourierGrating configuration remain outside (\code{graph.file\_external}).
+
+\subsection{Glass Catalogues}
+
+Raytatouille systems need glass catalogues (\datei{*.agf}) for real glasses. The \emph{one} place
+for them is the \gui{Glass catalogues} field in the panel of the ray tracer. On every check and run,
+the workflow engine takes over
+
+\begin{itemize}
+  \item the files listed there (a file without a folder is searched for next to the system file or
+        in the folder of the Raytracer plugin) and
+  \item all \datei{*.agf} next to the system file and in its subfolder \datei{catalogs}
+\end{itemize}
+
+into the source of the system (\param{rtt\_catalogs}) and stores their content in the document
+(\param{rtt\_catalog\_data}). Afterwards the \datei{.rttf} file calculates even without the
+\datei{.agf} files – in the workflow as well as in the Raytracer panel, which uses the
+stored catalogues if the file is missing. A catalogue that cannot be read does not stop the
+run: log and status bar name the catalogue, the missing glasses and the remedy.
+
+% ---------------------------------------------------------------------------
+\section{Blocks of Other Plugins}\label{sec:workflow-anbieter}
+
+The workflow records for each block type which plugin (identifier and version) provides it.
+If such a plugin does not start or is not installed, the block remains in the document with all its data;
+the check marks it red with
+
+\begin{lstlisting}
+graph.provider_missing: block type 'fg.grating' comes from the plugin fg
+(version 0.1.0), which is not available – the block keeps its data;
+install or start the plugin
+\end{lstlisting}
+
+Install or start the plugin (\menu{Plugins,Reload plugins}) and check again.
+A plugin that crashes during a calculation only makes its own block fail.
+
+A detector on whose path a block of another plugin lies (e.g.\ a grating sample)
+is calculated by the workflow engine itself, which reaches both plugins.
+
+\begin{hinweis}
+A workflow from the time before the blocks held their data themselves cannot be
+calculated; \gui{Run workflow} reports \gui{This workflow holds no Raytatouille system data (made
+before they were kept): run Workflow from system once in the Raytracer plugin, then Run workflow
+again.} Load the system in the ray tracer and choose \gui{Workflow from system} once.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------
+\section{Example: A New System with a Camera}\label{sec:workflow-beispiel}
+
+The following example builds a small workflow from scratch. It needs the ray tracer and a
+set-up Python environment.
+
+\begin{schritte}
+  \item New document (\keys{Ctrl+N}). In the plugin dock, choose the \plugin{Raytracer} and
+        click \gui{New Raytatouille system}. The \gui{Node workflow} window opens with
+        a source, a stop, a detector and the branch \code{main}.
+  \item Double-click on the source: check wavelengths, field points and aperture and change them
+        if necessary.
+  \item Right-click on the empty area $\to$ \gui{Add block} $\to$ \code{domain} $\to$
+        \block{rtt.part.lens}. Double-click on the lens and enter position, radii, thickness and
+        glass in the dialog.
+  \item Delete the connection between stop and detector (right-click $\to$
+        \gui{Delete connection}) and reconnect: stop $\to$ \code{front} of the lens,
+        \code{back} of the lens $\to$ detector.
+  \item Delete the old branch \code{main} and record a new one
+        (Section~\ref{sec:workflow-ast-aufnehmen}): port of the source, port through which the
+        light leaves the stop, \code{back} of the lens, detector.
+  \item \gui{Add block} $\to$ \code{analysis} $\to$ \block{display.image}. Connect the output
+        \code{image} of the detector to the input \code{in} of the display.
+  \item In the \plugin{Workflow} plugin, click \gui{Check workflow}. Errors are marked red;
+        the log names them.
+  \item Click \gui{Run workflow}. Then double-click on the display: the
+        \gui{Display: image} window shows the image.
+  \item Change a parameter of the lens: lens, detector and display turn red. A new run
+        calculates only these.
+\end{schritte}
+
+In parallel, the ray tracer draws the system in the CAD model and updates the drawing after
+every change.
+
+% ---------------------------------------------------------------------------
+\section{Messages and Errors}\label{sec:workflow-fehler}
+
+The check reports problems with a code, a message and the location (block, port, connection
+or branch). \emph{Errors} (error) prevent calculation, \emph{warnings} (warning) do not.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.4\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Code} & \textbf{Meaning and remedy} \\
+\midrule
+\endhead
+\multicolumn{2}{@{}l}{\textit{Blocks and links}} \\
+\code{graph.node\_type\_unknown} & Unknown block type. Plugin missing or too old. \\
+\code{graph.provider\_missing} & The type comes from a plugin that is not available
+  (Section~\ref{sec:workflow-anbieter}). \\
+\code{check.no\_evaluator} & Warning: there is no calculator for the block type in this
+  installation (planned type, or its plugin is not loaded). A run that needs the block
+  stops with \code{exec.no\_evaluator}; load the plugin or remove the block. \\
+\code{graph.param\_unknown} & A parameter does not belong to the block type. \\
+\code{graph.socket\_unknown} & A link names a socket that the block does not have. \\
+\code{graph.link\_direction} & A link does not run from an output to an input. \\
+\code{graph.kind\_mismatch} & Light socket connected to data socket. \\
+\code{graph.data\_type\_mismatch} & The data types of the two ends do not match. \\
+\code{graph.no\_common\_representation} & The two ends have no common
+  representation. \\
+\code{graph.transport\_unsupported} & The fixed transport is not accepted by both
+  ends. \\
+\code{graph.input\_multiple} & Several links into one input; use a combining
+  block. \\
+\code{graph.cycle} & Feedback loop; meta blocks exist for this purpose. \\
+\code{graph.detector\_unconnected} & Warning: detector without light. \\
+\multicolumn{2}{@{}l}{\textit{Ports, connections and branches}} \\
+\code{graph.port\_unknown} & A connection names a port that the block does not have. \\
+\code{graph.port\_links} & Several connections on one port. \\
+\code{graph.port\_facing} & The connected ports do not face each other. \\
+\code{graph.port\_behind} & One port lies behind the other. \\
+\code{graph.port\_medium} & Different media lie outside the two ports. \\
+\code{graph.port\_aperture} & Warning: the apertures do not overlap. \\
+\code{graph.port\_near\_field} & Warning: ports very close to each other; evanescent fields are
+  not transferred. \\
+\code{graph.port\_tilt} & Warning: fields between tilted planes are resampled
+  geometrically. \\
+\code{graph.no\_branch} & The model has no branch, or none ends at a detector. \\
+\code{graph.branch\_duplicate} & Two branches with the same name or the same steps. \\
+\code{graph.branch\_impossible} & A step is not possible like this (e.g.\ without a connection,
+  not from source to detector). \\
+\code{graph.branch\_backend} & No path of the system matches the step through a
+  Raytatouille block, or a ghost image does not match the ports. \\
+\code{graph.observer\_ambiguous} & An observed output is traversed by several branches;
+  name the branch. \\
+\multicolumn{2}{@{}l}{\textit{Groups}} \\
+\code{graph.group\_variant} & The active variant does not exist. \\
+\code{graph.group\_ports}, \code{graph.group\_params} & Variants export
+  different ports or parameters. \\
+\code{graph.group\_branch} & A step names an inner branch that the group does not have. \\
+\multicolumn{2}{@{}l}{\textit{Files}} \\
+\code{graph.file\_unreadable} & Warning: a named file or a glass catalogue is not
+  readable and not stored. \\
+\code{graph.file\_external} & Warning: a CAD layer of a FourierGrating configuration
+  remains an external file. \\
+\multicolumn{2}{@{}l}{\textit{Planner}} \\
+\code{plan.representation\_unavailable} & The fixed transport cannot be calculated yet
+  (available e.g.\ only R or RH). \\
+\code{plan.no\_representation} & No permissible representation for a connection. \\
+\code{plan.no\_operator} & No conversion between the planned representations. \\
+\code{plan.incoherent\_merge} & Warning: paths without phase add up as intensities. \\
+\code{plan.paths\_truncated} & Warning: too many paths; the enumeration was stopped. \\
+\code{plan.no\_output} & Warning: no detector and no evaluation for which planning is
+  possible. \\
+\multicolumn{2}{@{}l}{\textit{When running}} \\
+\code{exec.transport\_unsupported} & The fixed transport comes only in a later stage
+  (G, T, P); usually \code{fieldtracing} is missing for H or S. \\
+\code{exec.no\_evaluator} & There is no calculator for the block type (planned type, or
+  plugin or package missing); \gui{Check workflow} warns about this with \code{check.no\_evaluator}. \\
+\code{exec.convert\_unsupported} & A \block{fusion.convert} is to convert into a representation
+  that this version does not yet calculate (G, P), or \code{fieldtracing} is missing for R, H or S. \\
+\code{exec.spectrum\_cut} & Warning: part of the power fell out of a spectrum (fraction in the
+  message), mostly evanescent waves at an interface or a tilted plane, or
+  waves that do not reach a block. Harmless for small fractions; otherwise check the aperture or
+  the plane. Marks the connection or the block (warning sign). \\
+\code{exec.spectrum\_rays} & Warning: a spectrum became rays although the bundle is not large
+  compared with the wavelength or diffraction orders overlap; the rays lose their
+  interference. Remedy: leave the connection at \code{S} or \code{H} up to the detector. \\
+\code{exec.spectrum\_support} & A spectrum without sampling (behind a condensed group)
+  cannot become a field or rays. The message names the block; set the connection into it
+  to \code{H} or \code{R} -- a detector still takes the spectrum as a sum. \\
+\code{exec.param} & A parameter is invalid, e.g.\ a file is not readable. \\
+\code{exec.field} & Error in a field calculation. \\
+\code{exec.condense} & The group cannot be condensed. \\
+\code{exec.cycle} & Cyclic dependency, e.g.\ a meta block collects into itself. \\
+\bottomrule
+\end{referenz}
+
+Further typical messages of \gui{Run workflow}:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Message} & \textbf{Remedy} \\
+\midrule
+\endhead
+\code{No node workflow yet – …} & First create a workflow
+  (Section~\ref{sec:workflow-entstehen}). \\
+\code{Nothing to show: attach a display block …} & Attach a display block to a camera, a
+  phase shifter or a light output. \\
+\code{The workflow has errors – Check workflow marks them: …} & Run \gui{Check workflow}
+  and fix the places marked red. \\
+\code{This workflow holds no Raytatouille system data …} & Run \gui{Workflow from system}
+  once in the ray tracer. \\
+\code{The node workflow needs the Python package rtt\_fusion …} & Install the package \code{rtt-fusion} into
+  the plugin environment (Section~\ref{sec:umgebung-pruefen}). \\
+\code{workflow: nothing computed – …} & Fix the reason given; further ones are in the log. \\
+\textit{display}\code{: dark – the light focuses into less than a pixel; …} & Switch on wave optics
+  or set the connection to H and use a small image window. \\
+\bottomrule
+\end{referenz}

@@ -1,6 +1,7 @@
 # Raytatouille Fusion – documentation
 
 - **[User guide](user-guide.md)** – installing, working with the views, snaps, files, plugins, shortcuts
+- **[User manual (PDF, English)](manual/en/manual.pdf)** – the same manual in English (source in [manual/en/](manual/README.md))
 - **[Benutzerhandbuch (PDF, deutsch)](manual/handbuch.pdf)** – the full manual: every window, command, plugin and workflow block, with references for shortcuts, commands, programs and plugin parameters (LaTeX source in [manual/](manual/README.md))
 - [Project plan](plan.md) – goals, milestones, risks
 - [UI concept](ui-concept.md) – main window, tool column, viewports, mouse and keyboard

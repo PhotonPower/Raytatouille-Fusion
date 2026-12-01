@@ -1,0 +1,4 @@
+# latexmk -lualatex manual.tex  (or: make)
+$pdf_mode = 4;          # LuaLaTeX
+$out_dir = 'build';
+$max_repeat = 6;

@@ -1,0 +1,285 @@
+\chapter{Introduction}\label{kap:einfuehrung}
+\index{Raytatouille Fusion}
+
+This manual describes \produkt{} version \version. It is intended for users in optics and
+physics who want to model or import geometry and run optical calculations on it -- ray
+tracing, wave optics, diffraction at gratings, light transport in scenes and headlamps.
+No programming knowledge is needed to work with the program; only setting up the Python
+environment for the plugins requires a few steps in the file system, which are described in
+detail in \autoref{kap:installation}.
+
+\section{What is Raytatouille Fusion?}\label{sec:was-ist}
+
+\produkt{} is a desktop CAD program that combines two tasks:
+
+\begin{enumerate}
+  \item \textbf{Editing geometry.} The program is the user interface
+    (\enquote{front end}) for the NURBS kernel \textbf{Nurbforge}\index{Nurbforge}. All curves,
+    surfaces and bodies are stored in it \emph{exactly} as NURBS (non-uniform rational
+    B-splines): with degree, knot vector, control points and weights. For display they are
+    split into triangles (tessellated); this approximation serves only the screen and the
+    STL export -- calculations and storage always use the exact geometry.
+  \item \textbf{Optical calculation.} Kernels are connected through plugins. They read the
+    model, calculate, and show their results directly on the model: rays as lines,
+    fields and irradiances in colour on the faces, images in a window of their own,
+    curves in a plot, tables in a table view.
+\end{enumerate}
+
+The program ships with five plugins, which access the following kernels:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}X}
+\toprule
+\textbf{Kernel} & \textbf{Task} \\
+\midrule
+\endhead
+\textbf{Raytatouille}\index{Raytatouille} & Ray tracing through optical systems
+  (lenses, mirrors, beam splitters), irradiance on the image surface, optimisation. Accessed
+  through the plugin \plugin{Raytracer} (\autoref{kap:raytracer}). \\
+\textbf{RTT-Fusion}\index{RTT-Fusion} & The combination of ray and wave optics in a
+  node workflow: systems are split into blocks, between which light is passed on as rays or
+  as a field. The plugin \plugin{Workflow} is the workflow engine of this
+  workflow (\autoref{kap:workflow}). \\
+\textbf{Fieldtracing}\index{Fieldtracing} & Field propagation (e.\,g.\ Debye,
+  Rayleigh--Sommerfeld) for the connections of the workflow that transfer fields instead of
+  rays; also used by the Raytracer and the Workflow. \\
+\textbf{FourierGrating}\index{FourierGrating} & Diffraction at periodic structures (RCWA,
+  differential method), efficiencies per diffraction order. Plugin \plugin{FourierGrating}
+  (\autoref{kap:fouriergrating}). \\
+\textbf{hp-FEM}\index{hp-FEM} & Diffraction gratings with adaptive hp finite elements:
+  arbitrarily shaped cells, including cells from CAD bodies, efficiencies per order and field
+  maps. Plugin \plugin{hp-FEM} (\autoref{kap:hpfem}). \\
+\textbf{Path Tracer}\index{Path Tracer} & Light transport on the CAD model itself:
+  objects become light sources, the others are given materials; results are
+  irradiances on the faces and camera images. Plugin \plugin{Path Tracer}
+  (\autoref{kap:pathtracer}); the same computing package is also used by the plugin
+  \plugin{Automotive Lighting} for headlamps and signal lamps
+  (\autoref{kap:automotive}). \\
+\bottomrule
+\end{referenz}
+
+The kernels themselves are Python packages (\code{raytatouille}, \code{rtt-fusion},
+\code{photonpower-fieldtracing}, \code{fouriergrating}, \code{pathtracer}). They are not
+installed with the program but into a Python environment on your computer; the program
+sets up this environment at the push of a button (\autoref{sec:python-umgebung}). Each plugin
+runs in a Python process of its own. If a calculation crashes or hangs, the CAD program
+remains usable; a running calculation can be cancelled at any time.
+
+\begin{hinweis}
+Until November 2026, \produkt{} was called \enquote{Nurbforge CAD}. Older documents with the
+extension \datei{.nfcad} can still be opened, and the settings of Nurbforge CAD are taken
+over on first start (\autoref{sec:einstellungen}). The old name is still visible in a few
+places, for example in the name of the Python package \code{nfcad} for plugins or in the
+environment variables \code{NFCAD\_\dots}.
+\end{hinweis}
+
+\subsection*{What the program can do}
+
+\begin{itemize}
+  \item Open STEP files and its own documents (\datei{.rttf}) and display them in four views
+    -- as wireframe, with flat or with shaded faces
+    (\autoref{kap:hauptfenster}, \autoref{kap:navigation}).
+  \item Select objects, individual faces, edges and vertices; read off their properties
+    (degree, knots, length, area, volume) (\autoref{kap:navigation},
+    \autoref{kap:organisieren}).
+  \item Draw with a \enquote{magnetic} cursor that snaps to end points, midpoints,
+    centres, intersections, face corners and face edges; type in coordinates
+    (\autoref{kap:modellieren}).
+  \item Create, transform and edit curves, surfaces (extrusion, revolution, loft, sweep,
+    Coons, Gordon, offsets, fillets) and bodies (box, sphere, cylinder, cone, torus, Boolean
+    operations) (\autoref{kap:modellieren}).
+  \item Organise models with layers, groups and free attributes (\autoref{kap:organisieren}).
+  \item Write STEP (AP214) and STL (\autoref{kap:dateien}).
+  \item Run optical calculations through plugins and save the results with the document
+    (\autoref{kap:plugins} to \autoref{kap:automotive}).
+\end{itemize}
+
+The program runs on macOS (version~14 or later, Apple Silicon and Intel), Windows~11 and
+AlmaLinux or Red Hat Enterprise Linux~10. It draws with the native graphics interface of
+each system (Metal, Direct3D, OpenGL or Vulkan).
+
+\section{Basic terms}\label{sec:begriffe}
+
+The following terms are used with this meaning throughout the manual. Further
+technical terms are explained in the glossary (\autoref{kap:glossar}).
+
+\begin{description}
+  \item[Document]\index{Document} Everything you edit in a window: the geometry
+    with layers, groups and attributes, the parameters of the plugins, any
+    node workflow and the saved results. A document is saved as one file with
+    the extension \datei{.rttf} (\autoref{kap:dateien}). The program always has exactly
+    one document open; a new or opened document replaces the previous one.
+  \item[Object (entity)]\index{Object}\index{Entity} A single geometry element of the
+    document. There are five kinds, which are shown in the model tree in the column \gui{Type}:
+    \begin{itemize}
+      \item \gui{Point} -- a point,
+      \item \gui{Curve} -- a NURBS curve (line, polyline, circle, arc, spline \dots),
+      \item \gui{Surface} -- an untrimmed NURBS surface,
+      \item \gui{Trimmed surface} -- a NURBS surface that is trimmed by boundary curves in
+        parameter space (e.\,g.\ with a hole),
+      \item \gui{Shell} -- a shell of several trimmed surfaces sewn together
+        (B-rep). Closed shells are solid bodies; STEP files are imported as
+        shells.
+    \end{itemize}
+    The terms object and entity mean the same; the user interface speaks of
+    \enquote{object} or \enquote{entity}. Each object has a unique number (\gui{Id}),
+    optionally a name, belongs to exactly one layer and to at most one group.
+  \item[Face]\index{Face} A single trimmed surface within a shell.
+    Faces are \emph{sub-objects}: they can be selected and their properties read off,
+    but they cannot be deleted on their own.
+  \item[Edge]\index{Edge} A boundary curve of a shell where one or two faces
+    meet; also a sub-object.
+  \item[Vertex]\index{Vertex} A point where edges of a shell end;
+    sub-object.
+  \item[Layer]\index{Layer} A collection of objects with a
+    common name, common colour and common visibility switch; a layer
+    can be locked. Every document has at least the layer \gui{Default}; new objects
+    are created on the \emph{current} layer. Not to be confused with the
+    \emph{construction plane} of a view (\autoref{sec:konstruktionsebene}), in which
+    you draw.
+  \item[Group]\index{Group} A node in the model tree that contains objects and further
+    groups. Groups serve to keep order (an objective, an assembly from a STEP file)
+    and can be shown and hidden together (\autoref{sec:gruppen}).
+  \item[Attribute]\index{Attribute} A freely chosen key--value pair on an object,
+    e.\,g.\ \code{sim.inactive = true}. Attributes are saved with the document; plugins
+    read and write them (\autoref{sec:attribute}).
+  \item[Plugin]\index{Plugin} An extension in Python that connects a kernel. A
+    plugin brings along a group of buttons in the tool column, a page in the dock
+    \gui{Plugin} with its parameters and actions, and a submenu in the menu \menu{Plugins}
+    (\autoref{kap:plugins}).
+  \item[Action]\index{Action} A calculation or a work step of a plugin, such as
+    \enquote{Trace rays} or \enquote{Camera image}. An action runs as a \emph{job} in the
+    background; the progress is shown in the status bar. Everything an action changes in the
+    model is \emph{one} undo step.
+  \item[Workflow]\index{Workflow} The node workflow: a graph of blocks (sources,
+    optical elements, detectors, displays) and connections that describes an optical system
+    and is calculated block by block. It belongs to the document and is edited in the window
+    \gui{Node workflow} (\autoref{kap:workflow}).
+  \item[Result]\index{Result} What a plugin calculation delivers: rays (lines), fields
+    on faces, images, curves, tables or bar charts. The results of one calculation
+    form a \emph{run} in the dock \gui{Results}. Results are
+    display data, not geometry -- rays can, however, be converted into CAD curves
+    (\autoref{sec:dock-results}). The latest results of the display blocks of the workflow
+    are saved with the document (\autoref{sec:gespeicherte-ergebnisse}).
+  \item[Command]\index{Command} A drawing or modelling tool (\cmd{Line},
+    \cmd{Box}, \cmd{Move} \dots) that is started from the tool column, by keyboard shortcut or by
+    typing it into the command line (\autoref{kap:modellieren},
+    \autoref{kap:befehle}).
+  \item[View (viewport)]\index{View} One of the four drawing windows in the middle of the
+    main window (Front, Left, Top, Perspective). The \emph{active} view is the one
+    clicked last (\autoref{sec:ansichten}).
+\end{description}
+
+\section{Structure of the manual}\label{sec:aufbau}
+
+The manual has three parts.
+
+\paragraph{Part I -- Basics.} It guides you through operating the CAD program without
+plugins:
+\begin{itemize}
+  \item \autoref{kap:installation} -- installation on all three systems, setting up the
+    Python environment, first start, updates, crash reports, settings.
+  \item \autoref{kap:hauptfenster} -- all areas of the main window and all menus.
+  \item \autoref{kap:navigation} -- rotating, panning, zooming, selecting, showing and
+    hiding.
+  \item \autoref{kap:modellieren} -- drawing and modelling with commands, snapping and
+    coordinate input.
+  \item \autoref{kap:organisieren} -- layers, groups, model tree, properties, attributes,
+    undo.
+  \item \autoref{kap:dateien} -- documents, STEP and STL, example models.
+\end{itemize}
+
+\paragraph{Part II -- Calculating with plugins.} \autoref{kap:plugins} explains what all
+plugins have in common; \autoref{kap:workflow} the node workflow. This is followed by one
+chapter each for the Raytracer (\autoref{kap:raytracer}), the Path Tracer
+(\autoref{kap:pathtracer}), FourierGrating (\autoref{kap:fouriergrating}), hp-FEM
+(\autoref{kap:hpfem}) and Automotive
+Lighting (\autoref{kap:automotive}) -- each with examples to work through.
+
+\paragraph{Part III -- Appendix.} Reference part: all keyboard shortcuts
+(\autoref{kap:tastenkuerzel}), all commands of the command line (\autoref{kap:befehle}), the
+programs and packages (\autoref{kap:programme}), all parameters and actions of each plugin
+(\autoref{kap:plugin-raytracer} to \autoref{kap:plugin-automotive}), all blocks of the
+workflow (\autoref{kap:workflow-bloecke}), the management of plugins
+(\autoref{kap:plugin-verwaltung}), the file format (\autoref{kap:dateiformat}),
+troubleshooting (\autoref{kap:fehlersuche}) and the glossary (\autoref{kap:glossar}).
+
+If you are using the program for the first time, it is best to read \autoref{kap:installation}
+to \autoref{kap:navigation} in order and try out the steps as you go. The remaining
+chapters can be read independently of each other.
+
+\section{Conventions}\label{sec:schreibweisen}
+
+The user interface of the program is in English. Menus, buttons and fields therefore appear
+in the manual exactly as they appear on the screen.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.6cm}X}
+\toprule
+\textbf{Notation} & \textbf{Meaning} \\
+\midrule
+\endhead
+\menu{File,Save As...} & A menu command: menu \gui{File}, in it the entry \gui{Save
+  As...}. Submenus are chained in the same way. \\
+\gui{Check environment} & Label of a control: button, field, check box,
+  dock, window or column header. \\
+\keys{Ctrl+S} & Key combination: the keys are pressed at the same time, here
+  \keys{Ctrl} and \keys{S}. \\
+\keys{Z}, then \keys{E} & Key sequence: first press and release \keys{Z}, then \keys{E}. \\
+\maus{right-drag} & Mouse gesture: here drag with the right mouse button held down. \\
+\cmd{Line} & A command as it can be typed into the command line. \\
+\param{rays} & Name of a plugin parameter or of a key in a file. \\
+\datei{examples/demo-parts.step} & File or folder name. \\
+\code{x,y,z} & An input as it is typed. \\
+\plugin{Raytracer} & Name of a plugin. \\
+\block{Camera} & Block of the node workflow. \\
+\bottomrule
+\end{referenz}
+
+\subsection*{Keys on the Mac}
+\index{Mac keys}\index{Cmd key}
+
+The manual gives keyboard shortcuts in the notation of Windows and Linux. On the Mac:
+
+\begin{itemize}
+  \item \keys{Ctrl} corresponds to the command key \keys{Cmd} (\enquote{\textit{Command}},
+    cloverleaf symbol). So \keys{Ctrl+S} is \keys{Cmd+S} on the Mac, \keys{Ctrl+Shift+Z}
+    is \keys{Cmd+Shift+Z}. When selecting with the mouse (\keys{Ctrl}+click), too, \keys{Cmd}
+    is meant on the Mac.
+  \item \keys{Alt} is the option key on the Mac (\enquote{\textit{Option}}).
+  \item \keys{Shift} is the shift key, \keys{Enter} the Return key,
+    \keys{Del} the forward delete key (\enquote{Delete}); \keys{Backspace} is the
+    backspace key (labelled \enquote{delete} on the Mac). Both delete the
+    selection.
+\end{itemize}
+
+In the menus the program shows the keyboard shortcuts in the notation of the respective
+system, on the Mac therefore with the symbols for Cmd, Shift and Option.
+
+\begin{tipp}
+The keyboard shortcuts without a modifier key (\keys{H}, \keys{Space}, \keys{Z}, then \keys{E} \dots)
+work as long as a view or a dock has the focus, but not while you are typing into an
+input field or the command line. All other letters that you type in a view
+end up in the command line (\autoref{sec:befehlszeile}) -- including \keys{H} as long as
+nothing is selected.
+\end{tipp}
+
+\subsection*{Boxes}
+
+The text contains three kinds of boxes:
+
+\begin{hinweis}
+Additional information that you should know in order to understand a behaviour.
+\end{hinweis}
+
+\begin{tipp}
+Shortcuts and ways of working that save time.
+\end{tipp}
+
+\begin{warnung}
+Places where data can be lost or a result can become wrong.
+\end{warnung}
+
+\subsection*{Units of measurement}
+
+All lengths in the CAD model are millimetres; the document format stores the unit
+\code{mm}. Plugins can use other units for their own parameters (such as
+micrometres for wavelengths); these are then given with the respective parameter.

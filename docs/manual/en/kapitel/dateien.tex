@@ -1,0 +1,397 @@
+\chapter{Files}\label{kap:dateien}
+\index{File}
+
+\produkt{} saves its work in documents with the extension \datei{.rttf}. In addition, it reads and
+writes STEP and writes STL. This chapter describes what a document contains, how
+to open, save, import and export files and which example models there are.
+The exact structure of the file format is described in \autoref{kap:dateiformat}.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.8cm}>{\centering\arraybackslash}p{1.2cm}>{\centering\arraybackslash}p{1.4cm}X}
+\toprule
+\textbf{Format} & \textbf{Read} & \textbf{Write} & \textbf{Notes} \\
+\midrule
+\endhead
+\datei{.rttf} (Raytatouille Fusion file) & \checkmark & \checkmark & the document with everything
+  that belongs to it (\autoref{sec:rttf}) \\
+\datei{.nfcad} & \checkmark & (\checkmark) & the same format from the time before version 1.0;
+  is opened, \gui{Save As...} suggests \datei{.rttf} \\
+STEP (\datei{.step}, \datei{.stp}) & \checkmark & \checkmark & exact geometry; opening
+  replaces, importing adds to the document; export as AP214
+  (\autoref{sec:step-import}, \autoref{sec:step-export}) \\
+STL (\datei{.stl}) & -- & \checkmark & binary, from the triangle meshes of the display
+  (\autoref{sec:stl-export}) \\
+\datei{.nfplugin} & \checkmark & -- & plugin package; opening installs the plugin
+  (\autoref{kap:plugin-verwaltung}) \\
+\bottomrule
+\end{referenz}
+
+Optical systems in the Raytatouille format (\datei{.rtt.json}) and glass catalogues
+(\datei{.agf}) are read not by the CAD program but by the plugin \plugin{Raytracer}
+(\autoref{kap:raytracer}).
+
+\section{The document (.rttf)}\label{sec:rttf}
+\index{rttf}\index{Document}
+
+A document is a single file. It contains everything needed to continue the work on another
+computer -- including the data that plugins need for their calculations. The
+extension \datei{.rttf} stands for \enquote{Raytatouille Fusion file}.
+
+\subsection{What the document contains}\label{sec:rttf-inhalt}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}X}
+\toprule
+\textbf{Content} & \textbf{Details} \\
+\midrule
+\endhead
+Geometry & every object \emph{exactly}: degree, knot vector, control points and weights of the
+  NURBS, for trimmed surfaces the boundary curves in parameter space, for shells the list of their
+  faces. No triangle meshes -- the display is recalculated on opening. The
+  topology of the shells (which faces meet at which edge) is restored on opening by
+  sewing. Unit: millimetres. \\
+Object data & Id, name, layer, visibility, any colour of its own, group and free
+  attributes (\autoref{kap:organisieren}). \\
+Layers & name, colour, visibility (\autoref{sec:ebenen}). \\
+Groups & name, parent group, visibility -- that is, the whole model tree
+  (\autoref{sec:gruppen}). \\
+Plugin parameters & the values in the dock \gui{Plugin}, separately for each plugin. Values of a
+  plugin that is not installed on the current computer are kept unchanged on
+  saving. \\
+Workflow & the node workflow with blocks, connections, branches, groups and variants,
+  including the data that blocks have taken over from files
+  (\autoref{sec:glaskataloge}). \\
+Saved results & the latest result of each display window of the workflow: images,
+  curves, tables, bars -- each with a stamp of what it was calculated
+  from (\autoref{sec:gespeicherte-ergebnisse}). \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Not in the document} are: the zoom and the viewing direction of the views, the
+display modes, the selection, the list of undo steps, the window arrangement (it
+belongs to the program settings, \autoref{sec:einstellungen}) and the other results
+in the dock \gui{Results}, such as rays and fields on faces. These are regenerated with the next
+calculation.
+
+\paragraph{Technical details.} The document is a UTF-8 text file in JSON format. It is written
+\emph{atomically}: the program first writes a temporary file and replaces the
+old one only when everything has been written. If saving is interrupted (full disk, crash),
+the previous version remains intact. The format carries a version number; older versions
+are read, a version newer than the one supported by the program is rejected with the message
+\enquote{document version \dots{} is newer than this program supports}.
+
+\begin{hinweis}
+Documents with saved images can become large because the image values are saved as well
+(four bytes per pixel, in the file as Base64 text). With very large camera images
+it is worth removing display blocks that are no longer needed from the workflow.
+\end{hinweis}
+
+\subsection{Older documents (.nfcad)}\label{sec:nfcad}
+
+Files with the extension \datei{.nfcad} date from the time before version~1.0, when the program
+was still called Nurbforge CAD. Their content has the same format; \produkt{} opens them without
+conversion. \menu{File,Save} writes an opened \datei{.nfcad} document back under its
+previous name. \menu{File,Save As...} suggests the same name with the extension
+\datei{.rttf} -- this is how you switch a document to the new extension.
+
+\section{Opening, saving, new}\label{sec:oeffnen-speichern}
+\index{Opening}\index{Saving}
+
+\subsection{Opening}
+
+\begin{schritte}
+  \item \menu{File,Open...} (\keys{Ctrl+O}).
+  \item The file dialog starts in the folder of the current document. The file type list offers
+    \gui{All supported}, \gui{Raytatouille Fusion documents (*.rttf *.nfcad)}, \gui{STEP
+    files} and \gui{Plugin packages (*.nfplugin)}. Choose the file.
+  \item If the current document has unsaved changes, the program now asks
+    \enquote{The document has been modified. Save the changes?} -- \gui{Save} saves,
+    \gui{Discard} discards the changes, \gui{Cancel} cancels opening. A
+    plugin package is installed without this question; the document remains unchanged.
+\end{schritte}
+
+The opened document completely replaces the previous one; the list of undo steps
+and the dock \gui{Results} are cleared. Saved results return as the run
+\enquote{Saved results}, the parameters of the plugins appear in their dock, and a
+workflow opens the window \gui{Node workflow}. As soon as the display has been calculated,
+all views show the whole model (\gui{Zoom extents}), and the status bar reports the number of
+objects and triangles and the time taken.
+
+If a file cannot be read, a window reports \enquote{Cannot open \dots} with the
+reason, such as \enquote{not a Raytatouille Fusion document} or \enquote{invalid geometry:
+\dots}. The previous document then remains unchanged.
+
+\paragraph{Recently opened.} \menu{File,Open Recent} lists the last ten documents and
+STEP files that you have opened or saved, the most recent first; the tooltip shows the
+full path. \gui{Clear list} empties the list. A file that no longer exists
+disappears from the list when you try to open it. Documents also open by double-click
+in the file manager (\autoref{sec:kommandozeile}).
+
+\subsection{Saving}
+
+\begin{itemize}
+  \item \menu{File,Save} (\keys{Ctrl+S}) saves under the previous name. If the
+    document does not have one yet (new document, opened STEP file), it acts like \gui{Save As...}.
+  \item \menu{File,Save As...} asks for a name; saving is always in the format
+    \datei{.rttf}. If you give no extension, the program appends \datei{.rttf}.
+\end{itemize}
+
+After saving, the status bar reports \enquote{Saved \textit{file name}}, and the
+asterisk in the window title disappears. If saving fails (write protection, full
+disk), \enquote{Cannot save \dots} appears with the reason.
+
+\paragraph{When does a document count as modified?} When there has been an editing step
+(\autoref{sec:undo}), when plugin parameters have been changed, when the workflow has
+changed, or when a calculation has delivered new results for the display windows of the workflow.
+Only then does the program ask whether to save when closing, opening and on \gui{New}.
+
+\begin{warnung}
+Showing and hiding as well as changes to layers (new layer, name, colour) and group names
+do \emph{not} count as changes. They are written when saving, but do not trigger
+a prompt. If you have changed only such things, save yourself.
+\end{warnung}
+
+\subsection{New}
+
+\menu{File,New} (\keys{Ctrl+N}) starts an empty document \enquote{Untitled} with the layer
+\gui{Default}, without plugin parameters and without a workflow -- after a prompt if the previous one
+has unsaved changes.
+
+\section{Importing and opening STEP}\label{sec:step-import}
+\index{STEP}\index{Import}
+
+STEP (ISO 10303) is the usual exchange format for exact CAD geometry. \produkt{} reads
+STEP files of the application protocols AP203 and AP214 with B-spline and analytic surfaces
+(planes, cylinders, cones, spheres, tori \dots) and converts them into NURBS shells, in
+millimetres. Each body in the file becomes an object of type \gui{Shell}; its name comes from
+the STEP file, or it is named after the file with a sequential number.
+
+There are two ways to read a STEP file:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.8cm}X}
+\toprule
+\textbf{Way} & \textbf{Effect} \\
+\midrule
+\endhead
+\menu{File,Open...} (\keys{Ctrl+O}) & \emph{replaces} the document with the content of the
+  STEP file (with a prompt beforehand if there are changes). The new document has no name yet;
+  \gui{Save} asks for an \datei{.rttf} name, the STEP file is not overwritten. \\
+\menu{File,Import STEP...} (\keys{Ctrl+I}) & \emph{adds} the content of the STEP file to the
+  current document. Importing is one undo step (\enquote{Import STEP}). \\
+\bottomrule
+\end{referenz}
+
+In both cases all bodies of the file form a group in the model tree that bears the file name
+without extension -- \datei{demo-parts.step} becomes the group \enquote{demo-parts}.
+
+\paragraph{Process.} Reading happens in the background; the status bar shows
+\enquote{Reading \textit{file} \dots}, then \enquote{Tessellating \dots} while the
+display is being calculated, and finally the number of objects and triangles with the
+time taken. After opening and importing, the program then shows the whole model in all
+views.
+
+\paragraph{Warnings and errors.} Elements that the program cannot convert are
+skipped. A window then shows \enquote{\textit{n} warning(s) while reading:} with the
+first twenty warnings. If the file cannot be read at all, \enquote{Cannot read
+\dots} appears with the reason. After warnings, check whether all parts are complete -- for example in the
+model tree and in the properties of the shells (\gui{Closed} for solid bodies).
+
+\begin{tipp}
+To bring several assemblies into one document, open the first with \gui{Open...} and
+add the others with \gui{Import STEP...}. Each file becomes a group of its own, which
+you can show and hide individually in the model tree.
+\end{tipp}
+
+\section{Exporting STEP}\label{sec:step-export}
+\index{STEP!Export}\index{Export}
+
+\menu{File,Export STEP...} writes geometry as a STEP file according to AP214, in millimetres.
+
+\begin{schritte}
+  \item Select the objects to be exported. Without a selection the
+    program exports all \emph{visible} objects; hidden ones and those on hidden
+    layers or in hidden groups are then left out.
+  \item \menu{File,Export STEP...}, enter the file name. Without an extension the program appends
+    \datei{.step}.
+  \item The status bar reports \enquote{Exported \textit{n} object(s) to \textit{file}}.
+\end{schritte}
+
+Exported are shells (solid bodies and open face sets), trimmed and untrimmed
+surfaces -- each surface as a shell of its own --, exactly, without approximation. Each object
+keeps its name (without a name \enquote{shell\_\textit{Id}}). \emph{Not} exported are
+points and curves as well as layers, groups, colours and attributes. If the selection contains nothing
+exportable, the status bar reports \enquote{Nothing to export (STEP: solids and surfaces,
+STL: objects with faces)}.
+
+\begin{hinweis}
+Sub-objects (individual faces of a shell) are not exported individually. To pass on only one face
+of a shell, first break up the shell with \cmd{Explode}
+(\autoref{kap:modellieren}).
+\end{hinweis}
+
+\section{Exporting STL}\label{sec:stl-export}
+\index{STL}
+
+\menu{File,Export STL...} writes the triangle meshes of the selected (without a selection: all
+visible) objects with faces into \emph{one} binary STL file, in millimetres. Without an extension
+the program appends \datei{.stl}. Points and curves have no triangles and are missing.
+
+The triangles are those of the screen display: the STL is as accurate as the display in
+the views, not as the exact geometry. For 3D printing, visualisation and
+mesh tools this is usually sufficient; for manufacturing or for other CAD programs
+use STEP.
+
+\section{Opening by double-click and from the command line}\label{sec:kommandozeile}
+\index{Command line (shell)}\index{Double-click}
+
+\paragraph{Double-click.} On Windows the installer associates the extensions
+\datei{.rttf} and \datei{.nfcad} with \produkt{}; a double-click in Explorer starts the
+program with the document. On macOS the program registers \datei{.rttf}, \datei{.nfcad} and
+\datei{.nfplugin} as its file types and STEP files as an alternative (\enquote{Open
+With}); a double-click in the Finder opens the document or installs the plugin package, even
+if the program is already running. On Linux the package installs the MIME types
+\code{application/x-raytatouille-fusion} (\datei{.rttf}, \datei{.nfcad}) and
+\code{application/x-raytatouille-fusion-plugin} (\datei{.nfplugin}); the application entry
+registers the program for them and for STEP files. If the open document has unsaved
+changes, the program first asks whether to save.
+
+\paragraph{Command line.} The program takes a file as an argument:
+
+\begin{lstlisting}
+RaytatouilleFusion [options] [file]
+\end{lstlisting}
+
+The program call depends on the system:
+\begin{lstlisting}
+macOS:   /Applications/RaytatouilleFusion.app/Contents/MacOS/RaytatouilleFusion
+Windows: "C:\Program Files\Raytatouille Fusion\bin\RaytatouilleFusion.exe"
+Linux:   RaytatouilleFusion
+\end{lstlisting}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.4cm}X}
+\toprule
+\textbf{Argument} & \textbf{Effect} \\
+\midrule
+\endhead
+\textit{file} & a document (\datei{.rttf}, \datei{.nfcad}) or a STEP file that is
+  opened, or a plugin package (\datei{.nfplugin}) that is installed. \\
+\code{-{}-display-mode} \textit{mode} & display mode of all views at start:
+  \code{wireframe}, \code{surfaces} or \code{shaded}. \\
+\code{-{}-benchmark} \textit{frames} & benchmark run: opens the file, rotates the perspective
+  view over the given number of frames, prints the times and quits the program. \\
+\code{-{}-help}, \code{-h} & lists the options. \\
+\code{-{}-version}, \code{-v} & prints the version number. \\
+\bottomrule
+\end{referenz}
+
+Example (macOS):
+\begin{lstlisting}
+/Applications/RaytatouilleFusion.app/Contents/MacOS/RaytatouilleFusion --display-mode wireframe ~/Models/objective.rttf
+\end{lstlisting}
+
+If a document given at start cannot be opened, the program shows the
+error message and then quits.
+
+\section{Example models}\label{sec:beispiele}
+\index{Examples}
+
+There are examples for trying things out. The examples in the folder \datei{examples} are not part of the
+installation; you will find them in the project's source archive on GitHub
+(\url{https://github.com/PhotonPower/Raytatouille-Fusion}, folder \datei{examples}).
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.6cm}X}
+\toprule
+\textbf{File} & \textbf{Content} \\
+\midrule
+\endhead
+\datei{examples/demo-parts.step} & twelve solid bodies -- plates with holes (Boolean
+  differences), spheres, tori, cones, cylinders -- in a grid. Good for practising navigation,
+  selection, sub-objects and display modes (\autoref{fig:hauptfenster}). \\
+\datei{examples/pathtracer/\allowbreak cornell-box.rttf} & Cornell box with red and green wall, lamp
+  in the ceiling, a block and a glass sphere; ready for \gui{Camera image} of the Path
+  Tracer (\autoref{kap:pathtracer}). \\
+\datei{examples/pathtracer/\allowbreak caustics.rttf} & caustics: a highly dispersive glass sphere,
+  a blue glass ring and a band of polished gold under a spot. \\
+\datei{examples/pathtracer/\allowbreak prism.rttf} & a prism of dense flint fans white light out into
+  31 wavelengths. \\
+\datei{examples/pathtracer/\allowbreak depth-of-field.rttf} & five spheres of different materials,
+  taken with depth of field. \\
+\datei{singlet\_optim.rtt.json} (in the Raytracer plugin, folder \datei{examples}) & a Raytatouille system: a
+  singlet lens to optimise, with constant refractive index (no glass catalogue needed). It is not
+  opened with \gui{Open...} but in the plugin \plugin{Raytracer} via \gui{System file} and
+  \gui{Load system} (\autoref{kap:raytracer}). \\
+\bottomrule
+\end{referenz}
+
+The Raytracer example is installed with the program, in the plugin folder:
+\begin{lstlisting}
+macOS:   /Applications/RaytatouilleFusion.app/Contents/Resources/python/plugins/raytracer/examples
+Windows: C:\Program Files\Raytatouille Fusion\python\plugins\raytracer\examples
+Linux:   /usr/share/raytatouille-fusion/python/plugins/raytracer/examples
+\end{lstlisting}
+
+Further optical systems come with the Raytatouille kernel; systems with real glasses
+need its glass catalogues (\datei{.agf}) in the Raytracer panel under \gui{Glass catalogues}.
+
+\section{Embedded data: glass catalogues and other files}\label{sec:glaskataloge}
+\index{Glass catalogue}
+
+A document should calculate on any computer, even where the files it was
+created from are missing. That is why the workflow takes data from files into the document:
+
+\begin{itemize}
+  \item \textbf{Glass catalogues.} The glass catalogues of an optical system are managed in one
+    place: in the list \gui{Glass catalogues} in the dock \gui{Plugin} for the
+    \plugin{Raytracer}. In addition, all \datei{.agf} files next to the system file and in its
+    subfolder \datei{catalogs} are used. On the next \gui{Check workflow} or \gui{Run workflow},
+    the workflow saves these catalogues in the document (in the source of the system). After that
+    the \datei{.rttf} file calculates even without the \datei{.agf} files -- in the workflow as
+    well as in the Raytracer panel, which uses the saved catalogues if a file is missing.
+  \item \textbf{Files of blocks.} Files named by blocks of the workflow -- the
+    configuration or Jones table of a grating, the configuration of a layer stack --
+    are also saved in the blocks by \gui{Check workflow} (and \gui{Run workflow}), which then clears
+    the paths. A named file that cannot be read results in a warning.
+  \item \textbf{Exception:} STEP files of CAD layers in a configuration of
+    FourierGrating
+    remain outside the document; the check reports them as external files
+    (\autoref{kap:fouriergrating}).
+\end{itemize}
+
+If glasses are missing during a calculation, the log and the status line name the catalogue, the
+missing glasses and the remedy. Details in \autoref{kap:raytracer} and
+\autoref{kap:workflow}.
+
+\begin{tipp}
+Before passing on a document, run \gui{Check workflow} once and save
+afterwards. Then glass catalogues and block files are inside the document, and the recipient needs only
+the \datei{.rttf} file.
+\end{tipp}
+
+\section{Saved results}\label{sec:gespeicherte-ergebnisse}
+\index{Result!saved}\index{Stamp}
+
+Calculations in the node workflow can take minutes to hours. So that their results are not
+lost, the program saves with the document the \emph{latest result of each
+display window} of the workflow: camera images, pupil images, curves of parameter studies,
+tables and bar charts.
+
+\paragraph{Stamp.} Each saved result comes with a stamp of what it was
+calculated from -- workflow and settings. After opening, the
+results appear in the dock \gui{Results} as the run \enquote{Saved results} (type \enquote{document}),
+and their display windows show them again. The workflow engine compares the
+stamp with what it would calculate now:
+
+\begin{itemize}
+  \item If workflow and settings are unchanged, the result counts as up to date: the block
+    carries a green tick, and \gui{Run workflow} does not calculate it again (in the
+    status line \enquote{(unchanged)}).
+  \item If you change something the result depends on, it is recalculated on the next
+    run.
+\end{itemize}
+
+\paragraph{What is not saved.} Intermediate results -- ray bundles, fields --
+are not saved in the document, nor are the results of plugin actions outside
+the display windows of the workflow (e.\,g.\ \gui{Trace rays} of the Raytracer). Image values are
+saved in single precision (32 bit), curves and bars in double precision.
+
+\paragraph{Modified by calculating.} If a run delivers new results for the display windows,
+the document counts as modified, even if you have not touched anything else -- so the program
+asks whether to save when closing, so that the calculation time is not lost.

@@ -1,0 +1,219 @@
+\chapter{Glossary}\label{kap:glossar}\index{Glossary}
+
+The terms are sorted alphabetically. Where the label on the user interface differs from the
+term, it is given in parentheses.
+
+\begin{description}[style=nextline,leftmargin=1.5em,font=\normalfont\bfseries]
+
+\item[Action] A command of a plugin, e.\,g.\ \gui{Trace rays}. Available as a button in the
+  plugin dock, in the menu \menu{Plugins} and in the tool column; runs as a job
+  (Section~\ref{sec:plugin-jobs}).
+
+\item[Aperture] The usable opening of an optical surface, e.\,g.\ a circle with a
+  radius or a rectangle; outside it, light is blocked.
+
+\item[Attribute] Free key--value pair on an object, e.\,g.\
+  \code{sim.inactive} or the material and source settings of the Path Tracer; editable in the dock
+  \gui{Properties}.
+
+\item[Beam splitter] Element that splits light into a reflected and a
+  transmitted part and combines returning light.
+
+\item[Block (node)] Building block of the node workflow: source, optical element, beam splitter,
+  detector, conversion, analysis, meta or display block. All types: Appendix~\ref{kap:workflow-bloecke}.
+
+\item[Branch] Named light path in the node workflow from a source through a sequence of
+  blocks to a detector. Exactly the branches are calculated (Section~\ref{sec:workflow-aeste}).
+
+\item[Cache] Memory of the workflow engine for intermediate results of earlier runs (up to about 1~GB);
+  unchanged blocks are not recalculated (Section~\ref{sec:workflow-status}).
+
+\item[Category] Kind of a block type, e.\,g.\ \code{source}, \code{domain},
+  \code{splitter}, \code{detector}, \code{analysis} or \code{meta}; determines the colour of the
+  header line in the node editor.
+
+\item[Channel] Addition to a step in a branch that says more precisely how the light passes through a
+  block: inner branch of a group, ghost image, diffraction order.
+
+\item[Coherence group] Light whose amplitudes add up (it can
+  interfere). Different groups, e.\,g.\ different field points or wavelengths,
+  add up as intensities.
+
+\item[Colour map] Assignment of numerical values to colours: \code{viridis},
+  \code{inferno}, \code{plasma}, \code{coolwarm}, \code{grey} (Section~\ref{sec:felder-farbskalen}).
+
+\item[Condense] Calculate a group as a table over plane waves instead of block by
+  block (\gui{Condensed (plane-wave tables)}).
+
+\item[Connection] Undirected connection of two ports in the node workflow; light can
+  pass through it in both directions.
+
+\item[Detector] Surface or block on which the light is measured; delivers an image
+  or a field on the face.
+
+\item[Developer mode] Setting in which unsigned plugins are loaded as well;
+  recognisable by the red banner in the status line (Appendix~\ref{sec:verwaltung-entwicklermodus}).
+
+\item[Display block] Block of the node workflow with type \code{display.*} that shows a
+  result in a window of its own. Only what display blocks need is calculated
+  (Section~\ref{sec:workflow-anzeigen}).
+
+\item[Display mode] How the views draw the model: \gui{Wireframe}
+  (edges and isocurves), \gui{Surfaces} (flat faces with edges), \gui{Shaded} (lit
+  faces).
+
+\item[Dock] Movable sub-window of the main window, e.\,g.\ \gui{Results}, \gui{Plugin},
+  \gui{Plot}, \gui{Node workflow}; can be shown and hidden in the menu \menu{View}, detached and
+  docked on any side.
+
+\item[Document] Everything that is saved in an \datei{.rttf} file: geometry,
+  layers, groups, attributes, plugin parameters, node workflow and the results of the displays.
+
+\item[Environment] Python installation (usually a venv) with the packages the
+  plugins need (Section~\ref{sec:umgebung-anlegen}).
+
+\item[Field on face] Value distribution as a texture on a face of the model,
+  e.\,g.\ the irradiance on a detector.
+
+\item[Field point] An object point or field angle of an optical system for which
+  rays are calculated.
+
+\item[Focus] Place where rays meet. Ray optics fails there; the
+  workflow calculates with fields (wave optics) in its vicinity.
+
+\item[Glass catalogue] File (\datei{*.agf}) with the refractive indices of real glasses. It is
+  entered in the Raytracer panel under \gui{Glass catalogues} and saved in the document
+  (Section~\ref{sec:workflow-eingebettet}).
+
+\item[Group (model tree)] Collection of objects in the dock \gui{Model}, with
+  its own visibility; e.\,g.\ an imported STEP file.
+
+\item[Group (workflow)] Several blocks combined into one block with exported ports and inner
+  branches; can have variants (Section~\ref{sec:workflow-gruppen}).
+
+\item[Hybrid field (H)] Representation of light as a field without a grid, with amplitude, phase and
+  their derivatives; calculated with Fieldtracing. For foci and diffraction.
+
+\item[Image window (Image)] Window for two-dimensional images with axes, colour bar,
+  logarithmic scale and zoom (Section~\ref{sec:image-fenster}).
+
+\item[Interpreter (Python interpreter)] The Python program with which all plugins run; set in
+  \menu{Plugins,Settings…}.
+
+\item[Irradiance] Radiant power incident on a surface per
+  unit area, e.\,g.\ in W/m$^2$; shown as a field on faces or as a camera image.
+
+\item[Job] A running action of a plugin with progress bar and \gui{Cancel}; only one
+  runs at a time.
+
+\item[Kernel] Stand-alone computing program or Python package, e.\,g.\
+  Raytatouille, FourierGrating, Path Tracer; connected via a plugin.
+
+\item[Layer] Layer in the dock \gui{Layers} to which objects are assigned; with colour and visibility.
+
+\item[Line result (rays / lines)] Many coloured polylines, usually rays; can be converted into real
+  curves with \gui{Convert to CAD curves…}.
+
+\item[Merit function] Number that an optimisation makes small (or large); its
+  progress appears as a curve in the dock \gui{Plot}.
+
+\item[Meta block] Block that repeats part of the workflow with changed parameters:
+  sweep, repetitions, optimisation (Section~\ref{sec:workflow-meta}).
+
+\item[Model tree] The dock \gui{Model} with groups and objects of the document.
+
+\item[Mute] Temporarily bypass a block (\gui{Mute (bypass)}); light
+  passes through unchanged.
+
+\item[Node workflow] Interconnection of blocks into a calculation in which several
+  kernels work together (Chapter~\ref{kap:workflow}).
+
+\item[NURBS] Non-uniform rational B-splines: the exact mathematical description of the curves
+  and surfaces with which \produkt{} works (via the Nurbforge kernel).
+
+\item[Object snap] Snapping of the mouse pointer to special points such as end points,
+  midpoints and centres; also active when picking point parameters.
+
+\item[Optimisation] Automatic variation of free quantities (radii, positions,
+  layer thicknesses …) until a merit function is minimal or maximal.
+
+\item[Parameter] Input value of a plugin (in the plugin dock) or of a block (in the dialog
+  \gui{Parameters…}); saved with the document.
+
+\item[Path] In a Raytatouille system, a sequence of surfaces through which the
+  light passes; on import one branch is created per path.
+
+\item[Planner] Part of the workflow engine that chooses the representation for each connection and
+  the necessary conversions for each block.
+
+\item[Plot dock (Plot)] Dock with curves and bar charts; appears with the first curve.
+
+\item[Plugin] Extension that connects a kernel to \produkt{}; runs as a separate
+  Python process (Chapter~\ref{kap:plugins}).
+
+\item[Plugin dock (Plugin)] Dock with the selection list, parameter form and action buttons of a plugin.
+
+\item[Plugin log] Dock with all messages and errors of the plugins.
+
+\item[Plugin package (.nfplugin)] ZIP archive of a signed plugin folder for installing with
+  \menu{Plugins,Install plugin…}.
+
+\item[Port] Place at which light enters or leaves a block, e.\,g.\
+  \code{front}, \code{back}; carries light in both directions.
+
+\item[Pose] Position of a block in space (position and rotation); the data input \code{pose}
+  moves or rotates it.
+
+\item[Probe] A \code{display.beam} that shows the light at any output.
+
+\item[Provider] The plugin that supplies and calculates a block type, e.\,g.\
+  FourierGrating for \code{fg.grating}.
+
+\item[Representation] The form in which light travels over a connection:
+  R rays, H hybrid field, G grid field, S plane-wave spectrum, T table, P radiometric
+  (Section~\ref{sec:workflow-darstellungen}).
+
+\item[Result, run] Display data of a plugin run -- rays, fields,
+  curves, images, tables, bars --, grouped per run in the dock \gui{Results}
+  (Section~\ref{sec:plugin-ergebnisse}).
+
+\item[Selection] The highlighted objects (shown in yellow). Many commands and
+  plugin actions work with the selection.
+
+\item[Signature] Cryptographic proof (Ed25519) that a plugin comes from the publisher
+  and is unchanged; file \datei{SIGNATURE} (Appendix~\ref{sec:verwaltung-signaturen}).
+
+\item[Source] Block or object from which light originates.
+
+\item[Stamp] Checksum of what a result was calculated from; shows whether a
+  saved result is still up to date (Section~\ref{sec:workflow-gespeichert}).
+
+\item[STEP] Exchange format for CAD geometry (\datei{.step}, \datei{.stp}); \produkt{} reads and
+  writes it exactly.
+
+\item[Step] A link of a branch: block, port in, port out, and channel if applicable.
+
+\item[Tessellation] Splitting of the exact surfaces into triangles for display;
+  the calculations continue to use the exact geometry.
+
+\item[Tool column] Column on the left with the tool groups; each plugin has
+  a group of its own there.
+
+\item[Transport] Setting of a connection specifying which representation it carries: \code{auto} (the
+  planner chooses) or fixed \code{R}, \code{H}, \code{G}, \code{S}, \code{T}, \code{P}.
+
+\item[Trimmed surface] NURBS surface whose usable region is bounded by boundary curves
+  in parameter space, e.\,g.\ a surface with a hole.
+
+\item[Undo step] A change that \menu{Edit,Undo} reverts as a whole;
+  each plugin run is one (Section~\ref{sec:plugin-undo}).
+
+\item[Variant] Alternative content of a group in the workflow, e.\,g.\ a real objective
+  or an ideal lens; one of them is active.
+
+\item[venv] Virtual Python environment: a folder with its own interpreter and its own packages.
+
+\item[Workflow engine] The plugin \plugin{Workflow}, which checks, plans and calculates the node
+  workflow.
+
+\end{description}

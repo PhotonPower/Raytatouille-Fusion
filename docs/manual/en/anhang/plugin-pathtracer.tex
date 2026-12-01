@@ -1,0 +1,278 @@
+\chapter{Reference: Path Tracer Plugin}\label{kap:plugin-pathtracer}
+\index{Path Tracer!reference}
+
+This appendix lists everything the \plugin{Path Tracer} plugin offers. Its operation with
+examples is described in \autoref{kap:pathtracer}.
+
+\section{Profile}\label{sec:ref-pt-steckbrief}
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Property & Value \\
+\midrule\endhead
+Identifier (\param{id}) & \code{pathtracer} \\
+Name & Path Tracer \\
+Version & 0.1.0 \\
+Plugin API & 1 \\
+Entry point & \code{pathtracer\_plugin:PathTracerPlugin} \\
+Description & Light transport on the CAD model: objects as light sources, materials on the others; irradiance as textures on the faces and a camera image, by light tracing, path tracing or bidirectional path tracing. \\
+Python requirements & \code{numpy}; \code{pathtracer>=0.3} (C++ kernel; without it the NumPy kernel computes) \\
+Modules & \datei{pt\_nurbs} (NURBS evaluation), \datei{pt\_mesh} (decomposition into triangles, trim masks, areas), \datei{pt\_bvh} (intersection computation), \datei{pt\_bsdf} (materials), \datei{pt\_scene} (sources, sensors, camera), \datei{pt\_integrator} (estimators), \datei{pt\_photon} (photon mapping), \datei{pt\_photometry} (luminaire files, $V(\lambda)$), \datei{pt\_colour} (colour image), \datei{pt\_native} (C++ kernel), \datei{pt\_parallel}, \datei{pt\_worker} (several processes), \datei{pt\_setup} (model and panel $\to$ scene) \\
+Examples & \datei{examples/pathtracer}: \datei{cornell-box.rttf}, \datei{caustics.rttf}, \datei{prism.rttf}, \datei{depth-of-field.rttf} \\
+\bottomrule
+\end{referenz}
+
+\section{Actions}\label{sec:ref-pt-aktionen}
+
+All actions appear as a button in the \gui{Plugin} panel, in the menu \menu{Plugins,Path Tracer} and
+in the \gui{Path Tracer} group of the tool column (there with the first three letters). The
+order is that of the application. Every action is one undo step.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.0cm}@{}}
+\toprule
+Action & Effect & Status message on success \\
+\midrule\endhead
+\gui{Camera image} & radiance that the camera sees, with the chosen method; greyscale image, optionally per wavelength and in colour & \texttt{Camera image }\textit{w}\texttt{ }$\times$\texttt{ }\textit{h}\texttt{, … samples} \\
+\gui{Selection: no material, no source} & removes \param{material} (also the old \param{pt.material}) and \param{pt.source} from the selected faces, bodies, curves and points & \textit{n}\texttt{ object(s) cleared} \\
+\gui{Irradiance} & irradiance as a texture on the faces, with a table per face & \texttt{Irradiance on }\textit{n}\texttt{ face(s), … samples} \\
+\gui{Publish materials} & offers the names of the material table and of the material and pattern blocks to the \gui{Material} choice lists in \gui{Properties} and \gui{Layers}; runs by itself after every change of the parameters or of the workflow & \textit{n}\texttt{ material(s) offered} \\
+\gui{Selection: set material} & sets \param{material} of the selected faces and bodies to \gui{Material for the selection} & \textit{n}\texttt{ object(s): material …} \\
+\gui{Selection: make it a source} & sets \param{pt.source} of the selected faces, bodies, curves and points to \gui{Source for the selection} & \textit{n}\texttt{ object(s): source …} \\
+\gui{Show materials and sources} & table of the participating objects with kind, material and source & \textit{n}\texttt{ objects, }\textit{k}\texttt{ of them sources} \\
+\gui{Show camera} & draws the viewing pyramid of the camera up to the distance of \gui{Looks at} & \texttt{Camera drawn} \\
+\gui{Follow the camera} & redraws the shown viewing pyramid if the camera parameters have changed; runs by itself after every change of the parameters (not if the pyramid is hidden or deleted) & \texttt{Camera drawn} \\
+\gui{Show light paths} & draws \gui{Light paths drawn} paths from the sources, coloured by the bounce & \textit{n}\texttt{ light paths} \\
+\bottomrule
+\end{referenz}
+
+If a computation was aborted, the message ends with \texttt{(stopped at … samples)}.
+
+\section{Parameters}\label{sec:ref-pt-parameter}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Key / label & Type & Default & Range, unit & Meaning \\
+\midrule\endhead
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Materials}}} \\
+\param{materials}\newline\gui{Materials} & table & 11 materials (\autoref{sec:ref-pt-materialvorgaben}) & columns see \autoref{sec:ref-pt-materialtabelle} & the materials of the scene \\
+\param{default\_material}\newline\gui{Material of the other objects} & text & \code{white} & name from the table & material for objects without one of their own \\
+\param{assign\_material}\newline\gui{Material for the selection} & text & \code{white} & name from the table & used by \gui{Selection: set material} \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Sources}}} \\
+\param{sources}\newline\gui{Sources} & table & one source \code{lamp} & columns see \autoref{sec:ref-pt-quellentabelle} & the sources of the scene \\
+\param{assign\_source}\newline\gui{Source for the selection} & text & \code{lamp} & name from the table & used by \gui{Selection: make it a source} \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Computation}}} \\
+\param{method}\newline\gui{Method} & choice & \code{light tracing} & \code{light tracing}, \code{path tracing}, \code{bidirectional}, \code{photon mapping} & method; for the irradiance photon mapping is the same as light tracing \\
+\param{kernel}\newline\gui{Kernel} & choice & \code{automatic} & \code{automatic}, \code{C++}, \code{NumPy} & kernel; automatic: C++ if installed \\
+\param{samples}\newline\gui{Samples} & integer & 500\,000 & 1\,000 \dots{} 2\,000\,000\,000 & paths (pairs of light and eye path); the noise falls with the square root \\
+\param{depth}\newline\gui{Longest path} & integer & 8 & 1 \dots{} 100 segments & segments from the source to the sensor; 1: direct light only \\
+\param{tolerance}\newline\gui{Mesh tolerance} & number & 0.01 & $10^{-6}$ \dots{} 100~mm; 6 decimal places & largest distance of the triangles from the faces \\
+\param{exact\_normals}\newline\gui{Exact normals on curved faces} & yes/no & on & -- & normal of the surface itself at the hit point instead of interpolated over the triangle \\
+\param{seed}\newline\gui{Random seed} & integer & 1 & $\geq 0$ & start value of the random numbers \\
+\param{adaptive}\newline\gui{Adaptive sampling} & yes/no & on & -- & path tracing, bidirectional and photon mapping shift samples to uncertain texels/pixels \\
+\param{processes}\newline\gui{Processes} & integer & 0 & 0 \dots{} 256 & NumPy: processes (0: half the number of cores, at most 4); C++: threads (0: all cores) \\
+\param{export}\newline\gui{Also write to file} & file to save & empty & filter \enquote{NumPy archive (*.npz)} & \gui{Irradiance} and \gui{Camera image} additionally write \datei{\textit{file}-irradiance.npz} or \datei{\textit{file}-camera.npz} \\
+\param{units}\newline\gui{Results in} & choice & \code{radiometric (W)} & \code{radiometric (W)}, \code{photometric (lm)} & photometric: weighted with $V(\lambda)$ -- lx, cd/m$^2$, lm \\
+\param{per\_wavelength}\newline\gui{Also per wavelength} & yes/no & off & -- & besides the sum, one texture or image per wavelength \\
+\param{photon\_radius}\newline\gui{Photon radius} & number & 0 & $\geq 0$~mm; 4 decimal places & first search radius of photon mapping; shrinks from pass to pass; 0: chosen from the number of photons \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Irradiance}}} \\
+\param{irradiance\_on}\newline\gui{Irradiance on} & objects (several) & empty & faces, trimmed faces, bodies & faces for the irradiance (\gui{Use selection}); empty: all faces \\
+\param{texels}\newline\gui{Texels (longer side)} & integer & 64 & 1 \dots{} 1\,024 & resolution of the texture on the longer side of each face \\
+\param{common\_scale}\newline\gui{One colour scale for all faces} & yes/no & on & -- & one colour scale from 0 to the maximum value of all faces \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Camera}}} \\
+\param{camera\_position}\newline\gui{Position} & point & (300, $-300$, 200) & mm; \gui{Pick} & position of the camera \\
+\param{camera\_target}\newline\gui{Looks at} & point & (0, 0, 0) & mm; \gui{Pick} & target \\
+\param{camera\_up}\newline\gui{Up} & choice & \code{+Z} & \code{+Z}, \code{-Z}, \code{+Y}, \code{-Y}, \code{+X}, \code{-X} & up direction of the image \\
+\param{camera\_roll}\newline\gui{Roll} & number & 0 & $-180$ \dots{} 180\si{\degree} & rotation of the image about the viewing direction from \gui{Up} (right-handed); set when rotating the camera drawing \\
+\param{camera\_fov}\newline\gui{Field of view (horizontal)} & number & 40 & 0.1 \dots{} 170\si{\degree} & full horizontal field of view \\
+\param{camera\_width}\newline\gui{Width} & integer & 320 & 8 \dots{} 4\,096 px & image width \\
+\param{camera\_height}\newline\gui{Height} & integer & 240 & 8 \dots{} 4\,096 px & image height \\
+\param{camera\_lens}\newline\gui{Lens radius} & number & 0 & $\geq 0$~mm & 0: pinhole camera, everything sharp; above: lens of this radius with depth of field \\
+\param{camera\_focus}\newline\gui{Focus distance} & number & 0 & $\geq 0$~mm & distance of sharp focus along the viewing direction; 0: distance of \gui{Looks at} \\
+\param{camera\_white}\newline\gui{White at percentile} & number & 99.5 & 50 \dots{} 100~\% & brightest value of the greyscale and colour image: this fraction of the lit pixels is not brighter (100: the brightest pixel) \\
+\param{camera\_colour}\newline\gui{Colour image} & yes/no & on & -- & with several wavelengths, additionally a colour image (CIE 1931, sRGB; equal power on all wavelengths is white) \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Preview}}} \\
+\param{preview\_paths}\newline\gui{Light paths drawn} & integer & 200 & 1 \dots{} 20\,000 & paths for \gui{Show light paths} \\
+\bottomrule
+\end{referenz}
+
+\section{Columns of the material table}\label{sec:ref-pt-materialtabelle}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{1.4cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Key / header & Type & Default & Range & Used by \\
+\midrule\endhead
+\param{name} / \gui{Name} & text & empty & unique, not empty & all \\
+\param{kind} / \gui{Kind} & choice & \code{diffuse} & \code{absorber}, \code{diffuse}, \code{mirror}, \code{glossy}, \code{glass}, \code{detector}, \code{metal}, \code{frosted}, \code{tabulated} & -- \\
+\param{reflectance} / \gui{Reflectance} & number & 0.8 & 0 \dots{} 1; 3 digits & diffuse, mirror, glossy, metal \\
+\param{transmittance} / \gui{Transmittance} & number & 0.0 & 0 \dots{} 1; 3 digits; with Reflectance at most 1 & diffuse \\
+\param{roughness} / \gui{Roughness} & number & 0.2 & 0.001 \dots{} 1; 3 digits & glossy (Phong exponent $2/r^2 - 2$), metal, frosted (GGX width $r^2$) \\
+\param{ior} / \gui{Index} & number & 1.5 & 1 \dots{} 10; 4 digits & glass, frosted (with Abbe number: $n_d$) \\
+\param{absorption} / \gui{Absorption} & number & 0 & $\geq 0$, 1/mm; 5 digits & glass, frosted \\
+\param{abbe} / \gui{Abbe number} & number & 0 & $\geq 0$; 2 digits & glass, frosted; 0: no dispersion \\
+\param{spectrum} / \gui{By wavelength} & text & empty & \code{nm:value, nm:value, …} & replaces Reflectance (diffuse, mirror, glossy, metal) or Absorption (glass, frosted); ignored for absorber, detector \\
+\param{bsdf} / \gui{BSDF file} & text & empty & path of a \code{.bsdf} file (\code{rtt\_fusion.material}) & tabulated \\
+\bottomrule
+\end{referenz}
+
+\section{Predefined materials}\label{sec:ref-pt-materialvorgaben}
+
+Columns not mentioned have their default value (Transmittance 0, Roughness 0.2, Index 1.5,
+Absorption 0, Abbe number 0, By wavelength empty).
+
+\begin{referenz}{@{}l l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Name & Kind & Reflectance & Further values \\
+\midrule\endhead
+\code{white} & diffuse & 0.8 & -- \\
+\code{black} & absorber & 0 & -- \\
+\code{mirror} & mirror & 0.95 & -- \\
+\code{metal} & glossy & 0.85 & -- \\
+\code{glass} & glass & 0 & -- \\
+\code{diffuser} & diffuse & 0.3 & Transmittance 0.6 \\
+\code{BK7} & glass & 0 & Index 1.5168, Abbe number 64.17 \\
+\code{brushed metal} & metal & 0.9 & Roughness 0.4 \\
+\code{frosted glass} & frosted & 0 & Roughness 0.4 \\
+\code{red paint} & diffuse & 0.5 & By wavelength \code{450:0.05, 550:0.1, 600:0.6, 650:0.8} \\
+\code{detector} & detector & 0 & -- \\
+\bottomrule
+\end{referenz}
+
+\section{Blocks for the workflow}\label{sec:ref-pt-bloecke}
+
+Data blocks (\autoref{sec:pt-materialbloecke}); they need RTT-Fusion with the data type \code{bsdf}
+(R36b), the blocks for rough surfaces also \code{nk} and \code{topography} (R36c), the
+SpeckleBem block the adapter \code{adapters.specklebem\_rough} (R36d), particles and paints
+\code{coating} (R36e; CliffordBem for the method \code{cliffordbem}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Block & Ports & Parameters \\
+\midrule\endhead
+\code{pathtracer.bsdf\_file} & out: \code{bsdf} & \param{file} (file) \\
+\code{pathtracer.bsdf\_analytic} & out: \code{bsdf} & \param{model} (\code{lambert}, \code{metal}), \param{value} (number or \code{nm:value, …}; default 0.8), \param{roughness} (0.01 \dots{} 1; 0.3), \param{step} (0.5 \dots{} 15\,°; 2) \\
+\code{pathtracer.bsdf\_mix} & in: \code{a}, \code{b}; out: \code{bsdf} & \param{weight} (share of \code{b}, 0 \dots{} 1; 0.5) \\
+\code{pathtracer.material} & in: \code{bsdf} & \param{name} (empty: name of the block) \\
+\code{pathtracer.pattern} & -- & \param{name}, \param{a}, \param{b} (material names), \param{type} (\code{checker}, \code{stripes}, \code{image}), \param{repeat\_u}, \param{repeat\_v} (8), \param{duty} (0.5), \param{across} (\code{u}, \code{v}), \param{file} (PNG or \code{.npy}) \\
+\code{pathtracer.nk} & out: \code{nk} & \param{n} (1.5), \param{k} (0), \param{file} (table nm, n, k; replaces n and k) \\
+\code{pathtracer.topography} & out: \code{topography} & \param{kind} (\code{gaussian}, \code{exponential}, \code{map}), \param{rms} (nm; 2), \param{correlation} (µm; 1), \param{file} (height map, nm), \param{pitch} (µm; 0.1) \\
+\code{pathtracer.rough\_surface} & in: \code{nk}, \code{topography}; out: \code{bsdf} & \param{wavelengths} (nm; \code{450, 550, 650}), \param{step} (0.5 \dots{} 15\,°; 2) \\
+\code{pathtracer.particles} & in: \code{nk}, \code{extraordinary} (\code{nk}); out: \code{particles} & \param{method} (\code{mie}, \code{cliffordbem}, \code{hpfem}), \param{radius} (nm; 120), \param{host} (1.5), \param{wavelengths} (nm), \param{shape} (\code{sphere}, \code{gmsh}), \param{file} (Gmsh, µm), \param{level} (3), \param{orientations} (1, 6, 14, 26), \param{cells} (2), \param{order} (3), \param{folder} (hp-FEM job) \\
+\code{pathtracer.coating} & in: \code{binder} (\code{nk}), \code{particles}, \code{metal} (\code{nk}), \code{base} (\code{bsdf}); out: \code{bsdf} & \param{fraction} (\%; 10), \param{thickness} (µm; 30), \param{substrate} (0 \dots{} 1; 0.8), \param{roughness} (GGX $\alpha$, 0 \dots{} 1; 0), \param{step} (°; 3) \\
+\code{pathtracer.specklebem} & in: \code{nk}, \code{topography}; out: \code{bsdf} & \param{folder} (job folder), \param{wavelengths} (nm; \code{450, 550, 650}), \param{angles} (°; \code{0, 15, 30, 45, 60}), \param{seeds} ($\geq 2$; 8), \param{patch} (µm; 8), \param{mesh} (nm; 0: $\lambda/10$); action \gui{SpeckleBem: write job} in the context menu \\
+\bottomrule
+\end{referenz}
+
+\section{Columns of the source table}\label{sec:ref-pt-quellentabelle}
+
+Default: one row \code{lamp} with the default values of the table.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{1.3cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Key / header & Type & Default & Range & Meaning \\
+\midrule\endhead
+\param{name} / \gui{Name} & text & empty (preset \code{lamp}) & unique, not empty & name to which \param{pt.source} refers \\
+\param{flux} / \gui{Flux} & number & 1.0 & $\geq 0$; 6 digits & flux of the whole source \\
+\param{unit} / \gui{in} & choice & \code{W} & \code{W}, \code{lm} & unit of the flux; lm via $V(\lambda)$ at the wavelengths of the source \\
+\param{half\_angle} / \gui{Half-angle} & number & 90 & 0.01 \dots{} 90\si{\degree} & cone around the normal (faces); 90\si{\degree}: Lambertian \\
+\param{side} / \gui{Side} & choice & \code{front} & \code{front}, \code{back}, \code{both} & emitting side of faces (front: side of the normal, for bodies the outside) \\
+\param{spectrum} / \gui{Wavelengths / nm} & text & \code{550} & \code{nm} or \code{nm:share}, separated by commas & lines of the source; empty: 550~nm \\
+\param{distribution} / \gui{Luminaire file (.ies, .ldt)} & text & empty & path & IES (LM-63, type C) or EULUMDAT; only the shape counts, the flux remains \\
+\param{axis} / \gui{Axis (points)} & text & \code{0, 0, -1} & three numbers & direction $\theta = 0$ of the luminaire file for point sources \\
+\bottomrule
+\end{referenz}
+
+\section{Attributes on objects}\label{sec:ref-pt-attribute}
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Attribute & on & Meaning \\
+\midrule\endhead
+\param{material} & faces, trimmed faces, bodies & name of a material of the table or of a material/pattern block; if it is missing, the material of the layer applies, otherwise \gui{Material of the other objects}. Before version~1.4: \param{pt.material} (still read) \\
+\param{pt.source} & faces, trimmed faces, bodies, curves, points & name of a source of the table \\
+\param{sim.inactive} & any objects & \code{true}: the object does not take part \\
+\bottomrule
+\end{referenz}
+
+You choose the material in the \gui{Properties} dock in the \gui{Material} row, that of a layer in
+the \gui{Material} column of the \gui{Layers} dock (\autoref{sec:materialien-objekte}). The other
+attributes can be set and changed in the \gui{Properties} dock with \gui{Add attribute…}.
+
+\section{Results}\label{sec:ref-pt-ergebnisse}
+
+\textit{M} is the name of the method, \textit{E} is \code{E} (radiometric) or \code{Ev}
+(photometric), \textit{L} is \code{Radiance} or \code{Luminance}.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Action & Run (\gui{Results} dock) & Kind & Content \\
+\midrule\endhead
+\gui{Irradiance} & \texttt{Irradiance – }\textit{M} & field on surface & \textit{E} \textit{Object} (for several faces of an object \texttt{\textperiodcentered{} face }\textit{k}); W/m$^2$ or lx; colour map inferno \\
+ & & field on surface & with \gui{Also per wavelength}: \textit{E} \textit{Face} \texttt{\textperiodcentered{} }\textit{nm}\texttt{ nm} \\
+ & & table & \texttt{Irradiance per face}: \gui{Face}, \gui{Area / mm$^2$}, \gui{Flux / W} (lm), \gui{Mean E / W/m$^2$} (Ev, lx), \gui{Max E / W/m$^2$}, \gui{Noise of the flux / \%} \\
+\gui{Camera image} & \texttt{Camera image – }\textit{M} & image & \textit{L}\texttt{ – }\textit{M}: greyscale, W/(m$^2$\,sr) or cd/m$^2$, axes \enquote{x / pixel}, \enquote{y / pixel} \\
+ & & image & with \gui{Also per wavelength}: \textit{L}\texttt{ }\textit{nm}\texttt{ nm – }\textit{M} \\
+ & & image (colour) & with \gui{Colour image} and several wavelengths: \texttt{Colour – }\textit{M} (last, is displayed) \\
+\gui{Show materials and sources} & \texttt{Path tracer: objects} & table & \texttt{Materials and sources}: \gui{Object}, \gui{Kind}, \gui{Material}, \gui{Source} \\
+\gui{Show camera} & \texttt{Camera} & lines & \texttt{Viewing pyramid}, key \code{pathtracer:camera}: replaces the previously drawn camera; bound to \param{camera\_position}, \param{camera\_target}, \param{camera\_up}, \param{camera\_roll} (moving/rotating in the view writes them) \\
+\gui{Show light paths} & \texttt{Light paths} & lines & \texttt{Light paths}, value: number of the bounce (\code{bounce}), colour map plasma \\
+\bottomrule
+\end{referenz}
+
+The results are not saved in the document.
+
+\section{Export as a NumPy archive}\label{sec:ref-pt-export}
+
+With a file in \gui{Also write to file} the computations write compressed
+NumPy archives. From the name \datei{name.npz} (or \datei{name}) the files
+\datei{name-irradiance.npz} and \datei{name-camera.npz} are made. The values are always radiometric.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Key & Content \\
+\midrule\endhead
+\multicolumn{2}{@{}l}{\textbf{\datei{…-irradiance.npz}} (per face: \textit{k} = \textit{object ID}\_\textit{face number})} \\
+\code{E\_}\textit{k} & irradiance in W/m$^2$, [row v, column u]; empty texels NaN \\
+\code{flux\_}\textit{k} & flux per texel in W \\
+\code{error\_}\textit{k} & standard error of the flux per texel \\
+\code{flux\_}\textit{k}\code{\_}\textit{nm}\code{nm} & flux per texel and wavelength (with several wavelengths) \\
+\code{wavelengths} & wavelengths in nm \\
+\code{info} & JSON text: method, samples, longest path, seed, flux in W, wavelengths, units and per face key, name, object, face number, area in mm$^2$, flux in W \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\datei{…-camera.npz}}} \\
+\code{radiance} & radiance in W/(m$^2$\,sr), [row from the bottom, column] \\
+\code{error} & standard error of the radiance \\
+\code{radiance\_per\_wavelength} & [wavelength, row, column] \\
+\code{wavelengths} & wavelengths in nm \\
+\code{info} & JSON text with the settings of the run \\
+\bottomrule
+\end{referenz}
+
+\section{Formats of the text inputs}\label{sec:ref-pt-formate}
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Field & Example & Rules \\
+\midrule\endhead
+\gui{Wavelengths / nm} & \code{550}; \code{486.1, 587.6, 656.3}; \code{450:1, 550:2, 650:1} & wavelengths $> 0$ in nm, shares $\geq 0$ after \code{:}; separator comma or semicolon; empty: 550 \\
+\gui{By wavelength} & \code{450:0.2, 550:0.8, 650:0.9} & pairs \code{nm:value}; interpolated linearly, outside the first/last value \\
+\gui{Axis (points)} & \code{0, 0, -1} & three numbers, not all 0 \\
+\bottomrule
+\end{referenz}
+
+\section{Luminaire files}\label{sec:ref-pt-leuchten}
+
+\begin{itemize}
+  \item IES LM-63, photometry type C; \code{TILT=NONE} or \code{TILT=INCLUDE} (the
+    tilt data are skipped); other TILT specifications are rejected.
+  \item EULUMDAT (\datei{.ldt}).
+  \item C planes up to 0 (rotationally symmetric), 90, 180 or \SI{360}{\degree}; quarters and
+    halves are completed by mirroring.
+  \item The distribution is tabulated in cells of \SI{0.5}{\degree} in $\theta$ and \SI{2}{\degree} in
+    $\varphi$ and normalised to the integral 1; the flux comes from the source table.
+  \item A changed file is read again at the next computation.
+\end{itemize}

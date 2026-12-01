@@ -1,0 +1,72 @@
+\chapter{Confocal Microscopy}\label{kap:konfokal}
+\index{Confocal microscopy}
+
+The \plugin{Confocal microscopy} plugin (Id \code{confocal}) reproduces a point-scanning
+confocal microscope with a z scan: a pinhole is imaged through the objective onto the sample,
+and the returning light through the same objective onto the pinhole; as the sample moves
+in $z$, the signal behind the pinhole is largest when the surface lies in focus -- the
+position of the maximum per image point is the height. The basis is the Raytatouille system of the objective,
+e.\,g. the Zeiss Plan-Apochromat 100×/0.95 after DE 103 16 415 A1
+(\datei{de10316415\_objektiv.rtt.json}: pinhole in the intermediate image, ideal tube lens 164.5\,mm,
+sample in the object plane).
+
+\section{Two models}\label{sec:cf-modelle}
+
+Both describe an ideal point-like pinhole in the scalar Debye approximation: rays
+start at the pinhole, distributed with equal area over the entrance pupil (equal power per ray);
+the returning amplitude is the coherent sum of the returning rays, each weighted with the
+square root of its transmission.
+
+\begin{description}
+  \item[Pupil model] (\param{model} \code{local}): a forward computation supplies, for every
+    pupil cell, direction, transmission and wavefront. A plane mirror at defocus $\delta$
+    with slope $g$ sends the ray back through the cell whose forward direction is the
+    reversal of the reflection; the table $R(\delta, g)$ is created once, and a topography is mapped
+    pixel by pixel from height and slope -- a field in seconds. Lateral resolution
+    and curvature are missing; the model presupposes a well-corrected objective (wavefront below
+    $\lambda/14$; otherwise the objective block warns).
+  \item[Ray model] (\code{rays}): the sample with its topography (a \code{grid\_sag}, shifted
+    under the focus for every scan point) becomes a mirror of the system; every ray runs there
+    and back to the pinhole -- slope, curvature and edges in the focal spot are included. About
+    0.07\,s per scan point and z position with 121 rays per pupil diameter; therefore it computes
+    a line. It needs elements whose path length is the same in both directions (an ideal
+    lens is exact only in its design direction).
+\end{description}
+
+\section{Workflow}\label{sec:cf-ablauf}
+
+\begin{enumerate}
+  \item In the panel under \gui{Objective} choose the system of the objective; glass catalogues
+    (\datei{.agf}) in the same folder are loaded. \param{Wavelength} 0 takes the
+    reference wavelength of the system.
+  \item \gui{Set up confocal scan} creates in the workflow: \block{confocal.objective}, an area scan
+    with the pupil model and a line scan with rays, each with height map, comparison
+    (\block{kli.compare} of the white-light plugin), profile and display of the axial response. The sample
+    is the topography of the first mirror in the workflow with \code{grid\_sag} -- such as the sample of the
+    Linnik --, otherwise bump and groove as in the white-light example.
+  \item \gui{Run workflow}: the area in seconds, the line (61 points) in a few minutes.
+\end{enumerate}
+
+\section{Evaluation}\label{sec:cf-auswertung}
+
+\block{confocal.height\_map} determines the position of the maximum for each pixel: \code{parabola} (parabola through
+the logarithm at the peak and its neighbours), \code{centroid} (centroid of
+$I - \text{\param{threshold}}\cdot I_\text{max}$ over the main lobe), \code{peak} (largest
+sample value) or \code{sinc2} (fit of the ideal response). Pixels with a weak maximum (below
+\param{min\_signal} of the median: too steep or beside the sample) or with the maximum at the end of the
+scan get no height. Heights point towards the light ($-$sag), as in the white-light plugin.
+
+\paragraph{On the example.} The sample of the Linnik (bump 200\,nm, groove 100\,nm) with the Zeiss objective
+(NA 0.9504, axial full width at half maximum 377\,nm, wavefront 0.017\,$\lambda$): the pupil model matches
+the topography to 0.49\,nm RMS (parabola) in 3\,s. The rays along a line (61 points,
+149\,s) show the bump 6\,nm lower and the groove 9\,nm shallower -- the curvature (radius about
+14\,µm), which the local model does not see.
+
+\section{Validation and limits}\label{sec:cf-grenzen}
+
+The pupil model of an objective made of ideal lenses (NA 0.6) agrees with the Debye integral to
+1\,\% of the peak. Against the double pass of a glass objective without the sine condition, the
+peak (3\,\%) and main lobe (10\,\%) agree; the two models place the focus a few per cent of the
+full width at half maximum apart (20\,nm for the Zeiss objective) -- a constant offset that drops out of
+relative heights. Not yet included: finite pinhole, polarisation, lateral
+resolution in the pupil model, noise and uncertainty, chromatic confocal sensors.

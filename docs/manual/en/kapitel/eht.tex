@@ -1,0 +1,102 @@
+\chapter{Ellipso-Height Topometry}\label{kap:eht}
+\index{Ellipso-height topometry}\index{EHT}
+
+The \plugin{Ellipso-height topometry} plugin (Id \code{eht}) reproduces ellipso-height topometry
+after K.~Leonhardt (Optik 121 (2010) 623--632): a Linnik interferometer whose illumination
+enters the back focal plane of the objective off-axis, so that the whole field is illuminated at a
+common angle of incidence $\varphi_0$. A polariser selects p and s; two
+z scans deliver \textbf{maps of the ellipsometric angles $\Psi$ and $\Delta$}, the \textbf{height
+$H$} as a white-light evaluation measures it, and the \textbf{height $h$ corrected for the material
+phases}, together with a material map and the $\Psi$--$\Delta$ diagram.
+
+\section{Model}\label{sec:eht-modell}
+
+The \emph{local model}: every pixel is a plane of its region -- a stack of thin layers
+on a substrate (Fresnel, Abelès) -- at its height and slope. For each polariser it sums over
+the directions of the source disc (radius $D_c/2f$ in direction sines around $\sin\varphi_0$) and the
+spectrum. The \textbf{coherence} arises by itself: every direction brings its own
+carrier frequency $2\cos\theta/\lambda$; over the source disc $\cos\theta$ scatters by about
+$r\tan\varphi_0$ -- the spatial coherence that narrows the envelope at oblique incidence (part 1;
+eq.~1) --, and the spectrum adds the temporal coherence. At normal incidence the same source hardly narrows the
+envelope; at $47.5^\circ$ twice the source width halves it. Slopes (roughness) tilt
+the local incidence -- the clouds of the $\Psi$--$\Delta$ diagram.
+
+The reference mirror is ideal ($r_p = +1$, $r_s = -1$); the factors $d_p$, $d_s$ of the instrument
+(beam splitter, objectives: the matrix $D$ of the paper) are parameters. $\Delta$ is given in the convention
+of the paper ($N = n - ik$): gold $35.1^\circ$ / $147.7^\circ$, fused silica $12.6^\circ$ / $180^\circ$.
+
+\section{Evaluation}\label{sec:eht-auswertung}
+
+$R = \tilde I_p(f_c)/\tilde I_s(f_c)$ at the carrier frequency $f_c = 2\cos\varphi_0/\lambda$ itself
+(eqs.~13, 14), not at the nearest bin: under oblique incidence every frequency of the band belongs to
+different angles of the source; the standard and the sample must therefore be read at the same frequency,
+regardless of how long their scans are. $\tan\Psi = |R/V|$, $\Delta = \arg R - \arg V$ (eqs.~16, 17) with $V$
+calibrated on the standard (eq.~19), from the model or ideal. $H$ comes from the s stack (envelope for
+the order, phase for the fine value); the material is the nearest model in the
+$\Psi$--$\Delta$ diagram, $h$ the height corrected for its phase (eq.~20).
+
+\section{Workflow}\label{sec:eht-ablauf}
+
+\gui{Set up EHT} creates the gold grating of the paper on fused silica (Au 180\,nm on Ti 5\,nm, bars
+16\,µm, period 32\,µm), a quartz standard, the evaluation, the displays ($\Psi$, $\Delta$, $h$, $H$,
+material map, $\Psi$--$\Delta$ diagram) and the comparison of $h$ with the topography
+(\block{kli.compare}); angle, wavelength, bandwidth, source radius, NA and the standard come from
+the panel. \gui{Run workflow} computes both scans in a few seconds.
+
+\paragraph{On the example.} After the quartz standard: fused silica $12.57^\circ$ / $180^\circ$, gold
+$35.6^\circ$ / $147.4^\circ$ (Fresnel $35.1^\circ$ / $147.7^\circ$: averaging over the
+angles of the source acts differently on gold than on quartz, which a standard cannot remove -- the
+paper measures $35.5^\circ$ against $34.8^\circ$). $H$ shows the gold bars 25\,nm too low, $h$ hits
+them to within 0.1\,nm; the material map is correct everywhere.
+
+\section{Blocks}\label{sec:eht-bloecke}
+
+\block{eht.scan} (outputs \code{scans}: polariser 0°/90° around the z scans, as a sweep of the
+polariser delivers them; \code{topography}; \code{setup}): sample \code{gold\_bars} or
+\code{uniform} (a standard; materials by name or as refractive index \enquote{1.52},
+\enquote{0.94+3.4i}), roughness, instrument ($\varphi_0$, $\lambda$, bandwidth, source radius, NA,
+$|d_p/d_s|$, $\arg(d_p/d_s)$), scan (step, margin). \block{eht.evaluate} (inputs \code{scans},
+\code{calibration}, \code{setup}; outputs \code{psi}, \code{delta}, \code{height}, \code{raw\_height},
+\code{materials}, \code{diagram}): \param{calibration} \code{normal}, \code{model} or \code{none},
+the standard (\param{normal}, \param{normal\_layers}).
+
+\section{Layer thicknesses, samples from files}\label{sec:eht-schichten}
+
+Regions can be specified as text: \enquote{\code{name: substrate [+ layer d, \dots] [@ height]}},
+separated by \enquote{\code{;}}, for example \code{quartz: quartz; gold: quartz + gold 180, titanium 5 @
+185; silicon: silicon + sio2 ?}. A thickness \enquote{\code{?}} marks the \textbf{variable
+layer} (an oxide of unknown thickness): the sample specifies it per pixel, the evaluation fits it
+(inverse ellipsometry, fig.~14 of the paper) -- along the curve $\Psi(t)$, $\Delta(t)$ of the region;
+the material is the nearest curve, and the height is corrected with $r_s$ at the thickness found.
+The sample \code{silitec} reproduces section~7 (silicon in aluminium, SiO$_2$ and Al$_2$O$_3$
+of varying thickness): material map above 99\,\%, SiO$_2$ to 0.3\,nm, Al$_2$O$_3$ to about 1.5\,nm.
+The sample \code{file} reads the material map, heights and thicknesses from files (\datei{.npy} or text).
+
+\section{The instrument from the objective}\label{sec:eht-objektiv}
+
+With \param{objective} (the system of the objective) the Jones pupil gives the transmission for p
+(radial) and s (tangential); each arm of the Linnik passes through its objective twice, so the interference
+carries $|J_\text{rad}|^4$ and $|J_\text{tan}|^4$. For the uncoated Zeiss 100×/0.95, $\tan\Psi$
+at $47.5^\circ$ without calibration is 1.9 times too large (quartz shows $22.9^\circ$, gold $53^\circ$);
+after the quartz standard $12.56^\circ$ and $35.05^\circ$.
+
+\section{EHT on the Linnik in the engine}\label{sec:eht-engine}
+
+\gui{Set up EHT on a Linnik} (panel group \gui{Engine}) turns a Linnik system (such as
+\datei{wli\_linnik\_de10316415.rtt.json}) into an EHT: the field points of the source lie on a
+disc around the angle that gives $\varphi_0$ (computed through; in the example $\sin\varphi = 61.3
+\tan\theta$), the spectrum as weighted wavelengths, an ideal polariser 5\,mm in front of the
+tube lens; in addition the workflow: z scan of the sample, a sweep of the pose of the polariser ($0$, $\pi/2$)
+around it (a sweep around a sweep) and \block{eht.evaluate} -- rigorous ray optics with
+polarisation through the real objectives, beam splitter and polariser. The sample is that of the
+system. On the example with an ideal sample mirror (7 source points, 5 wavelengths, 139 positions, 75\,s):
+$\Psi = 43.98^\circ$, $\Delta = 178.9^\circ$ (expected $45^\circ$ / $180^\circ$) -- the approximate
+instrument model agrees with the rigorous computation to 8\,\% in $|V|$; a standard removes the rest.
+
+\section{Limits}\label{sec:eht-grenzen}
+
+Crosstalk between p and s is missing from the local model (8\,\% in $|V|$; a standard removes it); the
+material-dependent averaging over the angles of the source cannot be removed by a standard (gold
+$+0.5^\circ$ in $\Psi$). Structured samples with edges in the engine need a grating block
+of a rigorous solver under oblique incidence -- many orders at a 32\,µm period, a task for
+the server.

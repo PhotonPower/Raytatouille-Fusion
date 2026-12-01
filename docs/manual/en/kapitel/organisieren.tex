@@ -1,0 +1,407 @@
+\chapter{Organising models}\label{kap:organisieren}
+\index{Organising}
+
+An optical model quickly comprises dozens or hundreds of objects: lens surfaces,
+mounts, stops, auxiliary curves, imported assemblies. This chapter shows the tools
+with which you keep order -- layers, groups and the model tree --, the dock
+\gui{Properties} with the properties and free attributes of an object, and finally
+undo.
+
+Layers and groups complement each other:
+
+\begin{itemize}
+  \item \textbf{Layers} are \emph{flat} and sort by \emph{kind}: construction geometry,
+    housing, optics, rays as curves. Every object lies on exactly one layer; the layer
+    determines its colour.
+  \item \textbf{Groups} are \emph{nested} and sort by \emph{membership}: an
+    objective with its lenses, an assembly from a STEP file. Every object lies in
+    at most one group.
+\end{itemize}
+
+Both have their own visibility switch; an object can only be seen if it itself,
+its layer and all of its groups are switched on (\autoref{sec:ausblenden}).
+
+\section{Layers}\label{sec:ebenen}
+\index{Layer}
+
+Layers are managed in the dock \gui{Layers} (\menu{View,Layers}). It shows a list with the
+columns \gui{Layer} (check box and name), \gui{Lock} (check box),
+\gui{Colour} (colour swatch) and \gui{Material}, and below it four buttons. The \emph{current} layer
+is shown in bold. A right-click on a layer opens a context menu with the same commands
+(\gui{Make current}, \gui{Rename}, \gui{Colour...}, \gui{Material...}, \gui{Lock}/\gui{Unlock},
+\gui{Move selection here}, \gui{Delete layer...}).
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.2cm}X}
+\toprule
+\textbf{Operation} & \textbf{Effect} \\
+\midrule
+\endhead
+Check box & Show or hide the layer. Objects on a hidden layer are
+  invisible and can neither be selected nor snapped to. \\
+\maus{Double-click} on the name & Edit the name; confirm with \keys{Enter}
+  (one undo step \enquote{Rename layer}). \\
+Check box \gui{Lock} & Lock or unlock the layer. Objects on a locked layer
+  remain visible and can be snapped to, but not selected -- and therefore not
+  moved, edited or deleted either. When the layer is locked, they leave the selection. \\
+\maus{Double-click} on the colour swatch & opens the dialog \gui{Layer colour}. The new colour
+  applies at once to all objects of the layer that have no colour of their own (one undo step
+  \enquote{Layer colour}). \\
+\maus{Double-click} in the column \gui{Material} & opens the dialog \gui{Layer material}: Choose
+  a material from the list, type in a name or choose \gui{(none)}. The
+  material applies to all objects of the layer that have none of their own (\gui{By layer} in the dock
+  \gui{Properties}, \autoref{sec:materialien-objekte}); one undo step \enquote{Layer
+  material}. \\
+\gui{New layer} & creates a new layer \enquote{Layer \textit{n}}, with an
+  automatically chosen colour that differs from the existing ones (one
+  undo step \enquote{New layer}). \\
+\gui{Delete layer...} & deletes the highlighted layer. If objects lie on it, the program asks
+  whether they should move to \gui{Default} (\gui{Move to Default}) or be deleted with it
+  (\gui{Delete objects}); \gui{Cancel} aborts. One undo step; \gui{Default} cannot
+  be deleted. \\
+\gui{Make current} & makes the highlighted layer the current one: new objects are created there. \\
+Click on a layer, then \gui{Move selection here} & moves the selected objects to
+  the highlighted layer (one undo step \enquote{Change layer}). \\
+\bottomrule
+\end{referenz}
+
+\paragraph{The current layer.} Every document has the layer \gui{Default} (light grey); a
+new document starts with it as the current layer. Newly drawn and modelled objects, objects imported with
+\menu{File,Import STEP...} and objects created by plugins end up on the
+\emph{current} layer (bold in the list). Highlight a layer and click on
+\gui{Make current} to make it the current one; the choice is saved with the
+document. Copies (\cmd{Copy}, arrays), on the other hand, keep the layer of their original, and
+the result of a Boolean operation takes over the name, layer and colour of the first
+selected body. If the current layer is deleted, \gui{Default} becomes current again.
+
+\paragraph{Colours.} An object is drawn in the colour of its layer unless it has
+a colour of its own. Own colours are set by plugins or come from a file; they cannot be
+changed in the user interface. Selected objects appear yellow regardless.
+
+\paragraph{Order.} The order of the layers is fixed; new layers are added at the end.
+
+\paragraph{Example: construction geometry on a layer of its own.}
+\begin{schritte}
+  \item In the dock \gui{Layers}, click on \gui{New layer}. \enquote{Layer 1} appears.
+  \item Double-click on the name and type \code{Construction lines}, then \keys{Enter}.
+  \item Double-click on the colour swatch and choose a dark grey.
+  \item Select the auxiliary curves in the views (e.g.\ with a crossing rectangle
+    and \keys{Ctrl}+click on whatever does not belong).
+  \item In the dock, click on the row \enquote{Construction lines} and then on \gui{Move selection
+    here}.
+  \item With the check box in front of \enquote{Construction lines} you can now hide and show the auxiliary curves
+    as needed.
+\end{schritte}
+
+\begin{hinweis}
+\gui{Move selection here} always moves whole objects. If only a face or edge of a
+shell is selected, the whole shell moves to the layer.
+\end{hinweis}
+
+\begin{hinweis}
+Creating, renaming, recolouring and deleting layers and moving objects to a
+layer are undo steps. Showing/hiding, locking and choosing the current layer are
+not -- but they are saved with the document: the document then counts as modified,
+and on closing the program asks whether to save.
+\end{hinweis}
+
+\section{Groups}\label{sec:gruppen}
+\index{Group}
+
+Groups combine objects into one node in the model tree. Groups can contain other groups.
+They are created in three ways:
+
+\begin{itemize}
+  \item by hand with \menu{Edit,Group...} (\keys{Ctrl+G}) or \gui{Group selection...} in the
+    context menu of the model tree,
+  \item when a STEP file is imported: all bodies of the file form a group named after the
+    file name without extension (\autoref{sec:step-import}),
+  \item by plugins: the ray tracer, for example, mirrors the structure of the optical system as
+    groups (\autoref{kap:raytracer}).
+\end{itemize}
+
+\subsection{Creating a group}
+
+\begin{schritte}
+  \item Select the objects that belong together -- in the views or in the
+    model tree.
+  \item Press \keys{Ctrl+G} (or \menu{Edit,Group...}).
+  \item The dialog \gui{Group} asks for the \gui{Name of the new group:}. The suggestion is
+    \enquote{Group \textit{n}}. Enter a name and confirm with \gui{OK};
+    \gui{Cancel} aborts. An empty name results in \enquote{Group}.
+\end{schritte}
+
+In doing so, the objects leave their previous group and go into the new one. If \emph{all}
+selected objects previously lay in the same group, the new group becomes a subgroup of it;
+otherwise it is created at the top level of the model tree. Creating a group is an
+undo step (\enquote{Group}).
+
+\begin{tipp}
+This is how you build a hierarchy from the outside in: first group all parts of the objective into
+\enquote{Objective}, then the two lenses of the cemented doublet -- which now both lie in
+\enquote{Objective} -- into \enquote{Doublet}. \enquote{Doublet} automatically becomes a
+subgroup of \enquote{Objective}.
+\end{tipp}
+
+\subsection{Dissolving a group}
+
+\begin{schritte}
+  \item In the model tree, click on the row of the group. This selects all of its
+    objects.
+  \item Right-click on the same group row and choose
+    \gui{Ungroup} -- or press \keys{Ctrl+Shift+G}.
+\end{schritte}
+
+The group disappears; its objects and subgroups move up one level into the
+group in which it lay (or to the top level). The objects themselves remain unchanged.
+This, too, is an undo step (\enquote{Ungroup}). If several group rows are highlighted,
+all of them are dissolved.
+
+\begin{hinweis}
+\gui{Ungroup} acts on the \emph{highlighted group rows} in the model tree, not on the
+selection in the views. If nothing happens, no group row is highlighted: click the
+group row once more and repeat the command.
+\end{hinweis}
+
+\subsection{Renaming and visibility}
+
+\begin{itemize}
+  \item \textbf{Renaming:} double-click on the group name in the model tree, type the new name,
+    \keys{Enter}. Renaming is an undo step (\enquote{Rename group}).
+  \item \textbf{Showing and hiding:} the check box in front of the group. A hidden
+    group hides all objects and subgroups in it without changing their own boxes;
+    when switched on, everything reappears as it was before. \gui{Show all} and
+    \gui{Isolate} switch on all groups (\autoref{sec:ausblenden}).
+\end{itemize}
+
+Objects themselves cannot be renamed in the program; their names come from STEP files
+or from plugins.
+
+\section{The model tree}\label{sec:modellbaum}
+\index{Model tree}
+
+The dock \gui{Model} (\menu{View,Model}) shows the document as a tree with two columns:
+
+\begin{description}
+  \item[Model] -- the name. Groups have a folder icon; objects without a name of their own
+    are named by kind and number, e.g.\ \enquote{Curve 17}. In front of every entry is a
+    check box for visibility.
+  \item[Type] -- \gui{Group} or the kind of object: \gui{Point}, \gui{Curve},
+    \gui{Surface}, \gui{Trimmed surface}, \gui{Shell}.
+\end{description}
+
+Top-level groups are expanded, deeper ones collapsed; the arrow in front of a group
+expands and collapses it. Objects with the attribute \code{sim.inactive} appear greyed out; their
+tooltip reads \enquote{excluded from computations (sim.inactive)} (\autoref{sec:attribute}).
+
+\paragraph{Selection in both directions.} A click on an object in the tree selects it in the
+views; a click on a group selects all objects in it, including those in
+subgroups. With \keys{Shift}+click you highlight a range of rows, with
+\keys{Ctrl}+click you add individual rows. Conversely, the tree highlights the rows of the objects
+that you select in the views. Objects on a locked layer cannot be selected here
+either. This is the quickest way to find an object in a large
+assembly: click it in the tree, then \keys{Z}, \keys{S} (\gui{Zoom selected}).
+
+\paragraph{Context menu.} A right-click in the tree opens:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}X}
+\toprule
+\textbf{Entry} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Group selection...} & like \menu{Edit,Group...}: the selected objects into a new
+  group. \\
+\gui{Ungroup} & dissolves the highlighted groups. \\
+\gui{Hide} & hides the selected objects (like \keys{H}). \\
+\gui{Isolate} & shows only the selected objects (like \menu{Edit,Isolate selected}). \\
+\gui{Unhide} & shows the individually hidden objects again (like \keys{Shift+H}). \\
+\gui{Show all} & switches on all objects, groups and layers. \\
+\bottomrule
+\end{referenz}
+
+\begin{hinweis}
+The check box of an \emph{object} in the tree and \gui{Hide}/\gui{Unhide} switch
+the same property. An object whose box is ticked can still be invisible
+if its group or its layer is switched off.
+\end{hinweis}
+
+\section{The dock Properties}\label{sec:eigenschaften}
+\index{Properties}
+
+The dock \gui{Properties} (\menu{View,Properties}) shows the properties of the selection. At the top
+is a heading, below it a table with the columns \gui{Property} and \gui{Value},
+and at the very bottom the button \gui{Add attribute...}.
+
+\begin{description}
+  \item[Nothing selected:] \enquote{Nothing selected}.
+  \item[One object or sub-object:] The heading gives the name (or \enquote{Entity
+    \textit{Id}}), for a sub-object with an addition, e.g.\ \enquote{part\_0\_1 $\cdot$ face 3}.
+    The table always begins with \gui{Layer} (the layer), \gui{Material} and \gui{Id} (the
+    unique number of the object), followed by the geometric properties (see below)
+    and, for whole objects, the attributes. For a whole object, \gui{Layer} and
+    \gui{Material} are drop-down lists: there you change the layer and material directly.
+  \item[Several:] The heading reads \enquote{\textit{n} items selected}; the table
+    begins with the drop-down lists \gui{Layer} and \gui{Material} for all selected whole
+    objects at once (\enquote{(several)} if they differ) and then counts how
+    many objects or sub-objects of each kind are selected, e.g.\ \enquote{Shell 3},
+    \enquote{face 2}.
+\end{description}
+
+Long values are shortened in the middle (\dots); the tooltip shows the full value.
+Numbers appear with up to eight significant digits, lengths in millimetres, areas in
+\si{\milli\metre\squared}, volumes in \si{\milli\metre\cubed}.
+
+\subsection{Layer and material}\label{sec:materialien-objekte}
+\index{Material!assigning}\index{Layer!material}
+
+\gui{Layer} moves the selected objects to the chosen layer (like \gui{Move selection
+here} in the dock \gui{Layers}). \gui{Material} gives them a material -- what the Path Tracer
+uses to compute their surface (\autoref{sec:pt-materialien}):
+
+\begin{itemize}
+  \item \gui{By layer (\textit{Name})} -- no material of its own: the object takes the material
+    of its layer (column \gui{Material} in the dock \gui{Layers}); \enquote{(none)} if the layer
+    has none. This is the default.
+  \item a name from the list -- the materials offered by running plugins: for the Path
+    Tracer, the rows of its material table and its material and pattern blocks in the workflow.
+    The tooltip names the kind.
+  \item a typed-in name (\keys{Enter}) -- for instance for a material that you only create
+    afterwards.
+\end{itemize}
+
+Every change is an undo step and applies to all selected whole objects. Parts
+of a body (a face, an edge) have no material of their own; their row shows that of the
+body. This is how you give a material to a whole group of similar parts:
+
+\begin{schritte}
+  \item Put the parts on a layer of their own (\gui{Layer} in the dock \gui{Properties}).
+  \item In the dock \gui{Layers}, choose the layer's material by \maus{double-click} in the column \gui{Material}.
+\end{schritte}
+
+All parts without a material of their own adopt it, including those that you put on the layer later.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}X}
+\toprule
+\textbf{Kind (\gui{Type})} & \textbf{Properties shown} \\
+\midrule
+\endhead
+\gui{Point} & \gui{Position} ($x, y, z$). \\
+\gui{NURBS curve} & \gui{Degree}, \gui{Control points} (number), \gui{Rational}
+  (\code{yes} if not all weights are 1), \gui{Knots}, \gui{Domain} (parameter range),
+  \gui{Start}, \gui{End}, \gui{Closed}, \gui{Length} (arc length). \\
+\gui{NURBS surface} & \gui{Degree (u, v)}, \gui{Control net} ($n_u \times n_v$),
+  \gui{Rational}, \gui{Knots u}, \gui{Knots v}, \gui{Area}. \\
+\gui{Trimmed surface} & like the surface, plus \gui{Trimmed} (\code{yes} if the surface
+  is trimmed), \gui{Holes} (number of holes), where applicable \gui{Label} and
+  \gui{Area} (area of the trimmed surface). \\
+\gui{Shell (B-rep)} & \gui{Faces}, \gui{Edges}, \gui{Vertices} (counts), \gui{Closed}
+  (\code{yes} for a closed body), \gui{Area} (surface area) and, only for
+  closed shells, \gui{Volume}. \\
+\gui{Face \textit{n} of a shell} & like \gui{Trimmed surface}. \\
+\gui{Edge \textit{n} of a shell} & \gui{Used by faces} (how many faces the edge
+  borders: 2 for an inner edge, 1 on an open boundary) and the data of the edge curve
+  as for \gui{NURBS curve}. \\
+\gui{Vertex \textit{n} of a shell} & \gui{Position}. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Knot vectors} are shown compactly: each distinct knot value once,
+multiple knots with their multiplicity, e.g.\ \enquote{0 (\texttimes4), 0.5, 1
+(\texttimes4)} for a cubic spline with one inner knot. With more than twelve
+distinct values, only the first and last five are shown, with \enquote{\dots} in between.
+
+\paragraph{Values that cannot be computed} (such as the length of a degenerate curve) appear as
+\enquote{n/a} with the reason in brackets.
+
+\begin{tipp}
+The values in the dock \gui{Properties} are computed exactly from the NURBS geometry, not from
+the representation. For distances and angles between points there are the commands \cmd{Distance}
+and \cmd{Angle}; for area, volume and mass properties, the commands of the group
+\gui{Analyze} (\autoref{kap:modellieren}).
+\end{tipp}
+
+\section{Free attributes}\label{sec:attribute}
+\index{Attribute}
+
+Attributes are key--value pairs that you attach to an object and that are saved with the
+document. They have no meaning for the CAD program, but they do for plugins: a
+plugin can recognise objects by attributes, skip them or store its own data on
+them. For this, plugins use keys with a prefix, such as \code{rtt.} (Raytracer),
+\code{pt.} (Path Tracer), \code{al.} (Automotive Lighting) or \code{fg.} (FourierGrating).
+
+\paragraph{Displaying.} If a selected object has attributes, they are listed in the dock
+\gui{Properties} below the bold row \gui{Attributes}, key and value on each
+row.
+
+\paragraph{Creating.}
+\begin{schritte}
+  \item Select exactly \emph{one} whole object (not a sub-object). Only then can
+    \gui{Add attribute...} be clicked.
+  \item Click on \gui{Add attribute...}. The dialog \gui{Add attribute} asks for
+    \gui{key = value}; the preset is \code{sim.inactive = true}.
+  \item Enter key and value with an equals sign, e.g.\
+    \code{rtt.role = mirror}, and confirm with \gui{OK}.
+\end{schritte}
+
+The value is stored according to its form: \code{true} or \code{false} (case-insensitive)
+as a Boolean, a number as a number, everything else as text. Without an equals sign,
+the text entered becomes the key with the value \code{true}. An existing key
+is overwritten.
+
+\paragraph{Changing and deleting.} Double-click on the value in the attribute row, change
+it and confirm with \keys{Enter}. An \emph{empty} value deletes the attribute. Creating,
+changing and deleting are undo steps (\enquote{Change attribute}).
+
+\paragraph{The attribute sim.inactive.}\index{sim.inactive} With \code{sim.inactive = true}
+you exclude an object from computations without deleting or hiding it -- for instance
+a holder that is to remain in the model but should not shade any light. The object appears
+greyed out in the model tree. Whether and how a plugin evaluates the attribute is described in its chapter:
+the Path Tracer, for example, leaves such objects out of the scene entirely (\autoref{kap:pathtracer}).
+If you remove the attribute (empty value), the object takes part again.
+
+\begin{warnung}
+Change attributes that a plugin has written itself (e.g.\ \code{rtt.revision})
+only if the plugin's chapter describes it. The plugin relies on their content.
+\end{warnung}
+
+\section{Undo and redo}\label{sec:undo}
+\index{Undo}
+
+\menu{Edit,Undo} (\keys{Ctrl+Z}) undoes the last editing step,
+\menu{Edit,Redo} (\keys{Ctrl+Shift+Z}, on Windows also \keys{Ctrl+Y}) restores
+it. The menu entries name the step, e.g.\ \enquote{Undo Move} or \enquote{Redo
+Import STEP}. The number of steps is not limited.
+
+\paragraph{What a step is.}
+\begin{itemize}
+  \item Every command results in one step, even if it creates several objects (an
+    array, a polyline, \dots).
+  \item \gui{Delete}, \gui{Group}, \gui{Ungroup}, renaming a group, \gui{Move
+    selection here} (\enquote{Change layer}), editing attributes (\enquote{Change
+    attribute}).
+  \item Creating, renaming, recolouring and deleting layers (deleting together with
+    moving or deleting their objects).
+  \item Every edit in the node editor (\enquote{Edit node workflow}); moving a
+    block counts once, on release.
+  \item \menu{File,Import STEP...} -- the import together with the new group is one step.
+  \item \gui{Convert to CAD curves...} in the dock \gui{Results} (\enquote{Rays to curves}).
+  \item Everything that \emph{one} plugin action changes in the model -- new, changed and deleted
+    objects, groups and attributes, and also a change of the workflow by the plugin --
+    is one step together. An \gui{Undo} after \enquote{Load system} therefore removes the whole
+    loaded system.
+\end{itemize}
+
+\paragraph{What is not a step} and therefore cannot be undone:
+\begin{itemize}
+  \item view and zoom, display mode, selection,
+  \item showing and hiding objects, groups and layers, locking layers, choosing the
+    current layer (but they are saved with the document and mark it as
+    modified),
+  \item parameters in the dock \gui{Plugin} (but they are saved with the document),
+  \item results in the dock \gui{Results} (showing/hiding, \gui{Delete run}).
+\end{itemize}
+
+\paragraph{Limits.} \menu{File,New} and \menu{File,Open...} clear the list of steps;
+after opening, you therefore cannot undo anything from \enquote{before} the opening. Saving does not clear
+it: you can also go back after saving. The document then counts as
+modified again, and the window title shows the asterisk.
+
