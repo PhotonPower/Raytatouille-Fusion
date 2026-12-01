@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-01
+
 ### Added
 - **White-light interferometry: scan a rigorous sample** – *Scan the sample* now also moves a
   grating block (`fg.grating`, `hpfem.grating`) as the sample, with RTT-Fusion 0.8: the block moves
@@ -35,6 +37,12 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   versions and requirements (it still said five); the Path Tracer chapter names its eight material
   blocks and says measured materials come as tabulated BSDFs; Chamfer surfaces is no longer
   announced as a future command.
+
+### Changed
+- **Companion release**: the plugins kli, confocal and eht need RTT-Fusion 0.7.1 (documents saved
+  with the old socket names load renamed; a model of data blocks only needs no branch). New plugin
+  versions: Confocal microscopy 0.2.0, White-light interferometry 0.1.1, Ellipso-height topometry
+  0.1.1; the others unchanged.
 
 ## [1.5.0] - 2026-12-01
 
