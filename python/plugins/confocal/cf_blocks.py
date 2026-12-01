@@ -105,7 +105,7 @@ def _evaluate_objective(ctx, node, socket, inputs):
 # --------------------------------------------------------------------------- scan
 def topography_of(params: dict, inputs: dict):
     """(heights towards the light mm, extent mm) from the input or the block's parameters."""
-    given = _first(inputs.get("topography"))
+    given = _first(inputs.get("sample", inputs.get("topography")))  # "topography" before #216
     if given is not None:
         return np.asarray(given.heights, dtype=float), tuple(given.extent)
     shape = str(params.get("shape", "bump_and_groove"))
@@ -275,7 +275,7 @@ def node_types() -> list:
                       description="rays per pupil diameter (121: converged for NA 0.95 within a few nm)"),),
             description="Confocal: an objective and its pupil (pinhole on axis, sample in the image plane)"),
         NodeType(SCAN, Category.DATA, (data_in("objective", "result", "objective"),
-                                       data_in("topography", "height_map", "topography"),
+                                       data_in("sample", "height_map", "sample topography"),
                                        data_out("scan", "result", "scan"),
                                        data_out("topography", "height_map", "topography")), (
             ParamSpec("model", "choice", "local", options=("local", "rays"), label="Model",
@@ -283,7 +283,7 @@ def node_types() -> list:
                                   "field, seconds); rays: the double pass over the topography along a line "
                                   "(curvature and edges in, about 0.07 s per point and position)"),
             ParamSpec("shape", "choice", "bump_and_groove", options=cs.SHAPES, label="Topography",
-                      description="without a topography input"),
+                      description="without a sample topography input"),
             ParamSpec("height", "number", 200.0, unit="nm", label="Height (bump, step)"),
             ParamSpec("width", "number", 4.0, unit="µm", minimum=0.01, label="Bump FWHM"),
             ParamSpec("bump_x", "number", 4.0, unit="µm", label="Bump at x"),

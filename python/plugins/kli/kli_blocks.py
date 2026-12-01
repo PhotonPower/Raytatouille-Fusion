@@ -394,9 +394,9 @@ def sensitivity(params: dict, swept, previous: dict | None = None):
 
 
 def _evaluate_sensitivity(ctx, node, socket, inputs):
-    previous = _first(inputs.get("budget")) or {}
+    previous = _first(inputs.get("previous", inputs.get("budget"))) or {}  # "budget" before #216
     if not isinstance(previous, dict):
-        raise BlockError("Budget takes the budget of another kli.sensitivity block")
+        raise BlockError("Previous budget takes the budget of another kli.sensitivity block")
     hm, budget = sensitivity(dict(node.params), _first(inputs.get("scans")), previous)
     if isinstance(getattr(ctx, "log", None), list) and socket == "contribution":
         ok = np.isfinite(hm.heights)
@@ -501,7 +501,7 @@ def node_types() -> list:
             ParamSpec("source_noise", "number", 0.2, unit="%", minimum=0.0, label="Source noise (rms per frame)"),
             ParamSpec("source_drift", "number", 1.0, unit="%", minimum=0.0, label="Source drift over the scan"),),
             description="White-light interferometry: standard uncertainty of the heights over the field"),
-        NodeType(SENSITIVITY, Category.DATA, (data_in("scans", "result", "scans"), data_in("budget", "result", "budget"),
+        NodeType(SENSITIVITY, Category.DATA, (data_in("scans", "result", "scans"), data_in("previous", "result", "previous budget"),
                                               data_out("contribution", "height_map", "contribution"),
                                               data_out("budget", "result", "budget")),
                  evaluation + (

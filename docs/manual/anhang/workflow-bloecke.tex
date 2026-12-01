@@ -1101,9 +1101,11 @@ Eingang ist ein \block{meta.sweep}, der eine Toleranz (die Pose eines Blocks) um
 variiert und dessen Ergebnisse einsammelt (ein Meta-Block um einen Meta-Block, ab RTT-Fusion mit
 W108). Der Block wertet jeden Scan aus, zieht je Lauf den Kolben (oder die Ebene) ab und legt je
 Pixel eine Gerade durch die Höhen: $\partial h/\partial p$, der Beitrag ist
-$|\partial h/\partial p|\,u(p)$. Über \code{budget} verkettet: jeder Block fügt seinen Beitrag an.
+$|\partial h/\partial p|\,u(p)$. Verkettet über \code{budget} $\to$ \code{previous}: jeder Block fügt seinen
+Beitrag an.
 
-\textbf{Daten:} \code{scans} (ein, \code{result}); \code{budget} (ein, \code{result}, optional);
+\textbf{Daten:} \code{scans} (ein, \code{result}); \code{previous} (ein, \code{result}, optional: das Budget
+des vorigen Blocks);
 \code{contribution} (aus, \code{height\_map}); \code{budget} (aus, \code{result}).
 
 \begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
@@ -1122,8 +1124,8 @@ Blöcke des Plugins \plugin{Confocal microscopy} (\autoref{kap:konfokal}); sie b
 und RTT-Fusion mit Höhenkarten. \block{confocal.objective} (Ausgang \code{objective}): Parameter
 \param{file} (System des Objektivs), \param{catalogs} (leer: die \datei{.agf} daneben),
 \param{wavelength} (nm, 0: Referenz), \param{grid} (Strahlen je Pupillendurchmesser, 121).
-\block{confocal.scan} (Eingänge \code{objective}, \code{topography} optional; Ausgänge \code{scan},
-\code{topography}): \param{model} \code{local} oder \code{rays}; Topografie \param{shape} mit
+\block{confocal.scan} (Eingänge \code{objective}, \code{sample} optional (die Topografie der Probe); Ausgänge
+\code{scan}, \code{topography}): \param{model} \code{local} oder \code{rays}; Topografie \param{shape} mit
 \param{height}, \param{width}, \param{bump\_x}, \param{depth}, \param{groove}, \param{groove\_x},
 \param{slope}, \param{size}, \param{points}, \param{file}, \param{pitch}, \param{grid}; z-Scan
 \param{step} (0: FWHM/8), \param{margin} (0: 3 FWHM); Linie \param{points\_line}, \param{x\_from},

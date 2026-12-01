@@ -6,6 +6,16 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Fixed
+- **Every confocal workflow failed with `graph.cycle`** (#216): `confocal.scan` had an input and an
+  output named `topography`, `kli.sensitivity` an input and an output named `budget` – the engine
+  read the block's own dependency as a loop, so *Check workflow* stopped and no display of the
+  document was computed. The inputs are now `sample` and `previous`; the evaluators still take the
+  old names. Documents saved with them load renamed with RTT-Fusion 0.7.1, which also reports such
+  a block as `graph.socket_duplicate` and lets a model of data blocks only (the confocal and EHT
+  set-ups on an empty workflow) run without a branch. The plugin tests now check the set-ups'
+  workflows.
+
 ## [1.5.0] - 2026-12-01
 
 ### Added

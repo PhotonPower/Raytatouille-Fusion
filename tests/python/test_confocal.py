@@ -47,6 +47,28 @@ import kli_blocks  # noqa: E402
 from confocal_plugin import ConfocalPlugin  # noqa: E402
 
 warnings.simplefilter("ignore")  # Raytatouille's notes on grid sags reaching beyond their aperture
+
+def assert_checkable(model: dict, types: list) -> None:
+    """Every block type has unique socket names, and the workflow has no loop on the socket level
+    (#216: an input and an output of the same name made every workflow with the block a loop)."""
+    import collections
+
+    from rtt_fusion.graph.validate import validate
+
+    for t in types:
+        twice = [n for n, k in collections.Counter(s.name for s in t.sockets).items() if k > 1]
+        assert not twice, (t.type_id, twice)
+    registry, _ = workflow.registry()
+    for t in types:
+        registry.add(t)
+    m = graph_io.model_from_dict(model, registry)
+    g = Graph()
+    for n in m.nodes.values():
+        g.add(n)
+    g.links = list(m.links)
+    bad = [d for d in validate(g, registry) if d.code in ("graph.cycle", "graph.socket_duplicate")]
+    assert not bad, bad
+
 NM = 1e-6
 LAM_UM = 0.5
 F_OBJ = 2.0
@@ -262,6 +284,7 @@ with tempfile.TemporaryDirectory() as d:
         registry.add(t)
     graph_io.model_from_dict({**model, "nodes": [n for n in model["nodes"] if n["type"] != "rtt.mirror"],
                               "links": model["links"]}, registry)
+    assert_checkable(model, cf_blocks.node_types() + kli_blocks.node_types())
     try:
         plugin.set_up(Ctx(ctx.wf, {"objective": str(path)}))
         raise AssertionError("twice")
