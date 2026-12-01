@@ -6,6 +6,17 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Added
+- **User manual in English**: `docs/manual/en/manual.pdf`, a complete translation of the German
+  manual (same chapters, appendices and index; LaTeX source in `docs/manual/en/`, built from the
+  shared preamble with a language switch).
+
+### Fixed
+- **Manual** (both languages): the bundled-plugins table lists all nine plugins with their current
+  versions and requirements (it still said five); the Path Tracer chapter names its eight material
+  blocks and says measured materials come as tabulated BSDFs; Chamfer surfaces is no longer
+  announced as a future command.
+
 ## [1.5.0] - 2026-12-01
 
 ### Added

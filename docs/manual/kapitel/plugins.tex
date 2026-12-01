@@ -806,7 +806,7 @@ Node-Workflow nicht nutzen, können Sie es hier aus den Seitenleisten nehmen.
 % ---------------------------------------------------------------------------
 \section{Die mitgelieferten Plugins}\label{sec:plugins-mitgeliefert}\index{mitgelieferte Plugins}
 
-Mit \produkt{} werden fünf Plugins installiert. Sie liegen im schreibgeschützten
+Mit \produkt{} werden neun Plugins installiert. Sie liegen im schreibgeschützten
 Programmordner und werden ohne Signaturprüfung geladen, weil sie Teil der Installation sind
 (Anhang~\ref{sec:verwaltung-mitgeliefert}). Ihre Python-Pakete installiert
 \gui{Create environment…} (Abschnitt~\ref{sec:umgebung-anlegen}).
@@ -816,16 +816,20 @@ Programmordner und werden ohne Signaturprüfung geladen, weil sie Teil der Insta
 \textbf{Plugin} & \textbf{Kennung} & \textbf{Version} & \textbf{Benötigte Python-Pakete} \\
 \midrule
 \endhead
-\plugin{Raytracer} & \code{raytracer} & 0.1.0 & \code{numpy}, \code{raytatouille>=0.9},
-  \code{rtt\_fusion>=0.2} (pip: \code{rtt-fusion}), \code{fieldtracing>=0.2}
+\plugin{Raytracer} & \code{raytracer} & 0.2.0 & \code{numpy}, \code{raytatouille>=0.9},
+  \code{rtt\_fusion>=0.5.1} (pip: \code{rtt-fusion}), \code{fieldtracing>=0.2}
   (pip: \code{photonpower-fieldtracing}) \\
-\plugin{Workflow} & \code{workflow} & 0.1.0 & \code{numpy}, \code{rtt\_fusion>=0.2},
+\plugin{Workflow} & \code{workflow} & 0.2.0 & \code{numpy}, \code{rtt\_fusion>=0.5.1},
   \code{raytatouille>=0.9} \\
-\plugin{FourierGrating} & \code{fg} & 0.1.0 & \code{numpy}, \code{scipy},
+\plugin{FourierGrating} & \code{fg} & 0.2.0 & \code{numpy}, \code{scipy},
   \code{fouriergrating>=0.18} \\
-\plugin{hp-FEM} & \code{hpfem} & 0.4.0 & \code{numpy}, \code{hpfem>=0.5} \\
-\plugin{Path Tracer} & \code{pathtracer} & 0.1.0 & \code{numpy}, \code{pathtracer>=0.3} \\
-\plugin{Automotive Lighting} & \code{al} & 0.22.0 & \code{numpy}, \code{pathtracer>=0.3} \\
+\plugin{hp-FEM} & \code{hpfem} & 0.5.0 & \code{numpy}, \code{hpfem>=0.5} \\
+\plugin{Path Tracer} & \code{pathtracer} & 0.4.0 & \code{numpy}, \code{pathtracer>=0.3} \\
+\plugin{White-light interferometry} & \code{kli} & 0.1.0 & \code{numpy}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Ellipso-height topometry} & \code{eht} & 0.1.0 & \code{numpy}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Confocal microscopy} & \code{confocal} & 0.1.0 & \code{numpy}, \code{scipy},
+  \code{raytatouille>=1.0}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Automotive Lighting} & \code{al} & 0.24.0 & \code{numpy}, \code{pathtracer>=0.3} \\
 \bottomrule
 \end{referenz}
 
@@ -870,6 +874,18 @@ Flächen, \gui{Camera image} berechnet das Bild einer Kamera – mit Light Traci
 bidirektionalem Path Tracing oder Photon Mapping. Mit dem Paket \code{pathtracer} rechnet es in
 C++ auf allen Prozessorkernen. Kapitel~\ref{kap:pathtracer},
 Anhang~\ref{kap:plugin-pathtracer}.
+
+\paragraph{White-light interferometry.} Kurzkohärenz-Interferometrie am Linnik oder Mirau: der
+z-Scan als Sweep über die Workflow-Maschine, daraus Korrelogramme und Höhenkarten (Hüllkurve oder
+Phase), der Vergleich mit der Solltopographie, die Messunsicherheit über das Feld und die
+Sensitivitäten der Bauteile. Kapitel~\ref{kap:weisslicht}.
+
+\paragraph{Ellipso-height topometry.} Ein Linnik mit außeraxialer Beleuchtung: Karten der
+ellipsometrischen Winkel $\Psi$ und $\Delta$, die gemessene und die um die Materialphasen
+korrigierte Höhe sowie Schichtdicken. Kapitel~\ref{kap:eht}.
+
+\paragraph{Confocal microscopy.} Punkt-Konfokalmikroskopie mit z-Scan auf dem System eines
+Objektivs: Pupillen- und Strahlmodell, axiale Antwort und Höhenkarten. Kapitel~\ref{kap:konfokal}.
 
 \paragraph{Automotive Lighting.} Scheinwerfer und Signalleuchten für Glühlampen: der
 facettierte Reflektor eines Klarglas-Scheinwerfers, dessen Facetten die Hell-Dunkel-Grenze

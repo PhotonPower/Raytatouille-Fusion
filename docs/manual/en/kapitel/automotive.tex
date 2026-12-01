@@ -1,0 +1,1269 @@
+% Chapter: The Automotive Lighting plugin (headlamps and signal lamps with incandescent lamps)
+% Sources: python/plugins/automotive_lighting/ (al_*.py, plugin.json, README.md), CHANGELOG.md
+\chapter{Headlamps and lamps: Automotive Lighting}\label{kap:automotive}
+\index{Automotive Lighting}\index{Headlamp}
+
+The plugin \plugin{Automotive Lighting} designs headlamps and signal lamps for vehicles
+whose light source is an incandescent lamp -- an H7, an H4, a P21W and many others. It creates
+the optical surfaces as exact NURBS surfaces in the model, computes the filament images and the
+light distribution on the measuring screen, checks them against the test points of the regulations UN/ECE R112
+(low beam) and UN R148 (signal lamps), and verifies the design with a ray tracing that
+models the lamp as it is: the filament as a wire coil, glass bulb, black cap, the shield
+of the H4.
+
+The plugin knows two types of construction (\gui{System} in the panel):
+
+\begin{description}
+  \item[Clear-lens headlamp with facetted reflector] The mirror itself shapes the light and
+    its \textbf{cut-off line}. It is divided into zones and strips (facets); each facet
+    places the filament images of its points exactly against the cut-off line. Walls with draft angle
+    and fillets join the facets into one surface that can be injection-moulded.
+  \item[Headlamp with patterned lens] A paraboloid mirror and in front of it a patterned lens whose
+    inner side carries a grid of elements -- prisms, cylinder lenses, cushions -- that deflect
+    and widen the light. The cut-off line comes here from the shield of the lamp (H4); the plugin
+    can optimise the elements of the lens automatically.
+\end{description}
+
+This chapter walks through all functions. The complete parameter tables, the lamp data,
+the test points and all results are in the appendix, \autoref{kap:plugin-automotive}.
+
+\section{Overview}\label{sec:al-ueberblick}
+
+\subsection{Requirements}\label{sec:al-voraussetzungen}
+
+The plugin (identifier \code{al}, name \plugin{Automotive Lighting}) is installed with the
+application. For design, filament images and light distribution it needs only \code{numpy} in the
+Python environment of the plugins. The ray tracing (\gui{Light distribution (ray tracing)}, the blur
+in \gui{Optimise lens}) uses the computing kernel of the plugin \plugin{Path Tracer}
+(\autoref{kap:pathtracer}):
+
+\begin{itemize}
+  \item If the package \code{pathtracer} is installed in version 0.3.0 or newer, the
+    C++ kernel computes -- about five million light paths through bulb and facetted reflector in around
+    ten seconds.
+  \item Otherwise the NumPy kernel from the folder of the Path Tracer plugin computes; that folder must lie next to this plugin.
+    It needs minutes for a few hundred thousand light paths.
+\end{itemize}
+
+\gui{Create environment…} in \menu{Plugins,Settings…} installs both (see
+\autoref{kap:installation} and \autoref{kap:plugins}).
+
+\subsection{The actions}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Action & Effect \\
+\midrule
+\endhead
+\gui{Generate reflector} & creates mirror (facets and connecting faces or paraboloid),
+  patterned lens and filament cylinder as NURBS surfaces in the model \\
+\gui{Filament images} & shows the outlines of the filament images of many mirror points on the measuring screen,
+  with the cut-off line \\
+\gui{Light distribution} & luminous intensity distribution, table of the test points, two cuts, luminous fluxes
+  and sharpness of the cut-off line \\
+\gui{Light distribution (ray tracing)} & the same by ray tracing with the lamp as it is \\
+\gui{Generate lamp} & places the lamp of the ray tracing (wire coil, bulb, cap, H4 shield) as
+  NURBS surfaces in the model \\
+\gui{Optimise lens} & chooses for each cell of the patterned lens its element so that the low beam
+  meets the test points with a margin \\
+\gui{Show strips} & shows the start curves and a few characteristic strips of each facet as
+  lines \\
+\gui{Default zones} & fills the zone table for the chosen traffic side \\
+\bottomrule
+\end{referenz}
+
+You find all actions under \menu{Plugins,Automotive Lighting}, as buttons at the bottom of the dock
+\gui{Plugin} (after choosing \gui{Automotive Lighting} at the top) and in the group
+\gui{Automotive Lighting} of the tool column. You cancel a running action with \gui{Cancel} in
+the status bar. All changes an action makes to the model form a single
+undo step.
+
+\subsection{Where the results appear}
+
+\begin{itemize}
+  \item \textbf{Faces} in the model, in a group of their own in the model tree (dock \gui{Model}):
+    \enquote{Reflector <lamp>}, \enquote{Headlamp <lamp>} or \enquote{Lamp <lamp>}.
+  \item \textbf{Images} (luminous intensity distribution, filament images) in the window \gui{Image}, with H and V in
+    degrees as axes.
+  \item \textbf{Tables} (test points) in the window \gui{Table}.
+  \item \textbf{Curves} (cuts through the distribution) in the window \gui{Plot}.
+  \item \textbf{Lines} (strips) as a result in the views.
+  \item \textbf{Log} in the dock \gui{Plugin log}: faces, luminous fluxes, sharpness, warnings.
+  \item a \textbf{summary} in the status bar.
+\end{itemize}
+
+Each computation creates a run in the dock \gui{Results}, for example \enquote{Low beam H7} or
+\enquote{Low beam H7 – ray tracing}; this lets you compare different states side by side.
+
+\section{Coordinates and measuring screen}\label{sec:al-koordinaten}
+\index{Measuring screen}
+
+\paragraph{In the model.} The plugin computes in millimetres with
+\begin{itemize}
+  \item $+X$ in the direction of travel (the light leaves the headlamp in $+X$),
+  \item $+Y$ to the left,
+  \item $+Z$ upwards.
+\end{itemize}
+The centre of the filament lies at the point \gui{Filament centre} (group \gui{Lamp}, default
+origin). All generated faces are placed relative to this point.
+
+\paragraph{On the measuring screen.} The light distribution is shown over two angles: H
+(horizontal, positive to the \textbf{right}) and V (vertical, positive \textbf{upwards}), both in
+degrees. The luminous intensity is given in candela (cd); 625 cd correspond to an illuminance of
+1 lx at a distance of 25 m. The line H = 0 is the vehicle axis, V = 0 the horizon.
+
+\paragraph{Azimuth.} Zones and sectors are described by an azimuth around the lamp axis, seen in
+the direction of travel: \ang{0} = left, \ang{90} = up, \ang{180} = right, \ang{270} = down.
+
+\section{The panel}\label{sec:al-panel}
+
+The panel is divided into groups, in this order:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Group & Content \\
+\midrule
+\endhead
+\gui{System} & type of construction: clear lens with facetted reflector or paraboloid with patterned lens \\
+\gui{Lamp} & lamp type, own lamp data, position of the filament \\
+\gui{Cut-off} & traffic side, height, rise and kink of the cut-off line \\
+\gui{Frame} & outline of the mirror (curves or rounded rectangle), lamp hole \\
+\gui{Reflector} & focal length, strip width, facet length, zones, knot spacing \\
+\gui{Lens} & position, shape and material of the patterned lens, cells, sectors, elements, settings of
+  \gui{Optimise lens} (patterned lens only) \\
+\gui{Connecting faces} & connecting faces on/off, draft angle, fillet radius \\
+\gui{Analysis} & reflectances, test points, shadows, direct light, sampling, number of
+  filament images \\
+\gui{Ray tracing} & light paths, path length, coil, bulb, H4 shield, computing kernel \\
+\bottomrule
+\end{referenz}
+
+The settings are saved with the document. \gui{Reset parameters} at the bottom of the panel resets
+all of them to the defaults -- including the zone and element tables.
+
+\begin{tipp}
+The plugin remembers the most recently computed reflector or patterned lens.
+If you call \gui{Light distribution} after \gui{Generate reflector} without changing anything in lamp,
+cut-off line, frame, reflector, patterned lens or connecting faces, the
+design is not recomputed. Settings of the groups \gui{Analysis} and \gui{Ray tracing}
+do not force a new design.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{The lamp}\label{sec:al-lampe}
+\index{Incandescent lamp}\index{UN/ECE R37}\index{Filament}
+
+\subsection{Lamp types}
+
+For the design the filament is a uniformly glowing cylinder with length, diameter and
+luminous flux. \gui{Lamp} offers these types:
+
+\begin{center}
+\small
+\begin{tabular}{lrrrrl}
+\toprule
+Lamp & Length & Diameter & Luminous flux & Power & Filament \\
+ & mm & mm & lm & W & \\
+\midrule
+H1 & 5.0 & 1.4 & 1550 & 55 & axial \\
+H4 (low beam) & 5.5 & 1.5 & 1000 & 55 & axial, above the shield \\
+H7 & 4.1 & 1.3 & 1500 & 55 & axial \\
+H8 & 3.7 & 1.2 & 800 & 35 & axial \\
+H9 & 4.8 & 1.4 & 2100 & 65 & axial \\
+H11 & 4.5 & 1.3 & 1350 & 55 & axial \\
+HB3 & 5.1 & 1.4 & 1860 & 60 & axial \\
+HB4 & 5.1 & 1.4 & 1095 & 51 & axial \\
+H3 & 5.0 & 1.4 & 1450 & 55 & transverse (fog lamp) \\
+P21W & 6.0 & 1.0 & 460 & 21 & transverse \\
+PY21W & 6.0 & 1.0 & 280 & 21 & transverse, amber \\
+R10W & 4.0 & 0.8 & 125 & 10 & transverse \\
+R5W & 4.0 & 0.7 & 50 & 5 & transverse \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Luminous flux and filament length are the nominal values according to UN/ECE R37 (Rev.~7) for 12 V lamps: the
+luminous flux as the objective value at the test voltage (13.2 V, signal lamps 13.5 V), the length as the nominal length
+of the lamp data sheet (R5W, R10W: none there, typical values). R37 does not give the diameters -- they
+are typical values. The default is the \textbf{H7}.
+
+\begin{warnung}
+Check the filament dimensions against the data sheet of your lamp. If they differ, choose
+\gui{Custom} and enter your own values.
+\end{warnung}
+
+\paragraph{Axial or transverse.} In most headlamp lamps the filament lies along the
+lamp axis (X). In H3, P21W, PY21W, R10W and R5W it lies across it, horizontally (along Y).
+
+\subsection{Own lamp}
+
+With \gui{Lamp} = \gui{Custom} the following fields apply
+\begin{itemize}
+  \item \gui{Custom: filament length} (default 4.1 mm),
+  \item \gui{Custom: filament diameter} (1.3 mm),
+  \item \gui{Custom: luminous flux} (1500 lm),
+  \item \gui{Custom: power} (55 W at 12 V; only for the wire coil of the ray tracing),
+  \item \gui{Custom: filament across the axis} (off; on: filament transverse, horizontal).
+\end{itemize}
+
+\subsection{Position of the filament}
+
+\gui{Filament centre} is the centre of the filament in the model. With \gui{Pick} you choose it by
+clicking in a view (with object snap; \keys{Esc} cancels). All faces of the plugin are created
+relative to this point; the lamp axis is always parallel to $+X$.
+
+\subsection{The H4: shield and cap}\label{sec:al-h4}
+\index{H4}
+
+The H4 has two filaments: the passing-beam filament above a shield and behind it the driving-beam filament. The
+shield determines the cut-off line of the low beam. The plugin models it according to the
+lamp data sheets H4/1 to H4/5 of UN/ECE R37:
+
+\begin{itemize}
+  \item The edges of the shield lie on the plane H and \ang{15} below it; the light leaves the
+    shield over these edges into the upper \ang{195}.
+  \item The top edge of the filament lies 0.6 mm above the plane H.
+  \item The shield is a trough around the reference axis, from 1.2 mm behind the filament (closed there by an
+    end wall) to 3.4 mm in front of it (open), radius 4.3 mm (about 8.6 mm wide and 4.2 mm
+    deep).
+  \item The black cap on the bulb tip appears from the axis point $p = \qty{28.95}{mm}$
+    under \ang{40} to the axis (the limit of the sheet), on a bulb of 13 mm
+    diameter.
+\end{itemize}
+
+The regulation fixes the edges, the filament position and the cap angle. Radius and length of the trough come from
+the drawing of sheet H4/3, which is not binding for the shield; the bulb diameter is
+assumed.
+
+\begin{tipp}
+In its headlamp the mirror of an H4 has its focus at the driving-beam filament,
+\qty{6.7}{mm} behind the centre of the passing-beam filament. For a patterned-lens headlamp with H4 you therefore set
+\gui{Mirror focus behind the filament centre} = 6.7 (\autoref{sec:al-streuscheibe}).
+Then the light that the shiny shield reflects back also stays below the cut-off line.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{The cut-off line}\label{sec:al-cutoff}
+\index{Cut-off line}
+
+The asymmetric low beam has a cut-off line made of two branches:
+
+\begin{itemize}
+  \item a \textbf{horizontal branch} on the side of oncoming traffic, at the height
+    \gui{Horizontal part at V} (default $-\ang{0.57}$, that is a 1\,\% inclination below the horizon),
+  \item a \textbf{rising branch} on one's own side, which rises from the kink at \gui{Kink at H}
+    (default \ang{0}) at the angle \gui{Rise} (default \ang{15}).
+\end{itemize}
+
+\gui{Traffic} chooses the traffic side: with \code{right-hand} (right-hand traffic, default) the
+cut-off rises to the right, with \code{left-hand} to the left. For left-hand traffic the test points are mirrored at
+V-V.
+
+Each branch is a straight line on the measuring screen, so in space a plane through the lamp. The
+facets of the clear-lens reflector place their filament images against one of the two branches
+(\autoref{sec:al-zonen}).
+
+\begin{tipp}
+For a fog lamp with a horizontal cut-off set \gui{Rise} = 0.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{The frame}\label{sec:al-rahmen}
+
+The frame is the outline of the mirror in the front view (seen along X). It bounds
+reflector and patterned lens.
+
+\begin{description}
+  \item[\gui{Frame (curves)}] Closed curves you have drawn in the CAD: select them
+    and press \gui{Use selection}. The curves are joined end to end into one outline;
+    their position is evaluated relative to \gui{Filament centre} in the Y-Z plane (the X coordinate
+    plays no role).
+  \item[rounded rectangle] If \gui{Frame (curves)} is empty, a rectangle with \gui{Width}
+    (default 170 mm), \gui{Height} (100 mm) and \gui{Corner radius} (20 mm) applies, whose centre is shifted by
+    \gui{Centre to the left of the lamp axis} and \gui{Centre above the lamp axis} (both 0) from the
+    lamp axis.
+  \item[\gui{Lamp hole radius}] Radius of the hole for the lamp in the centre of the mirror (default 12 mm).
+\end{description}
+
+\begin{hinweis}
+The frame should be convex or nearly convex. Curves that do not close into one outline
+are rejected by the plugin with the gap in millimetres (\enquote{the frame curves do not join to one outline
+(gap of … mm) – select curves that meet end to end}).
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{The clear-lens reflector}\label{sec:al-klarglas}
+\index{Clear-lens reflector}\index{Facetted reflector}
+
+With \gui{System} = \gui{clear lens: facetted reflector} (default) the plugin designs a
+facetted mirror for a headlamp with a clear cover lens. The mirror alone produces
+the light distribution \emph{and} the cut-off line.
+
+\subsection{The principle: filament images at the cut-off}\label{sec:al-prinzip}
+\index{Filament image}
+
+A mirror point $P$ with the normal $n$ throws the light of each filament point $Q$ in one direction
+onto the measuring screen. All these directions together are the \textbf{filament image} of the mirror point --
+a small, elongated spot. So that the low beam dazzles nobody, every filament image must lie
+\emph{below} the cut-off line; so that the cut-off is sharp, it should
+\emph{touch} it.
+
+The plugin chooses the mirror surface so that exactly this holds: at every point of a facet the
+filament image touches the branch of the cut-off assigned to that facet. Mathematically this is a first-order partial
+differential equation for the surface. Its \textbf{characteristic strips} --
+curves on the mirror with the normals along the curve -- can be integrated as ordinary
+differential equations. Along such a strip the mirror may tilt about the tangent
+without the image leaving the cut-off; it only slides along it.
+
+\paragraph{A facet} is the family of characteristic strips through a start curve running across
+the strip. On the start curve the normal is fully prescribed: the image touches the cut-off,
+and the image centre lies at the \emph{aim point} (\emph{aim}). The centre of the start curve lies on the
+base paraboloid. On the whole facet all filament images touch the cut-off -- up to the
+accuracy of the B-spline surface, typically below \ang{0.05} (the log states the value). The
+aim point holds exactly on the start curve and drifts with the distance from it.
+
+\paragraph{Base paraboloid.} All facets start on a paraboloid with its focus at the
+filament centre and the focal length \gui{Focal length} (group \gui{Reflector}, default 25 mm).
+
+\subsection{Strips, facets and rows}\label{sec:al-streifen}
+
+The mirror is divided into \textbf{zones} (sectors around the lamp axis, \autoref{sec:al-zonen}),
+each zone into \textbf{strips} of width \gui{Strip width} (default 10 mm). Each strip is a
+facet.
+
+\begin{description}
+  \item[\gui{Facet length}] Default 0: whole strips. A long strip with a large spread
+    loses spread towards its end, because the aim point holds exactly only on the start curve. With a
+    facet length greater than zero each strip is cut into \textbf{rows} of this length (across
+    the strip; row 0 lies around the height of the lamp axis). Each row is a facet of its own
+    with its own aim points on its own start curve; each row starts where the previous one ends, so
+    that only a low step and a kink remain. The price: more connecting faces.
+  \item[\gui{Surface knots every}] Knot spacing of the B-spline surfaces of the facets (default
+    1.5 mm). Smaller: closer to the computed strips, more control points.
+\end{description}
+
+The \textbf{strip borders} follow the characteristics of a facet that aims at the middle of the
+aim points of its zone: intersections of the base paraboloid with parallel planes -- in the
+front view straight lines for a zone aiming straight ahead, otherwise circles.
+
+In the model the facets are named \enquote{Facet <zone>.<strip>} (with rows
+\enquote{Facet <zone>.<strip>.<row>}), the zones counted from 1.
+
+\subsection{Zones}\label{sec:al-zonen}
+\index{Zone (reflector)}
+
+The table \gui{Zones} (group \gui{Reflector}) divides the mirror into sectors around the lamp axis.
+Each row is a zone with the columns:
+
+\begin{description}
+  \item[\gui{from azimuth}] Start of the zone (azimuth in degrees, \autoref{sec:al-koordinaten}). Each zone
+    extends to the start of the next (sorted by azimuth), the last one to the first.
+  \item[\gui{cut-off branch}] the branch against which the zone places its filament images: \code{horizontal}
+    or \code{rising}.
+  \item[\gui{aim, right border}] and \gui{aim, left border} the aim point H (positive to the right) of the
+    filament image of the filament centre at the right or left border of each strip. In between it runs
+    evenly -- this is the \textbf{spread} of the strip.
+  \item[\gui{below cut-off}] keeps the filament images of the zone this much below the cut-off (default 0).
+\end{description}
+
+\paragraph{The default zones.} \gui{Default zones} fills the table for the chosen traffic side.
+For right-hand traffic:
+
+\begin{center}
+\begin{tabularx}{\linewidth}{rlrrr>{\raggedright\arraybackslash}X}
+\toprule
+Start (\gui{from azimuth}) & Branch & Aim right & Aim left & \gui{below} &
+  Role \\
+\midrule
+$-20$ & horizontal & 6 & $-1$ & 0 & left flank: horizontal cut-off and hotspot \\
+20 & horizontal & 25 & $-25$ & 0 & top: spread in width \\
+145 & rising & 7 & 1 & 0 & right flank: carries the rising branch \\
+185 & horizontal & 25 & $-25$ & 0 & bottom: spread in width \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The flank whose filament images lie along the rising branch carries it; the other flank
+forms the horizontal cut-off and the hotspot; top and bottom widen the light. For left-hand traffic
+the zones are mirrored (the appendix gives the values, \autoref{sec:al-ref-zonen}).
+
+\begin{hinweis}
+Two zones must not start at the same azimuth, and the table must not be empty -- otherwise
+the plugin reports \enquote{Two zones start at the same azimuth.} or \enquote{The zone table is empty:
+add a zone (or press Default zones).}
+\end{hinweis}
+
+\paragraph{How far a zone can aim.} A steep part of the mirror cannot throw its light over
+its own wall. If the aim point of a zone demands this, it is held back; the
+log names the affected facets (\enquote{aim held back in … facets}). Aim points that
+converge too strongly make the strips of a facet cross -- the plugin then stops with
+a message (\autoref{sec:al-fehler}). The start curve lies at the lowest cut of the facet,
+so that strips with diverging aims (right border to the right) fan out towards the edge.
+
+\subsection{Filament across the axis}
+
+With a transverse filament (H3, signal lamps) the image lies against a horizontal cut-off when the
+normal of the mirror has no component along the filament. One such line runs across the
+strips at the height of the lamp axis (the strips change the touching filament end there), a second one
+along the strips, where a facet looks sideways straight ahead. Therefore, with a transverse filament, a
+strip border lies at the lamp axis (not a strip centre), and each facet stays on one side
+of this line; where its aim point would carry it across, the aim point is shifted (the log names
+these facets).
+
+\begin{tipp}
+For a fog lamp with H3: \gui{Rise} = 0 and one zone (or an upper and a lower one).
+The asymmetric cut-off with a rising zone works as well.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{Connecting faces}\label{sec:al-verbindung}
+\index{Connecting face}\index{Draft angle}
+
+Neighbouring facets meet with a step that changes along their border. So that
+the mirror becomes a surface that can be injection-moulded (demoulding along X), the plugin joins
+the facets by \textbf{walls with a draft angle}, \textbf{filleted} at foot and top.
+
+\begin{description}
+  \item[\gui{Connecting faces}] on (default): one continuous mirror surface; off: only the
+    bare facets with steps.
+  \item[\gui{Draft angle}] Angle between the walls and the demoulding direction X (default
+    \ang{5}, 0.5 to \ang{45}).
+  \item[\gui{Fillet radius}] Radius of the fillet at foot and top of each wall (default 0.3 mm).
+\end{description}
+
+Across a border the plugin places the wall through the middle of the step with the chosen inclination and
+then rolls a sphere with the fillet radius over both sides. Where the step vanishes,
+the wall vanishes too; only the kink is filleted. The profiles along a border form a
+\textbf{band}, a bicubic B-spline surface that runs out into the facets on both sides; the
+facets are trimmed back to it. There are three levels: bands between the rows of a
+strip, between the strips of a zone and along the rays between two zones. All bands
+between zones have the same width.
+
+\paragraph{What you can expect.}
+\begin{itemize}
+  \item The walls keep the draft angle -- only slightly less where two walls meet at a
+    crossing. The log states the smallest angle.
+  \item Bands and facets join to within about 0.01 mm.
+  \item With the default settings the bands take up 10 to 15\,\% of the mirror area. Their
+    light goes elsewhere; in the light distribution it appears as stray light above the cut-off.
+\end{itemize}
+
+Lower steps mean narrower walls: narrower strips, less spread per strip or
+neighbouring zones with similar aims.
+
+\begin{warnung}
+The bands between the zones meet at the lamp axis. The lamp hole must be large enough for
+them; otherwise the plugin reports the required minimum radius (\enquote{the lamp hole (radius … mm) is
+too small for the connecting faces between the zones, which meet at the lamp axis: at least … mm}).
+Likewise the strips must be wider than their connecting faces.
+\end{warnung}
+
+\subsection{Generating the reflector}\label{sec:al-generate}
+
+\gui{Generate reflector} creates
+\begin{itemize}
+  \item each facet as a trimmed NURBS surface (bicubic B-spline, trimmed with its cell),
+  \item each connecting face (\enquote{Connection …}),
+  \item the filament as a cylinder (\enquote{Filament <lamp>}),
+\end{itemize}
+in the group \enquote{Reflector <lamp>} of the model tree. A new run replaces the previous reflector
+(all faces with the attribute \code{al.part}). The faces carry attributes:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Attribute & Values \\
+\midrule
+\code{al.part} & \code{facet}, \code{connection}, \code{filament} \\
+\code{al.zone}, \code{al.strip}, \code{al.row} & zone (from 1), strip, row \\
+\code{al.branch} & \code{horizontal} or \code{rising} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The log states the number of facets and zones, the mirror area (front view, cm$^2$), the depth in X,
+how close the filament images lie to the cut-off, the highest step, the fillet radius, the
+smallest draft angle and the area fraction of the connecting faces. The status bar shows for example:
+\enquote{<number> facets, <number> connecting faces, images within <angle>\si{\degree} of the cut-off}.
+
+The faces are individual trimmed surfaces, not sewn into a shell.
+
+\subsection{Showing strips}
+
+\gui{Show strips} shows, in the run \enquote{Strips <lamp>}, the \enquote{Start curves} and
+a few \enquote{Characteristic strips} of each facet as lines in the views. This shows you how the
+facets are built and where strips fan out or crowd together. The action applies only to the
+facetted reflector.
+
+% ---------------------------------------------------------------------------------------------
+\section{Paraboloid and patterned lens}\label{sec:al-streuscheibe}
+\index{Patterned lens}\index{Paraboloid}
+
+With \gui{System} = \gui{patterned lens: paraboloid and lens} the headlamp consists of a
+paraboloid mirror and a patterned lens in front of it. The groups \gui{Frame}, \gui{Lamp} and
+\gui{Lens} apply; from \gui{Reflector} only \gui{Focal length}.
+
+\subsection{The mirror}
+
+The mirror is the paraboloid with \gui{Focal length} inside the frame, outside the
+lamp hole. \gui{Mirror focus behind the filament centre} (group \gui{Lens}, default 0) shifts
+its focus behind the filament centre. In the H4 the passing-beam filament sits in front of the focus
+(in the H4 headlamp the focus lies at the driving-beam filament, 6.7 mm behind it). Then the upper
+half of the mirror -- the only one that receives light past the shield -- sends its light below the horizon.
+
+\subsection{Shape of the lens}
+
+\begin{description}
+  \item[\gui{Lens in front of the filament}] Distance of the base plane of the inner side in front of the filament,
+    on the lamp axis (default 75 mm).
+  \item[\gui{Thickness}] Thickness of the lens, measured along X (default 3 mm).
+  \item[\gui{Rake}] the lens tilts backwards: its upper edge towards the mirror (default
+    \ang{0}).
+  \item[\gui{Sweep}] the lens runs back to the left (negative: to the right).
+  \item[\gui{Dome radius}] domed outwards as a sphere of this radius; 0: plane.
+  \item[\gui{Refractive index}] Refractive index (default 1.49; PMMA 1.49, polycarbonate 1.59, glass about
+    1.52).
+  \item[\gui{Transmittance}] Transmittance of the lens (default 0.92) -- for a red or
+    amber lens including the colour.
+\end{description}
+
+The outer side is smooth and has the chosen shape; the inner side has the same shape, \gui{Thickness}
+behind it, and carries the elements.
+
+\subsection{Cells and elements}\label{sec:al-elemente}
+\index{Prism}\index{Cylinder lens}\index{Cushion}
+
+The inner side is a grid of cells of size \gui{Element width} $\times$ \gui{Element height}
+(default 10 mm each); one cell lies centred on the lamp axis. What each cell does is set by the
+table \gui{Elements}. Each row describes a region (y to the left, z upwards, around the
+lamp axis, in mm) and what the cells whose centre lies in it do; the first matching row applies.
+
+\begin{description}
+  \item[\gui{y from}, \gui{y to}, \gui{z from}, \gui{z to}] the region (default $\pm 500$ mm, i.e.\
+    everything).
+  \item[\gui{deflect H}, \gui{deflect V}] by how much the cell deflects the light at its centre --
+    a \textbf{prism}.
+  \item[\gui{spread $\pm$ H}, \gui{spread $\pm$ V}] by how much more at its edges, linearly across
+    the cell (the left part to the left, the upper part upwards; negative: the other way round, the rays
+    cross) -- a \textbf{cylinder lens} with one spread, a \textbf{cushion} with both.
+  \item[\gui{spread turned by}] both spreads turned on the screen by this angle (anticlockwise,
+    as the driver sees it). A cylinder lens (\gui{spread $\pm$ V} = 0) turned by
+    \ang{15} spreads the light along a line rising at \ang{15} -- just as the
+    facets of a clear-lens reflector place their filament images along the cut-off. The spread is reached at
+    the cell corner that lies furthest out in its direction.
+  \item[\gui{sector}] the sector for whose part of the cell the row applies (its number by azimuth,
+    from 0); $-1$: every part.
+\end{description}
+
+All values 0: plane glass. The default row is a cushion over the whole lens:
+\gui{deflect V} = $-1$, \gui{spread $\pm$ H} = 15, \gui{spread $\pm$ V} = 4.
+
+\paragraph{How an element is made.} For a point of the cell, the ray that comes from the filament centre
+via the mirror should leave the lens turned by the chosen angles. From the desired
+exit direction the refraction at the outer side gives the direction in the glass, and from that,
+Snell's law in vector form gives the normal of the inner side. These slopes are integrated over the cell;
+the surface of the cell is the B\'ezier patch of degree 5 that comes closest to it
+(the log states the largest slope error). A lens without elements deflects nothing.
+
+\paragraph{Walls between the elements.} Neighbouring elements meet with a step.
+It is closed by a wall along X, as a ruled surface between the edges of the two
+patches. A ray that hits a wall is reflected there once and continues as stray light:
+from the air in front of the elements with the reflectance of the glass at this grazing
+angle (what enters the wall is lost), in the glass behind by total internal reflection.
+\gui{Light distribution} reports how much light hits the walls and how much of it continues.
+
+\paragraph{Walls with draft.} With \gui{Draft angle of the walls} greater than zero the walls tilt
+by this angle against X and are filleted at foot and top with \gui{Fillet radius of the walls} --
+as injection moulding or pressing demands. Like the connecting faces of the
+clear-lens reflector, they are made as bands that run out into the elements (first between the elements of a
+row, then between the rows). The walls are then part of the inner surface: a ray is
+refracted at them as everywhere else.
+
+\begin{warnung}
+Walls with draft and sectors cannot be combined yet. Set the draft to 0 or
+leave the sector table empty.
+\end{warnung}
+
+\subsection{Sectors}\label{sec:al-sektoren}
+\index{Sector (patterned lens)}
+
+The table \gui{Sectors} divides the lens into radial sections around the lamp axis -- like the zones
+of a clear-lens reflector. Each row starts at \gui{from azimuth} (0 left, 90 up) and extends to
+the start of the next; \gui{cut-off branch} names the branch at which the light of the sector ends.
+
+With two or more sectors, cells crossed by a radial line are split along this line:
+each part is an element of its own (its patch designed over the whole cell, its
+deflection about the centre of the part, its spread over the extent of the part). The step between
+two parts becomes a wall along the radial line. In the element table the column
+\gui{sector} chooses the part.
+
+\paragraph{Why sectors?} The light of the H4 that leaves the shield over its slanted edge
+reaches a wedge from the middle of the lens whose borders are radial lines -- a classic
+H4 lens has its slanted flutes there. Cells of a square grid mix it at both
+borders with the remaining light: about 40\,\% of this light lies in cells that are half inside, half outside.
+Empty (default), a single sector applies; \gui{Optimise lens} with \gui{Optimise: along the
+edges} then fills the table itself (\autoref{sec:al-optimieren}).
+
+\subsection{Generating the headlamp}
+
+For this type of construction \gui{Generate reflector} creates in the group \enquote{Headlamp <lamp>}:
+\begin{itemize}
+  \item the mirror, exact, with lamp hole (\enquote{Mirror (paraboloid)}, \code{al.part} =
+    \code{mirror}),
+  \item the outer side of the lens (\enquote{Lens outer side}, \code{lens}),
+  \item each element (\enquote{Lens element i.j}, \code{element}) and each wall (\code{wall}),
+  \item the filament cylinder (\code{filament}).
+\end{itemize}
+
+The log states focal length, position, shape, thickness and refractive index of the lens, the number of elements,
+the depth of their surfaces and the slope error; the status bar \enquote{paraboloid and lens with …
+elements}.
+
+\begin{hinweis}
+Possible aborts when building the lens: the lens lies inside the mirror at the edge (move it further forward
+or tilt it less), its sphere radius is smaller than its width, an element cannot deflect the light that
+far, the elements are deeper than the lens is thick (thicker lens, smaller cells,
+less deflection), or they are too small for walls with this draft. The messages are listed in
+\autoref{sec:al-fehler}.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{Filament images}\label{sec:al-wendelbilder}
+
+\gui{Filament images} shows in the window \gui{Image} (run \enquote{Filament images <lamp>}) the
+outlines of the filament images of points across the whole mirror, together with the cut-off line as a
+bright line. The range is H $= -45$ to $45^\circ$, V $= -15$ to $5^\circ$, 20 pixels per
+degree; each outline counts 1, overlapping outlines add up.
+
+\gui{Filament images (number)} (group \gui{Analysis}, default 150) sets roughly how many mirror points
+are taken. For the clear-lens reflector they are points of the facets, for the patterned lens
+points of the mirror whose light is traced through the lens.
+
+This lets you check at a glance:
+\begin{itemize}
+  \item whether all images lie below the cut-off and touch it,
+  \item how the zones distribute the light (hotspot, width, rising branch),
+  \item whether a zone aims too far to the side (images piling up at the edge).
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\section{Light distribution and test points}\label{sec:al-lichtverteilung}
+\index{Light distribution}\index{UN/ECE R112}\index{Test point}
+
+\gui{Light distribution} computes the luminous intensity of the headlamp on the measuring screen.
+
+\subsection{The model}
+
+The filament is a cylinder whose mantle glows equally bright in all directions (Lambertian); every
+mirror point -- on the facets and the connecting faces -- reflects once, with the
+reflectance from the group \gui{Analysis}. Rays go from every sample point of the filament mantle to
+every mirror point of a grid in the front view. With the patterned lens the refraction at
+both sides of the lens follows, with \gui{Transmittance}; a ray that misses the lens or is totally reflected at its
+outer side is lost, one that hits a wall is reflected there.
+
+The settings of the group \gui{Analysis}:
+
+\begin{description}
+  \item[\gui{Reflectance}] Reflectance of the mirror (default 0.85).
+  \item[\gui{Reflectance of the connecting faces}] Reflectance of the connecting faces (default
+    0.85); 0: their light does not count (covered or matt walls).
+  \item[\gui{Test points}] which test points the table shows: \gui{low beam (UN R112, class B)}
+    (default) or a signal lamp according to UN R148 (\autoref{sec:al-signal}).
+  \item[\gui{Shadows of the steps}] (default on) for the facetted reflector with connecting faces:
+    a ray that a step of the mirror stops on its way from the filament is dropped; one that
+    it stops after the reflection is reflected there a second time (with the reflectance of the
+    connecting faces) and counts as stray light if it then leaves the mirror freely. Costs
+    computing time.
+  \item[\gui{Direct light of the lamp}] (default on) the light that leaves the filament forwards past the mirror
+    -- over the shield of an H4 and around its cap, with the patterned lens through
+    the lens.
+  \item[\gui{Mirror points every}] Grid spacing of the mirror points (default 1 mm, 0.2 to 10 mm).
+    Smaller: more accurate and slower.
+\end{description}
+
+\subsection{The results}
+
+In the run \enquote{Low beam <lamp>} appear
+
+\begin{description}
+  \item[Image \enquote{Luminous intensity}] the luminous intensity in cd over H and V (window \gui{Image}).
+    The range is H $= -40$ to $40^\circ$, V $= -15$ to $10^\circ$ in cells of \ang{0.25}
+    $\times$ \ang{0.1}; for signal lamps H $= \pm 40^\circ$, V $= \pm 20^\circ$ in cells of
+    \ang{0.25} $\times$ \ang{0.25}.
+  \item[Table of the test points] (window \gui{Table}, see below).
+  \item[Curve \enquote{Vertical cut at H = …}] a vertical cut through the cut-off at
+    H $= -2.5^\circ$ (right-hand traffic; left-hand traffic $+2.5^\circ$), averaged over $\pm 0.5^\circ$.
+  \item[Curve \enquote{Horizontal cut at V = -0.86}] a horizontal cut at the height of the
+    50 m line, averaged over $\pm 0.25^\circ$. For signal lamps both cuts go through the
+    axis.
+\end{description}
+
+The log contains
+\begin{itemize}
+  \item the luminous fluxes: of the lamp, onto the mirror, in the beam and of that from the connecting faces
+    (stray light);
+  \item the highest luminous intensity;
+  \item the position of the cut-off and its \textbf{sharpness} $G$ (see below);
+  \item the highest luminous intensity more than \ang{0.2} above the cut-off (glare);
+  \item with \gui{Shadows of the steps} the fraction that steps stop;
+  \item with \gui{Direct light of the lamp} its luminous flux and maximum (separate from the beam);
+  \item for the patterned lens the luminous flux that hits the walls and how much of it continues as stray light.
+\end{itemize}
+
+The status bar summarises, for example \enquote{… lm in the beam (… \%), maximum … cd, cut-off G =
+…}.
+
+\subsection{The test points of the low beam}
+
+The table \enquote{R112 test points (class B, passing beam)} has the columns \code{point},
+\code{H / }\si{\degree}, \code{V / }\si{\degree}, \code{I / cd}, \code{E at 25 m / lx},
+\code{required} and the verdict (\code{ok} or \code{not met}). It contains the points according to UN/ECE
+R112, paragraph 6.2.4 (class B headlamp, low beam, right-hand traffic; for left-hand traffic mirrored at
+V-V):
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+Point & H / \si{\degree} & V / \si{\degree} & Requirement \\
+\midrule
+B50L & $-3.43$ & 0.57 & $\leq 350$ cd \\
+BR & 2.5 & 1.0 & $\leq 1750$ cd \\
+75R & 1.15 & $-0.57$ & $\geq 10\,100$ cd \\
+75L & $-3.43$ & $-0.57$ & $\leq 10\,600$ cd \\
+50L & $-3.43$ & $-0.86$ & $\leq 13\,200$ cd \\
+50R & 1.72 & $-0.86$ & $\geq 10\,100$ cd \\
+50V & 0 & $-0.86$ & $\geq 5100$ cd \\
+25L & $-9$ & $-1.72$ & $\geq 1700$ cd \\
+25R & 9 & $-1.72$ & $\geq 1700$ cd \\
+Zone III & \multicolumn{2}{l}{polygon above the cut-off} & at most 625 cd \\
+Zone IV & \multicolumn{2}{l}{H $\pm 5.15$, V $-1.72$ to $-0.86$} & everywhere $\geq 2500$ cd \\
+Zone I & \multicolumn{2}{l}{H $\pm 9$, V $-4$ to $-1.72$} & at most $2 \times I(\text{50R})$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A test point is the mean over the window of a photometer ($\pm \ang{0.25}$ in H,
+$\pm \ang{0.1}$ in V). Zones III and I check the highest, zone IV the lowest such
+mean.
+
+\begin{warnung}
+The table is a design aid. The regulation itself is authoritative, not this table.
+\end{warnung}
+
+\paragraph{Sharpness of the cut-off.} Like R112, the plugin measures the sharpness on the vertical line
+\ang{2.5} towards the side of oncoming traffic:
+$G = \log I(V) - \log I(V + \ang{0.1})$, the largest value within \ang{2} of the nominal cut-off, only where
+$I(V)$ is at least 2\,\% of the line maximum. R112 requires 0.13 to 0.40. The model treats the
+filament as a uniformly glowing cylinder and knows no scattering; a real lamp is softer,
+so $G$ comes out higher in the model. The ray tracing comes closer to reality
+(\autoref{sec:al-raytracing}).
+
+\subsection{Signal lamps}\label{sec:al-signal}
+\index{Signal lamp}\index{UN R148}
+
+With \gui{Test points} set to a signal lamp, \gui{Light distribution} shows the points of its
+standard light distribution according to UN R148 ($\pm \ang{20}$ horizontally, $\pm \ang{10}$ vertically: the
+required percentage of the minimum luminous intensity on the axis) and the highest luminous intensity in any
+direction -- for a single lamp:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+\gui{Test points} & Minimum on the axis & Maximum \\
+\midrule
+\code{front position lamp (A)} & 4 cd & 140 cd \\
+\code{rear position lamp (R1)} & 4 cd & 17 cd \\
+\code{stop lamp (S1)} & 60 cd & 260 cd \\
+\code{direction indicator, front (1)} & 175 cd & 1000 cd \\
+\code{direction indicator, rear (2a)} & 50 cd & 500 cd \\
+\code{daytime running lamp (RL)} & 400 cd & 1200 cd \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The table is then named \enquote{R148 standard light distribution, …} with the columns \code{point},
+\code{H / }\si{\degree}, \code{V / }\si{\degree}, \code{I / cd}, \code{required} and verdict; a point
+is the mean over $\pm \ang{0.5}$. The daytime running lamp has its own grid of points. The colour of the
+lens is part of \gui{Transmittance}: a red or amber lens lets only part of the
+luminous flux through. The lamps P21W, PY21W, R10W and R5W have a transverse filament.
+
+\subsection{Direct light of the lamp}
+
+With \gui{Direct light of the lamp} the light that leaves the filament forwards past the mirror
+enters image and table; its luminous flux is listed separately in the log. The cap of an H4
+stops it within about \ang{40} around the axis; a lamp without a cap spreads it over the
+whole screen -- with an H7 up to about 100 cd. The direct light is taken on a grid of \ang{1},
+and whether the mirror is in the way is judged from the filament centre.
+
+% ---------------------------------------------------------------------------------------------
+\section{Ray tracing with the lamp as it is}\label{sec:al-raytracing}
+\index{Ray tracing (Automotive)}\index{Path Tracer}
+
+\gui{Light distribution (ray tracing)} checks the design without the assumptions of the filament images. The
+filament images remain unchanged for design, \gui{Filament images} and \gui{Light distribution};
+the ray tracing is the check.
+
+\subsection{What the ray tracing models}
+
+\begin{description}
+  \item[The filament as a helix.] A tungsten wire fills the cylinder of the lamp (length, diameter):
+    the wire centre runs on a helix with the radius (diameter $-$ wire)/2, one NURBS surface per
+    quarter turn (a tube around the helix, accurate to \qty{0.2}{\micro\metre}). The surface
+    radiates in a Lambertian way; light that hits another turn is absorbed. The luminous flux is
+    chosen so that what comes out of the filament is the luminous flux of the lamp -- with an H7
+    about 56\,\% of the wire's light comes out.
+  \item[Wire diameter and turns.] They are not given in R37. Without your own values
+    (\gui{Coil: wire diameter} and \gui{Coil: turns} = 0) the plugin estimates them from the power:
+    a wire at \qty{3100}{K} at 13.2 V, wound with a pitch of 1.5 wire diameters.
+    For the H7 this gives \qty{0.161}{mm} and 16 turns, for the H4 \qty{0.187}{mm} and 19.
+  \item[Cooler ends.] The leads draw heat from the filament ends. From the
+    heat balance along the wire the temperature rises from \gui{Coil: temperature at its ends}
+    (assumed \qty{2400}{K}) to the centre (\qty{3100}{K}): after 2 mm of wire about \qty{2900}{K}, after
+    4 mm about \qty{3040}{K}. Each quarter turn glows with the luminance of its temperature
+    (Planck's law, weighted with $V(\lambda)$); the first and last turn of an H7 with about
+    half that of the centre. With \qty{3100}{K} the filament glows uniformly.
+  \item[The bulb.] A glass tube around the reference axis with a hemisphere as its tip, a glass body
+    with Fresnel reflection and refraction (quartz $n = 1.458$, glass of the signal lamps 1.52), open at the
+    back. Its black top -- an absorbing coating on the outside of the glass -- reaches as far
+    back as R37 requires at least. Diameter, wall and position of the tip are typical values
+    (H7 9 mm, H1 8.5 mm, H4 13 mm, wall 1 mm; P21W 26.5 mm, R5W/R10W 19 mm). Without glass
+    (\gui{Bulb glass} off) the black top is a disc across the bulb.
+  \item[The inside of the H4.] The shield (trough and end wall) as a mirror with
+    \gui{H4 shield: reflectance} (default 0.5; 0: black) and the second filament, dark, in its
+    place (4.5 mm long, 1.7 mm behind the passing-beam filament, its axis 0.8 mm below the plane H).
+  \item[Mirror and lens.] Each facet and connecting face (or the paraboloid) as generated,
+    with the reflectances of the panel; the lens as a glass body with Fresnel reflection and
+    refraction at the refractive index of the panel -- \gui{Transmittance} is not used here, there is
+    no absorption in the glass.
+\end{description}
+
+\subsection{Light paths and computing kernel}
+
+Light paths start on the wire and are followed through every reflection and refraction, up to
+\gui{Longest path} segments (default 20; through the bulb alone there are two). The emerging light
+is sorted by its direction into the cells of the screen. Light whose first surface after the
+lamp (filaments, bulb, shield, black top) is the mirror is the beam; the rest that leaves
+forwards is the direct light. With a patterned lens only what leaves through the lens counts; the rest
+stays in the housing.
+
+\begin{description}
+  \item[\gui{Light paths}] Number of light paths (default 5 million, 10\,000 to 2 billion). The
+    noise of a screen cell falls with the square root: at 5 million about 5\,\% where the beam
+    is brightest; four times as many paths halve it.
+  \item[\gui{Kernel}] \code{automatic} (default: C++ if installed, otherwise NumPy), \code{C++} or
+    \code{NumPy}. \code{C++} without the package \code{pathtracer} installed reports an error with the
+    installation command.
+\end{description}
+
+\subsection{The results}
+
+The run \enquote{Low beam <lamp> – ray tracing} stands next to that of the filament images, with
+the same image, the same table and the same cuts. The log states
+\begin{itemize}
+  \item the computing kernel, the number of light paths, rays and triangles and the time,
+  \item the coil: wire, turns, pitch, wire length (estimated values marked as such) and
+    how much of the wire's light comes out of the coil,
+  \item the luminance of the cooler ends,
+  \item the bulb (glass, diameter, wall, tip, start of the black top), the shield of the H4,
+  \item the luminous fluxes: in the beam, of that via the connecting faces, direct, backwards, into the
+    housing (with lens) and absorbed,
+  \item the noise (standard error) where the light is brightest.
+\end{itemize}
+
+\subsection{Driving beam of the H4}
+
+With \gui{H4: lit coil} = \gui{driving beam} the driving-beam filament glows instead of the passing-beam filament
+(1650 lm) -- the driving beam of the same reflector. The run is then named \enquote{Driving beam H4 –
+ray tracing}, the table \enquote{R112 test points (class B, driving beam)} with:
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+Point & H / \si{\degree} & V / \si{\degree} & Requirement \\
+\midrule
+IM (maximum) & & & 40\,500 to 215\,000 cd \\
+HV & 0 & 0 & $\geq 80\,\%$ of IM \\
+H-5L & $-5$ & 0 & $\geq 5100$ cd \\
+H-2.5L & $-2.5$ & 0 & $\geq 20\,300$ cd \\
+H-2.5R & 2.5 & 0 & $\geq 20\,300$ cd \\
+H-5R & 5 & 0 & $\geq 5100$ cd \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Only the H4 has a driving-beam filament; for other lamps the plugin reports \enquote{Only the H4 has a
+driving-beam coil (H4: lit coil).}
+
+\subsection{Placing the lamp in the model: Generate lamp}
+
+\gui{Generate lamp} places the lamp in the model as the ray tracing sees it -- to look at what
+is computed. In the group \enquote{Lamp <lamp>} at the \gui{Filament centre} subgroups are created:
+
+\begin{center}
+\begin{tabularx}{\linewidth}{ll>{\raggedright\arraybackslash}X}
+\toprule
+Group & \code{al.lamp} & Faces \\
+\midrule
+\enquote{Coil (lit)} & \code{coil} & the wire in quarter turns, named \enquote{Coil 3.2}
+  (third turn, second quarter) \\
+\enquote{Other coil (dark)} & \code{other coil} & the second filament of the H4 \\
+\enquote{Shield} & \code{shield} & trough and end wall of the H4 \\
+\enquote{Bulb glass} & \code{bulb} & the bulb \\
+\enquote{Black top} & \code{cap} & the black top or cap \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Each face carries \code{al.lamp} and \code{al.material}; the wire pieces additionally
+\code{al.luminance}, their luminance relative to the filament centre. The settings of the
+group \gui{Ray tracing} apply (wire, turns, bulb, lit coil). A new run replaces the
+previous lamp; \gui{Generate reflector} leaves it in place.
+
+\begin{tipp}
+Glass is drawn like any other surface. To see the coil, hide the group
+\enquote{Bulb glass} in the model tree -- and the filament cylinder of \gui{Generate reflector}, which the wire
+touches from inside. The log reminds you of this.
+\end{tipp}
+
+The ray tracing does not read these faces; it rebuilds the lamp from the panel every time.
+
+\subsection{Filament images and ray tracing compared}
+
+According to the developers' comparison runs (H7, test reflector, 12 million paths), the
+luminous flux in the beam (508 against 500 lm), the direct light (736 against 740 lm) and the glare above the cut-off
+(288 against 293 cd) agree; the maximum is about 15\,\% lower in the ray tracing, because the wire glows
+less brightly across the filament than the cylinder and more along its axis.
+
+What the real lamp changes (default values, H7, 5 million paths, against the uniform filament without
+glass): the cooler ends little; the bulb most -- its reflections send light above the
+cut-off (zone III 520 instead of 200 cd, B50L 180 instead of 15 cd, $G = 0.36$): ghost images of the filament, which
+R37 asks the lamp manufacturers to keep above the filament. Similar for the H4 ($G$ 0.25 instead of 0.97,
+B50L 93 instead of 20 cd).
+
+% ---------------------------------------------------------------------------------------------
+\section{Optimising the patterned lens}\label{sec:al-optimieren}
+\index{Optimisation (patterned lens)}
+
+A low beam with a patterned lens gets its cut-off from the lamp -- the shield of the H4, with the
+focus of the paraboloid behind the filament. The lens must distribute the light below the cut-off
+finely. For this, \gui{Optimise lens} gives each cell its own prism and its own
+cylinder lens -- strength and direction of the cylinder -- so that a cell can place its light along the
+cut-off: horizontally below the horizontal branch, at \ang{15} below the rise, more steeply
+into the foreground.
+
+\paragraph{Requirements.}
+\begin{itemize}
+  \item \gui{System} = \gui{patterned lens: paraboloid and lens} (otherwise: \enquote{Optimise lens
+    belongs to the patterned lens (System: patterned lens).}),
+  \item \gui{Test points} = \gui{low beam (UN R112, class B)} (otherwise: \enquote{Optimise lens aims at
+    the low beam's test points (Analysis: test points).}),
+  \item a lamp with a shield (H4). Without a shield the paraboloid makes no cut-off; the plugin warns in the
+    log that the lens alone cannot keep the limits above the cut-off,
+  \item for \gui{Optimise: the lamp's blur} = \gui{measured by ray tracing} an available computing kernel
+    (\autoref{sec:al-raytracing}).
+\end{itemize}
+
+Small cells give the optimisation more freedom -- ideally a few millimetres (\gui{Element width},
+\gui{Element height}).
+
+\subsection{How the optimisation works}
+
+\begin{description}
+  \item[The light of the cells.] Rays from the filament surface via the mirror points reach the
+    cells of a plane lens; the light of each cell, sorted onto a grid of $\ang{0.5} \times
+    \ang{0.1}$, is its \emph{pattern}. An element shifts it by its deflection and
+    smears it along the cylinder direction over $\pm$ its spread. The beam of any
+    choice is the sum of the shifted and smeared patterns plus the direct light -- without taking the
+    filament images anew.
+  \item[The choices.] Deflection $-16$ to $16^\circ$ in steps of \ang{1} across, $-3$ to
+    $0.6^\circ$ in steps of \ang{0.2} up and down; a cylinder with 0 to \ang{12} spread,
+    turned by $-60$ to $90^\circ$ (0, $\pm 5$, 10, 15, 20, 30, 45, 60, 90); $|$deflection$|$ plus
+    the transverse part of the spread at most \ang{22}, its vertical part at most \ang{4}; only elements
+    that fit into the lens thickness.
+  \item[The goal.] The test points of R112 (their photometer windows) and the zones III, IV and I with
+    the margin \gui{Optimise: margin} (default 10\,\%), as squared shortfalls and
+    excesses; after that the smallest margin is made as large as possible. Two requirements beyond
+    R112 keep the cut-off where it belongs: from \ang{0.3} above the line ($|H| \leq 10^\circ$)
+    at most the 625 cd of zone III, and at \ang{2.5} towards the side of oncoming traffic a drop by a
+    factor of 10 from just below to just above the line. Where nothing depends on a cell,
+    small elements are preferred.
+  \item[A real beam.] What R112 does not require but a headlamp has -- with a fifth
+    of the weight of R112, so that R112 takes precedence: brightest at the cut-off, not in a spot below it
+    (\gui{Optimise: under the cut-off}, default 6000 cd: at least this on average 0.15 to
+    $0.65^\circ$ below both branches, $\pm \ang{10}$ around the kink), and the kink visible with a
+    bright, sharp rise (\gui{Optimise: under the rise}, default 3000 cd: at least this 0.15
+    to $0.35^\circ$ below the rising branch, 1 to $5^\circ$ from the kink, above it at most a
+    tenth). 0 drops the respective requirement.
+  \item[Evenness.] \gui{Optimise: evenness} (default 1, a weight; 0: R112 only): below the
+    cut-off (from \ang{0.4} below the line to $-5^\circ$, $|H| \leq 20^\circ$) the beam should be free
+    of spots, stripes and hotspots. On a grid of \ang{1} across and \ang{0.3} up and down
+    the second differences between neighbours in the blurred view are taken; their
+    RMS value relative to the minimum of 50R (10\,100 cd) enters the goal squared and weighted.
+    The log reports it as \enquote{bumps}.
+  \item[The search.] One cell after the other (the brightest first): first its deflection over all
+    possibilities with a fixed cylinder, then its cylinder (strength and direction) with a fixed deflection, in
+    passes over all cells; after the first pass only possibilities close to the
+    previous ones.
+  \item[Along the edges.] \gui{Optimise: along the edges} (default on): like the flutes of a
+    classic lens, each element spreads and deflects along the edge of its own light -- the
+    branch of its sector. If the sector table is empty, the lens is cut first: where on the
+    plane lens (in steps of \ang{1} azimuth) more than half of the light lies above the
+    horizontal branch on the driver's side, it ends at the rising branch -- the wedge in front of the
+    mirror sector lit by the slanted shield edge (H4: from \ang{316} to \ang{4}); the rest
+    ends at the horizontal branch. The elements of the wedge get cylinders turned by the rise and
+    deflections along the rise, the others cylinders across and any deflection. Without this binding
+    the search pulls the light of the wedge to the side of oncoming traffic, where R112 counts it, and leaves the
+    rise dark.
+  \item[The start.] \gui{Optimise: start with}: each cell starts as a cylinder lens with \ang{6}
+    spread across (\gui{cylinder lenses (6\si{\degree} across)}, default), as plane glass
+    (\gui{plane glass}), or both are tried and the better one kept (\gui{both, the better
+    kept}, double the time). The search ends close to its start: from plane glass almost every cell becomes a
+    prism, from cylinder lenses many keep theirs.
+  \item[Rounds.] \gui{Optimise: rounds} (default 2): the lens is built and its filament images
+    taken; half the difference to the sum of the patterns is fed back, the cells are optimised
+    again, the best round is kept.
+  \item[The blur of the lamp.] \gui{Optimise: the lamp's blur} = \gui{measured by ray tracing}
+    (default): the lamp as it is (helix, cooler ends, bulb) makes the beam softer than
+    the filament images -- for the plane lens of an H4 by $\sigma = \ang{0.5}$ across and \ang{0.2}
+    up and down. The plugin measures this at the start by ray tracing on the plane lens and judges the
+    beam afterwards in two views: each lower limit in the darker one, each upper limit in the
+    brighter one. The kept lens is then ray-traced with at least 20 million light
+    paths; what the ray tracing shows beyond the blurred view (a faint veil)
+    is fed back and the cells are optimised twice more. The best one after the
+    ray tracing is kept. \gui{none} switches this off.
+\end{description}
+
+\subsection{The result}
+
+\gui{Optimise lens} writes
+\begin{itemize}
+  \item the element table anew: one row per cell (per part of a cell cut by sectors),
+  \item the sector table, if it was empty (the log names the sectors),
+\end{itemize}
+and shows the runs \enquote{Low beam <lamp> – optimised lens, filament images} and -- with
+measured blur -- \enquote{…, ray tracing}, each with image, test points and cuts. The log
+reports each round (values of the surrogate computation and of the filament images in cd, \enquote{bumps}), what was
+kept, whether R112 is met, position and sharpness of the cut-off, number of elements and run time. The
+status bar: \enquote{lens optimised (… elements); filament images: R112 met; ray tracing: R112 met}.
+
+Afterwards \gui{Generate reflector} creates the optimised lens as faces.
+
+\begin{hinweis}
+For a typical case the developers state (H4, frame $170 \times 100$ mm, cells 4 mm --
+1063 of them --, focus 6.7 mm behind the filament, shield with 0.5, blur measured, 2 rounds,
+evenness 1, start with cylinder lenses): about 9 minutes and \qty{0.75}{GB} of memory; all
+requirements of R112 met both in the filament images and in the ray tracing. With sectors and
+\gui{along the edges} (default) 1110 elements result instead of 1063 cells.
+\end{hinweis}
+
+\paragraph{What the settings do} (according to the comparison runs in the plugin's README; \enquote{default}: with sectors, along the edges, band and rise; \enquote{band}: mean below the cut-off, H $2 \dots 6^\circ$ is the rise):
+
+\begin{center}
+\small
+\begin{tabular}{lrr}
+\toprule
+in the ray tracing & Default & free, R112 only \\
+\midrule
+Band, H $-10 \dots -2^\circ$ / $-2 \dots 0^\circ$ & 6700 / 14\,000 cd & 2500 / 7400 cd \\
+Band, H $0 \dots 2^\circ$ / $2 \dots 6^\circ$ & 12\,400 / 3300 cd & 11\,800 / 3700 cd \\
+75R / 50R / 50V & 12\,400 / 16\,900 / 13\,300 cd & 11\,000 / 19\,500 / 11\,900 cd \\
+25L / Zone III & 2200 / 582 cd & 2600 / 594 cd \\
+at most & 19\,000 cd & 20\,200 cd \\
+Cut-off & $-0.70^\circ$, $G = 0.28$ & $-0.70^\circ$, $G = 0.46$ \\
+bumps (of 50R) & 3.8\,\% & 3.7\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Left free, the light gathers in a spot 2 to $3^\circ$ below the cut-off; with the band it lies at the
+cut-off and falls off downwards. Starting from plane glass the beam becomes less even; without evenness
+the bumps are twice as high. Without blur the filament images meet R112, but the ray tracing finds
+light in zone III at the kink. With the focus close to the filament (3 mm) the shiny shield sends
+light above the cut-off that no lens can bring back (zone III about 5500 cd).
+
+% ---------------------------------------------------------------------------------------------
+\section{Workflows step by step}\label{sec:al-ablaeufe}
+
+\subsection{A first clear-lens reflector (H7)}\label{sec:al-ablauf-h7}
+
+\begin{schritte}
+  \item Open a new document and the dock \gui{Plugin}, and choose \gui{Automotive
+    Lighting}. Press \gui{Reset parameters}: system clear lens, lamp H7, right-hand traffic,
+    frame $170 \times 100$ mm, focal length 25 mm, default zones.
+  \item Press \gui{Generate reflector}. After a few seconds to minutes (progress in the
+    status bar) the mirror appears in the group \enquote{Reflector H7}. Read in the \gui{Plugin
+    log} the area, depth, deviation of the filament images from the cut-off, highest step and smallest
+    draft angle.
+  \item Press \gui{Filament images}. In the window \gui{Image} all outlines lie below the
+    bright line of the cut-off.
+  \item Press \gui{Light distribution}. In the window \gui{Table} check the column with the
+    verdict: \code{ok} or \code{not met}. In the \gui{Plot} you see the cut through the cut-off and the
+    cut at V $= -0.86^\circ$.
+  \item Press \gui{Light distribution (ray tracing)} and compare the two
+    runs in the dock \gui{Results}.
+\end{schritte}
+
+\subsection{Fitting the reflector to your own frame}
+
+\begin{schritte}
+  \item Draw the outline of the mirror in the front view (Y-Z plane) as closed
+    curve(s) -- relative to the filament centre, the lamp axis at Y = Z = 0 (or at \gui{Filament
+    centre}).
+  \item Select the curves and press \gui{Use selection} at \gui{Frame (curves)}.
+  \item Check \gui{Lamp hole radius} -- the hole must fit into the frame and be large enough for
+    the connecting faces.
+  \item Press \gui{Generate reflector}. If the plugin reports that the curves do not close,
+    join the ends (object snap) and select them again.
+  \item If you change a curve afterwards, choose it again with \gui{Use selection}; a deleted
+    curve reports \enquote{Frame: a chosen curve no longer exists – choose the frame again.}
+\end{schritte}
+
+\subsection{Tuning the zones}
+
+\begin{schritte}
+  \item Start with \gui{Default zones}.
+  \item If light is missing at the hotspot (50R, 75R), narrow the spread of the flank with the horizontal
+    branch (\gui{aim, right border} / \gui{aim, left border} closer together) or aim it further
+    to the right.
+  \item If the foreground is too bright or zone I is exceeded, set a small \gui{below cut-off} for the spreading zones
+    only where it is wanted, or reduce their spread.
+  \item If the plugin reports \enquote{aim held back}, a zone aims too far to the side for its place
+    on the mirror: reduce the aims or move the zone borders.
+  \item Check after each change with \gui{Filament images} and \gui{Light distribution}.
+  \item For a more even spread over long strips set \gui{Facet length} (about 20 to
+    30 mm) -- more connecting faces are created.
+\end{schritte}
+
+\subsection{An H4 headlamp with a patterned lens}\label{sec:al-ablauf-h4}
+
+\begin{schritte}
+  \item Set \gui{System} = \gui{patterned lens: paraboloid and lens}, \gui{Lamp} =
+    \gui{H4 (low beam)}.
+  \item Set \gui{Mirror focus behind the filament centre} = 6.7 (focus at the
+    driving-beam filament) and e.\,g.\ \gui{Element width} = \gui{Element height} = 4.
+  \item Check position and thickness of the lens (\gui{Lens in front of the filament}, \gui{Thickness}).
+  \item Press \gui{Generate reflector}, then \gui{Light distribution}: with the default row
+    of the element table (one cushion over the whole lens) you see the basic distribution.
+  \item Press \gui{Optimise lens}. With measured blur this takes a few minutes;
+    \gui{Cancel} in the status bar cancels.
+  \item Look at the runs \enquote{… – optimised lens, filament images} and \enquote{…,
+    ray tracing}. The element and sector tables are newly filled.
+  \item Press \gui{Generate reflector} to create the optimised lens as faces.
+\end{schritte}
+
+\begin{tipp}
+If you want to repeat an optimisation with a different setting, empty the sector table if
+it is to be cut anew -- \gui{Optimise lens} fills it only when it is empty.
+\end{tipp}
+
+\subsection{Checking a rear lamp (P21W)}
+
+\begin{schritte}
+  \item \gui{System} = \gui{patterned lens: paraboloid and lens}, \gui{Lamp} = \gui{P21W}
+    (transverse filament).
+  \item \gui{Test points} = \gui{stop lamp (S1)}.
+  \item Set \gui{Transmittance} to the value of the red lens.
+  \item Set the elements so that the light is distributed over about $\pm 20^\circ$ horizontally and
+    $\pm 10^\circ$ vertically (e.\,g.\ a cushion with a large spread).
+  \item Press \gui{Generate reflector} and \gui{Light distribution}. The table \enquote{R148
+    standard light distribution, stop lamp (S1)} shows each point in per cent of the minimum on the
+    axis and the maximum.
+\end{schritte}
+
+\subsection{Looking at the lamp and checking the driving beam of the H4}
+
+\begin{schritte}
+  \item Choose the H4 and press \gui{Generate lamp}.
+  \item In the model tree hide \enquote{Bulb glass} and the filament cylinder; zoom in on the
+    coil. The attributes \code{al.luminance} of the wire pieces show the cooler ends.
+  \item Set \gui{H4: lit coil} = \gui{driving beam} and press \gui{Light distribution
+    (ray tracing)}: run \enquote{Driving beam H4 – ray tracing} with the driving-beam points.
+  \item Set \gui{H4: lit coil} back to \gui{passing beam}.
+\end{schritte}
+
+\subsection{A fog lamp (H3)}
+
+\begin{schritte}
+  \item \gui{Lamp} = \gui{H3}, \gui{Rise} = 0.
+  \item Replace the zone table by one zone (\gui{from azimuth} 0, \code{horizontal},
+    aims e.\,g.\ 20 and $-20$) or an upper and a lower one.
+  \item \gui{Generate reflector}, \gui{Filament images}, \gui{Light distribution}.
+\end{schritte}
+
+% ---------------------------------------------------------------------------------------------
+\section{Typical errors and messages}\label{sec:al-fehler}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Message (shortened) & Remedy \\
+\midrule
+\endhead
+\code{The zone table is empty …} & Add a zone or \gui{Default zones}. \\
+\code{Two zones start at the same azimuth.} & Choose different azimuths for the zones. \\
+\code{the frame curves do not join to one outline (gap of … mm)} & Join the curve ends. \\
+\code{the frame is not closed …} / \code{the frame has no area} & Choose a closed outline. \\
+\code{no reflector area: the zones do not cover the frame outside the lamp hole} & Check zones and
+  frame. \\
+\code{a cell of the reflector would have a round hole …} & Strips narrower than the lamp hole or
+  less sideways aims. \\
+\code{a strip border does not reach this section …} & Make the zone narrower or reduce its aim. \\
+\code{this part of the mirror cannot throw its light where the zone is aimed …} & Let the zone aim less far
+  to the side. \\
+\code{the strips of this zone run along its start section …} & The aim does not suit the position of the zone. \\
+\code{a facet becomes too steep or folds …} & Reduce spread, strip width or zone
+  extent. \\
+\code{the strips of a facet cross …} & Let the aims of the zone run the other way round or reduce the
+  spread. \\
+\code{a facet for a lamp with its filament across the axis cannot keep to one side …} & Narrower
+  strips or less wide aims. \\
+\code{the strips are too narrow (… mm) for a connecting face over a step of … mm} & Wider
+  strips, smaller draft or smaller fillet radius. \\
+\code{the connecting faces need more room than the facets can give …} & Reduce draft or
+  fillet radius. \\
+\code{the lamp hole (radius … mm) is too small …: at least … mm} & Increase \gui{Lamp hole radius}. \\
+\code{the lens (at x = … mm on the axis) lies inside the mirror …} & Move the lens further forward or
+  tilt it less. \\
+\code{the lens' radius (… mm) is smaller than the lens is wide} & Increase \gui{Dome radius}. \\
+\code{the lens element at y = …, z = … mm cannot bend the light that far …} & Reduce deflection or
+  spread. \\
+\code{the lens elements are … mm deep, more than the lens is thick …} & Thicker lens, smaller
+  cells, less deflection. \\
+\code{walls with a draft angle and lens sectors together are not supported yet …} & Draft 0 or
+  empty the sectors. \\
+\code{the lens elements are too small for walls with this draft angle and fillet radius …} & Larger
+  cells, smaller draft or fillet. \\
+\code{the lens is too thin for …} (\gui{Optimise lens}) & Thicker lens. \\
+\code{Strips belong to the facetted reflector …} & \gui{Show strips} only for the clear-lens reflector. \\
+\code{the C++ kernel (package pathtracer 0.3.0 or later) is not installed …} & Set \gui{Kernel} to
+  \code{automatic} or install \code{pathtracer}. \\
+\code{the ray tracing needs the Path Tracer plugin next to this one …} & Install the Path Tracer plugin
+  (NumPy kernel). \\
+\code{the coil (or shield) does not fit into a bulb of … mm …} & Adjust \gui{Bulb: outer diameter} or
+  \gui{Bulb: wall} (0: typical). \\
+\code{the bulb's wall … must be thinner than a quarter of its diameter} & Thinner wall. \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Limitations}\label{sec:al-grenzen}
+
+\begin{itemize}
+  \item \textbf{Photometry} (\gui{Filament images}, \gui{Light distribution}): the filament as a
+    uniformly glowing cylinder, one reflection at facets and connecting faces, no
+    bulb glass, no cover lens, no housing; of the inner parts of the lamp only the shield and
+    cap of the H4 (not the driving-beam filament and holders, not the light that the inside of the shield
+    reflects). The direct light on a grid of \ang{1}, from the filament centre. The cut-off is
+    sharper than with a real lamp. With \gui{Shadows of the steps} no third reflection is
+    followed; the mirror is compared as a height map with a 0.25 mm pitch.
+  \item \textbf{Ray tracing}: typical bulbs, open at the back (no pinch), no holders or
+    leads of the filament; end temperature assumed, the turns do not heat each other; the
+    wires absorb what hits them (tungsten reflects about half); the shield is an ideal
+    mirror; the lens has no rim.
+  \item \textbf{Patterned lens}: a ray reflected at a wall does not hit a second wall (otherwise
+    lost); reflections at the two sides of the lens are missing in the photometry. The dome is a
+    sphere around a point of the lamp axis; the elements stand in X direction on the lens shape.
+  \item The lamp hole must be large enough for the bands between the zones; the strips must be
+    wider than their connecting faces.
+  \item The frame should be convex or nearly convex; the lamp axis is $+X$; the faces are
+    individual trimmed surfaces, not sewn into a shell.
+\end{itemize}

@@ -1,0 +1,1022 @@
+\chapter{The Path Tracer Plugin}\label{kap:pathtracer}
+\index{Path Tracer}
+
+The \plugin{Path Tracer} plugin computes the light transport \emph{on the CAD model itself}.
+Some objects become \textbf{light sources}, the others receive \textbf{materials}; the
+plugin computes the \textbf{irradiance as a texture} on the faces and -- with a
+camera -- an \textbf{image}. Several methods estimate the same quantities and can be
+compared: light tracing, path tracing, bidirectional path tracing and photon mapping.
+
+Unlike the Raytracer (\autoref{kap:raytracer}), which computes an optical system from a
+system file with fixed ray paths, the Path Tracer works
+\emph{non-sequentially} on arbitrary geometry: light can hit any surface in any order,
+be scattered at matt walls, reflected at mirrors and refracted in glass bodies.
+Typical applications are the illumination of a room or a surface, stray light in a
+housing, caustics behind lenses and mirrors, luminaires with a measured luminous intensity distribution and
+photorealistic check images of a design.
+
+The complete reference of all actions, parameters and attributes is in
+\autoref{kap:plugin-pathtracer}.
+
+\section{Basic concepts and units}\label{sec:pt-grundbegriffe}
+
+\begin{itemize}
+  \item \textbf{Lengths} are millimetres (the unit of the document), \textbf{power} is watts.
+  \item The computation is \textbf{radiometric}: sources emit at individual wavelengths
+    (lines); the results are the sum over all wavelengths or -- if desired -- one per
+    wavelength. Optionally the results are output photometrically (in lx, cd/m$^2$, lm)
+    (\autoref{sec:pt-photometrie}).
+  \item The \textbf{irradiance} $E$ on a surface is the incident radiant flux
+    per area, in \si{\watt\per\square\metre}, counted from \emph{both} sides of the surface.
+  \item A \textbf{camera image} shows the \textbf{radiance} $L$ that the camera sees in each pixel,
+    in \si{\watt\per\square\metre\per\steradian}.
+  \item A \textbf{light path} runs from a source via any number of surfaces to the
+    \emph{sensor} -- a texel of a face or a pixel of the camera. A \textbf{sample} is
+    one such path (more precisely: a pair of a light path and an eye path).
+  \item Every result is a Monte Carlo estimate and therefore \textbf{noisy}. The plugin
+    estimates the noise as well and displays it (\autoref{sec:pt-rauschen}).
+\end{itemize}
+
+\section{Requirements}\label{sec:pt-voraussetzungen}
+
+The Path Tracer ships with the application. It contains a complete kernel in
+Python that only needs \code{numpy}. The C++ kernel from the package
+\code{pathtracer} computes faster (\autoref{sec:pt-kerne}); \datei{plugin.json} therefore lists as requirements
+\code{numpy} and \code{pathtracer} ($\geq$ 0.3). \gui{Create environment…} in
+\menu{Plugins,Settings…} installs both; if \code{pathtracer} is missing, the plugin
+automatically computes with the NumPy kernel.
+
+\section{The Path Tracer panel}\label{sec:pt-panel}
+
+In the \gui{Plugin} dock, choose the entry \gui{Path Tracer}. The parameters are arranged in six
+groups:
+
+\begin{description}
+  \item[\gui{Materials}] Table of materials, material of the other objects, material for the
+    selection.
+  \item[\gui{Sources}] Table of sources, source for the selection.
+  \item[\gui{Computation}] Method, kernel, samples, path length, mesh tolerance, normals,
+    random numbers, adaptive sampling, processes, export, units, output per wavelength,
+    photon radius.
+  \item[\gui{Irradiance}] Faces for the irradiance, texels, common colour scale.
+  \item[\gui{Camera}] Position, target, up direction, field of view, pixels, lens, focus,
+    white point, colour image.
+  \item[\gui{Preview}] Number of light paths drawn.
+\end{description}
+
+The actions are available as buttons in the panel, in the menu \menu{Plugins,Path Tracer} and in the
+\gui{Path Tracer} group of the tool column:
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Action & Short description \\
+\midrule\endhead
+\gui{Selection: set material} & gives the selected faces and bodies the material from \gui{Material for the selection} \\
+\gui{Selection: make it a source} & makes the selected faces, bodies, curves and points a source from \gui{Source for the selection} \\
+\gui{Selection: no material, no source} & removes material and source from the selected objects \\
+\gui{Show materials and sources} & table of the objects with material and source \\
+\gui{Show light paths} & draws some light paths starting from the sources \\
+\gui{Show camera} & draws the viewing pyramid of the camera \\
+\gui{Irradiance} & irradiance as a texture on the faces \\
+\gui{Camera image} & radiance that the camera sees, as an image \\
+\bottomrule
+\end{referenz}
+
+As with all plugins, the parameters are saved with the document -- including the
+material and source tables and the camera. A document thus contains the whole scene and
+can later be recomputed straight away with \gui{Camera image} or \gui{Irradiance}.
+
+\section{Preparing the scene}\label{sec:pt-szene}
+\index{Path Tracer!scene}
+
+\subsection{Which objects take part}
+
+\begin{itemize}
+  \item \textbf{Faces, trimmed faces and bodies} (shells) are traced: light hits
+    them, they scatter, reflect or refract it according to their material.
+  \item \textbf{Curves and points} only take part as \emph{sources}; they cast no
+    shadow and are invisible to the camera.
+  \item Objects with the attribute \param{sim.inactive} = \code{true} do not take part. You
+    set it in the \gui{Properties} dock with \gui{Add attribute…} (\code{sim.inactive = true});
+    the model tree shows such objects grey.
+  \item Hidden objects \emph{do} take part -- visibility and computation are separate.
+\end{itemize}
+
+\subsection{Geometry and mesh}
+
+Every face is broken down into triangles in its surface parameters, so that the triangles deviate
+at most \gui{Mesh tolerance} from the surface (default \SI{0.01}{\milli\metre}). Trim curves
+are evaluated as a mask over the parameter domain and checked at every hit. The mesh
+is only recomputed if the geometry or the tolerance has changed.
+
+With \gui{Exact normals on curved faces} (default: on), wherever a ray hits a
+triangle of a curved face, the plugin looks for the point on the surface itself and uses its
+normal. Mirrors and lenses thereby redirect the light exactly, even if the triangles are coarse.
+The point of the path itself remains on the triangle, that is within the mesh tolerance of the surface.
+
+\subsection{Front and back}
+
+The \textbf{front} of a face is the side its normal points to. For
+\textbf{closed bodies} the plugin orients the faces so that the front is
+outside (by counting intersection points); the log names how many faces were turned
+(\enquote{\texttt{… face(s) turned outwards}}). For open faces the
+design determines the front -- important for sources with \gui{Side} = \code{front} or
+\code{back}.
+
+\begin{tipp}
+Glass needs a \emph{closed} body, so that it is clear where the glass begins and ends.
+Design lenses, prisms and spheres as bodies (shells), not as individual faces.
+\end{tipp}
+
+\section{Materials}\label{sec:pt-materialien}
+\index{Material}\index{Path Tracer!material}
+
+\subsection{The material table}
+
+The \gui{Materials} table is edited directly in the panel (\gui{Add row}, \gui{Remove row}). Every
+row is a material with these columns:
+
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Column & Default & Meaning \\
+\midrule\endhead
+\gui{Name} & -- & unique name to which the objects refer \\
+\gui{Kind} & \code{diffuse} & kind (see below) \\
+\gui{Reflectance} & 0.8 & reflectance 0 \dots{} 1 \\
+\gui{Transmittance} & 0.0 & transmittance 0 \dots{} 1 (only \code{diffuse}) \\
+\gui{Roughness} & 0.2 & roughness 0.001 \dots{} 1 \\
+\gui{Index} & 1.5 & refractive index 1 \dots{} 10 (with dispersion: $n_d$) \\
+\gui{Absorption} & 0 & absorption coefficient in the interior in 1/mm \\
+\gui{Abbe number} & 0 & Abbe number $V_d$; 0: index constant \\
+\gui{By wavelength} & empty & values per wavelength (\autoref{sec:pt-spektral}) \\
+\bottomrule
+\end{referenz}
+
+Reflectance and transmittance together must not exceed 1; a material with a
+value outside its range is rejected with a message.
+
+\subsection{The kinds}
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\gui{Kind} & uses & Meaning \\
+\midrule\endhead
+\code{absorber} & -- & absorbs everything: a black body, a non-reflecting receiver \\
+\code{diffuse} & Reflectance, Transmittance & Lambertian reflection; with transmittance also diffuse transmission (a diffusing plate) \\
+\code{mirror} & Reflectance & ideal mirror \\
+\code{glossy} & Reflectance, Roughness & a lobe around the specular direction (normalised Phong, exponent $2/\text{roughness}^2 - 2$) \\
+\code{glass} & Index, Absorption, Abbe number & smooth dielectric: Fresnel reflection and refraction, absorption in the interior (Lambert-Beer); the body must be closed \\
+\code{metal} & Reflectance, Roughness & rough metal: microfacets (GGX, width roughness$^2$) that reflect \emph{Reflectance} at normal incidence and more at grazing incidence -- brushed or blasted surfaces, with a highlight that stretches at a shallow angle \\
+\code{frosted} & Index, Roughness, Absorption, Abbe number & rough glass: the same microfacets on a dielectric; light is reflected and refracted into lobes instead of single directions -- etched or sandblasted glass, glass diffusers; body closed and in air \\
+\code{detector} & -- & not a surface for the light: it passes through as if the object were not there. Only a place where the irradiance is measured; invisible to the camera, cannot be a source \\
+\code{tabulated} & BSDF file & a material from a table (\code{.bsdf} file, simulated or measured): specular reflection and refraction (the coherent part) plus a scattered part over angle of incidence and wavelength -- e.\,g. a paint with a rough surface from SpeckleBem. NumPy kernel and C++ kernel from version 0.4.0; with an older C++ kernel, automatic computes with NumPy \\
+\bottomrule
+\end{referenz}
+
+\code{mirror} and \code{glass} scatter into exactly one direction (\enquote{specular}). Such points
+cannot be connected to other points, only traced further -- this determines
+which methods find which light (\autoref{sec:pt-verfahren}).
+
+\subsection{Glass: dispersion, cemented surfaces, immersion}\label{sec:pt-glas}
+\index{Dispersion}\index{Abbe number}
+
+With an Abbe number $V > 0$ the refractive index depends on the wavelength. \gui{Index} is then
+$n_d$ at \SI{587.56}{\nano\metre}, and
+\[
+  n(\lambda) = A + \frac{B}{\lambda^2}, \qquad n_F - n_C = \frac{n_d - 1}{V}
+\]
+with the F line (\SI{486.13}{\nano\metre}) and the C line (\SI{656.27}{\nano\metre}). The
+dispersion only has an effect if the sources emit several wavelengths. The default table
+contains as an example \code{BK7} with $n_d = 1.5168$ and $V = 64.17$.
+
+Glass bodies may \textbf{touch} -- a cemented pair has one surface between two
+glasses, without air in between; surfaces that are less than twice the mesh tolerance
+apart count as touching --, and they may \textbf{lie inside each other} (a lens in
+a liquid).
+
+\subsection{Spectral materials}\label{sec:pt-spektral}
+\index{Material!spectral}
+
+The column \gui{By wavelength} makes a material coloured. It contains pairs of wavelength in nm
+and value, separated by commas:
+\begin{lstlisting}
+450:0.05, 550:0.1, 600:0.6, 650:0.8
+\end{lstlisting}
+This is the default \code{red paint}: a red that absorbs short-wave light. Between the
+sample points the values are interpolated linearly; outside, the first or last value applies. The values
+replace
+\begin{itemize}
+  \item for \code{diffuse}, \code{mirror}, \code{glossy} and \code{metal}, the reflectance (the
+    values together with the transmittance must lie in 0 \dots{} 1),
+  \item for \code{glass} and \code{frosted}, the absorption in 1/mm (e.\,g. a blue glass that absorbs
+    red),
+\end{itemize}
+and are ignored for \code{absorber} and \code{detector}. A spectral
+material only has an effect if the sources emit several wavelengths.
+
+\subsection{The predefined materials}
+
+A new document contains these materials; you can change, delete or add to them:
+
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Name & \gui{Kind} & Values \\
+\midrule\endhead
+\code{white} & diffuse & Reflectance 0.8 \\
+\code{black} & absorber & -- \\
+\code{mirror} & mirror & Reflectance 0.95 \\
+\code{metal} & glossy & Reflectance 0.85, Roughness 0.2 \\
+\code{glass} & glass & Index 1.5 \\
+\code{diffuser} & diffuse & Reflectance 0.3, Transmittance 0.6 \\
+\code{BK7} & glass & Index 1.5168, Abbe number 64.17 \\
+\code{brushed metal} & metal & Reflectance 0.9, Roughness 0.4 \\
+\code{frosted glass} & frosted & Index 1.5, Roughness 0.4 \\
+\code{red paint} & diffuse & Reflectance 0.5; By wavelength \code{450:0.05, 550:0.1, 600:0.6, 650:0.8} \\
+\code{detector} & detector & -- \\
+\bottomrule
+\end{referenz}
+
+\subsection{Assigning materials}
+
+The material is a property of the object, like its layer. The easiest way is to choose it in the
+\gui{Properties} dock (\autoref{sec:materialien-objekte}):
+
+\begin{schritte}
+  \item Select faces or bodies in the model -- one or many.
+  \item In the \gui{Properties} dock, choose a name in the \gui{Material} row. The list
+    contains the materials of the table and the material and pattern blocks of the workflow; the
+    plugin updates it after every change of the table or the workflow.
+\end{schritte}
+
+For many similar parts, give the material to the \emph{layer}: double-click in the
+\gui{Material} column of the \gui{Layers} dock. Objects that are set to \gui{By
+layer} in \gui{Properties} then take the material of their layer. Which material an object gets:
+
+\begin{enumerate}
+  \item its own (attribute \param{material}),
+  \item otherwise that of its layer,
+  \item otherwise the \gui{Material of the other objects} of the panel (default \code{white}).
+\end{enumerate}
+
+\gui{Show materials and sources} lists the objects with their material; a material of the layer
+appears there with the suffix \enquote{(layer)}. The previous way still works: write the name into
+\gui{Material for the selection} and click \gui{Selection: set material}.
+\gui{Selection: no material, no source} removes the object's own material again.
+
+Since objects and layers refer to a material by its \emph{name}, a change to the
+table row immediately affects all objects with this material. Documents from before version~1.4 carry the
+material in the attribute \param{pt.material}; it still applies, and a new choice in \gui{Properties}
+replaces it.
+
+\begin{warnung}
+If you rename or delete a material in the table, objects and layers keep the
+old name. The next computation then aborts with \enquote{\textit{Object}\texttt{: its material
+… is not in the table of materials}} (or \enquote{its layer's material}). Choose the
+material again or add it to the table.
+\end{warnung}
+
+\subsection{Materials as blocks in the workflow}\label{sec:pt-materialbloecke}
+\index{Material!block}\index{Workflow!material block}
+
+Instead of in the table, a material can also be created in the node workflow: from a BSDF file,
+from a model or as a mixture. This is the way for materials from simulations (e.\,g. a
+rough surface from SpeckleBem) and for measured data. The context menu of the workflow editor
+(\gui{Add block}, group \gui{Path Tracer}) offers eight blocks, all with data ports of
+type \code{bsdf} only:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Block & Effect \\
+\midrule\endhead
+\code{pathtracer.bsdf\_file} & a \code{.bsdf} file (parameter \gui{BSDF file}) \\
+\code{pathtracer.bsdf\_analytic} & a model: \code{lambert} (matt) or \code{metal} (GGX like the kind \code{metal}); \gui{Reflectance} as a number or as pairs \code{nm:value}, \gui{Roughness}, \gui{Bin size} of the table \\
+\code{pathtracer.bsdf\_mix} & mixes the BSDFs at \code{a} and \code{b}: $(1-w)\,a + w\,b$ with $w$ = \gui{Share of b}; \code{b} is resampled onto the grids of \code{a} (energy-conserving) \\
+\code{pathtracer.material} & makes the BSDF at its input a material; \gui{Material name} (empty: the name of the block) \\
+\code{pathtracer.nk} & refractive index $n + \mathrm{i}k$: constant (\gui{n}, \gui{k}) or from a table (columns wavelength in nm, $n$, $k$ -- e.\,g. the results of elliDFT); output \code{nk} \\
+\code{pathtracer.topography} & rough surface: statistics (\code{gaussian} or \code{exponential}, \gui{rms height} in nm, \gui{Correlation length} in µm) or a measured height map (\code{map}: \code{.npy} or text grid, heights in nm, \gui{Pitch} in µm); output \code{topography} \\
+\code{pathtracer.specklebem} & BSDF from rigorous SpeckleBem computations on a server (see below): \gui{Job folder}, \gui{Wavelengths}, \gui{Incidence angles}, \gui{Realisations}, \gui{Patch edge}, \gui{Mesh size} \\
+\code{pathtracer.rough\_surface} & BSDF of a slightly rough interface from \code{nk} and \code{topography} according to Rayleigh--Rice: coherent reflection (with Debye--Waller factor), scattered part from the roughness spectrum, transmission into a dielectric or absorption in a metal; \gui{Wavelengths} in nm, \gui{Bin size} \\
+\bottomrule
+\end{referenz}
+
+The Rayleigh--Rice approximation holds for roughnesses far below the wavelength ($\sigma \ll \lambda$). For
+a rougher surface it would scatter more than the smooth surface reflects; the scattered part
+is then reduced so that the energy is right. For rougher surfaces and as an exact reference, the
+rigorous computation with SpeckleBem is intended.
+
+\subsubsection*{Patterns: two materials across the face}
+\index{Material!pattern}\index{Pattern}
+
+The block \code{pathtracer.pattern} distributes two materials -- \gui{Material a} and
+\gui{Material b}, names from the table or from material blocks -- over the normalised
+surface parameters $(u, v)$ of every face that carries it as its material: \gui{Pattern} \code{checker}
+(chequerboard of \gui{Repeats along u} $\times$ \gui{Repeats along v} squares), \code{stripes}
+(\gui{Repeats along u} stripes across \gui{Stripes across}, share \gui{Share of a} per stripe)
+or \code{image} (a greyscale image as PNG or \code{.npy}: grey value = share of a; $u$ to the right,
+$v$ upwards, linear between the pixels). The name of the block (\gui{Material name}) is assigned like
+any material. At every hit the Path Tracer chooses a with the probability of the
+weight, otherwise b -- on average exactly the mixture, with every method.
+
+Glass, frosted glass, detectors and other patterns cannot be part of a pattern. How the
+pattern lies on a face depends on its parametrisation ($u$ and $v$ from 0 to 1 across
+the face); on a body every face has its own $(u, v)$.
+
+\subsubsection*{Paints: pigments in a binder}
+\index{Paint}\index{Pigment}
+
+Two blocks describe a paint made of particles in a binder on a substrate:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Block & Effect \\
+\midrule\endhead
+\code{pathtracer.particles} & how a particle in the binder scatters and absorbs: input \code{nk} (pigment material); \gui{Method} \code{mie} (sphere, exact), \code{cliffordbem} (sphere or Gmsh body, boundary elements, averaged over \gui{Orientations}) or \code{hpfem} (birefringent sphere, finite elements, server job); input \code{extraordinary} (\code{nk}, optional: extraordinary refractive index of a uniaxial crystal, \code{nk} is then the ordinary one); \gui{Radius} in nm, \gui{Host index} (= refractive index of the binder), \gui{Wavelengths}; output \code{particles} \\
+\code{pathtracer.coating} & the paint as a BSDF: inputs \code{binder} (\code{nk}) and \code{particles}; \gui{Volume fraction} in \%, \gui{Thickness} in µm, \gui{Substrate albedo} (Lambertian substrate); optional input \code{metal} (\code{nk}: smooth substrate, e.\,g. metal) or \code{base} (\code{bsdf}: any opaque substrate, also another paint); \gui{Surface roughness} (GGX $\alpha$ of the paint surface, 0 = glossy) \\
+\bottomrule
+\end{referenz}
+
+The computation uses radiative transfer theory for the plane layer (adding--doubling): light
+enters through the smooth binder surface (its gloss is the coherent part), is scattered and absorbed by the
+particles, diffusely reflected at the substrate and partly reflected back from inside at the surface
+(up to total internal reflection). The particles scatter independently (dilute); at high
+volume fractions (above about 20--30\,\%) this overestimates the scattering.
+
+Instead of the albedo, a different substrate can be connected: at \code{metal} a refractive index block
+(a smooth, polished surface -- reflects according to Fresnel out of the binder, such as silver
+or aluminium under clear coat) or at \code{base} a BSDF (measured, analytic or a second
+paint block: clear coat over base coat). What is not scattered between the surface and a specular substrate
+remains specular: a clear coat over polished metal is again a mirror, with
+the multiple reflections between paint surface and metal. Without particles the block computes at the
+wavelengths of a substrate BSDF -- its colour is preserved. The BSDF of the substrate is
+used as it applies to light from air; the fact that the binder changes it somewhat is
+not taken into account.
+
+\gui{Surface roughness} makes the paint surface rough (microfacets according to GGX, roughness $\alpha$):
+0 is smooth and glossy, around 0.1 satin, from about 0.3 matt. The gloss is then spread
+into a broad lobe (no specular part any more), and light that would remain trapped by total internal reflection at a smooth surface
+gets out more easily. The rough surface loses no
+light (the multiple scattering between the facets is taken into account in an energy-conserving way).
+
+The plugin keeps results of expensive blocks (particles with CliffordBem: about one minute per wavelength, paint, rough
+surface) as long as parameters, inputs and files do not change. With
+CliffordBem the scattering is accurate to about 0.1\,\%; the absorption of weakly absorbing
+pigments only to a few per cent (it is the difference of two large numbers); a pigment with
+$k = 0$ does exactly not absorb.
+
+\subsubsection*{Birefringent pigments}
+\index{Pigment!birefringent}\index{hp-FEM}
+
+Many pigments are crystals with two refractive indices (uniaxial: ordinary $n_o$, extraordinary
+$n_e$), such as titanium dioxide as rutile, or calcite. For these the particle block receives a second refractive index block at the input
+\code{extraordinary}; \code{nk} is the ordinary refractive index. The
+particles lie in all directions in the paint; the computation is averaged over the orientations.
+
+\begin{itemize}
+\item \code{mie}: three Mie spheres, one per principal axis ($n_o$, $n_o$, $n_e$), averaged. For
+  particles small compared with the wavelength this is exact, for larger and strongly birefringent ones an
+  estimate -- available immediately.
+\item \code{hpfem}: rigorously with finite elements (hp-FEM), averaged over \gui{Orientations}
+  directions of incidence, mesh from \gui{Cells per radius} and \gui{Element order}. A
+  well-resolved computation needs minutes to hours and several GB per wavelength -- a job for
+  a server, as with SpeckleBem: choose \gui{Job folder}; the action \gui{hp-FEM: write job}
+  writes \code{job.json} and the script \code{run\_hpfem\_particle.py}; on the server run
+  \code{python run\_hpfem\_particle.py} in the folder (needs \code{pip install hpfem}), then copy the
+  folder back. If the folder no longer matches the parameters of the block, the block reports
+  this. \emph{Status:} the comparison computations (against Mie and against the limiting case of small particles)
+  are still outstanding; until then \code{hpfem} is to be regarded as unvalidated.
+\end{itemize}
+
+CliffordBem computes only isotropic particles.
+
+\subsubsection*{Rigorous: SpeckleBem on a server}
+\index{SpeckleBem}
+
+The block \code{pathtracer.specklebem} has the same inputs (\code{nk}, \code{topography}) and
+supplies the BSDF from rigorous computations with SpeckleBem (surface integral equations, no
+approximation). A single computation of a rough patch of 8\,µm takes 30--50 minutes and needs
+around 50\,GB of memory; a BSDF needs wavelengths $\times$ angles of incidence $\times$ realisations
+$\times$ 2 polarisations of these. They therefore run on a server:
+
+\begin{schritte}
+  \item Create the block, connect \code{nk} and \code{topography} (SpeckleBem only generates Gaussian surfaces:
+    \gui{Kind} \code{gaussian}), set \gui{Job folder}, \gui{Wavelengths}, \gui{Incidence angles},
+    \gui{Realisations} (at least 2; the coherent part needs an ensemble) and \gui{Patch edge}.
+  \item In the context menu of the block choose \gui{SpeckleBem: write job}. In the folder
+    \code{job.json} and \code{run\_rough\_bsdf.py} are created; the status bar names the number of computations.
+  \item Copy the folder to the server and start \code{python run\_rough\_bsdf.py} there (with
+    SpeckleBem's Python package). Finished computations are skipped on a restart; a file
+    \code{STOP} in the folder stops before the next surface.
+  \item Copy the folder with the subfolder \code{cases} back. The block reads the BSDF from it:
+    the coherent part (mean over the realisations), the scattered part as BRDF, s and p
+    averaged; what is not reflected counts as absorbed.
+\end{schritte}
+
+If you afterwards change material, roughness, wavelengths, angles, realisations or patch, the
+computations no longer match: the computation aborts with \enquote{\texttt{the runs belong to another
+job}} until you write a new job and have it computed.
+
+The name of a material block ranks equally with the names of the table: you assign it
+in the \gui{Properties} dock or to a layer as described in \autoref{sec:pt-materialien}. A name
+may occur only once -- in the table or in a block. When computing, the plugin reads the
+blocks itself from the workflow; \gui{Run workflow} is not needed for this. Muted
+material blocks do not count; blocks in a group count in their active variant.
+
+The \gui{Overview} tab in the dialog of one of these blocks shows a sphere in the material,
+lit by a white sun from the upper left and a sky -- for quick comparison, not a
+computation by the Path Tracer.
+
+\begin{hinweis}
+A material block without a connected BSDF, or a block that cannot supply its BSDF (file
+missing, unknown model), aborts the computation with \enquote{\texttt{Workflow: …}} and the name of the
+block.
+\end{hinweis}
+
+\section{Light sources}\label{sec:pt-quellen}
+\index{Light source}\index{Path Tracer!source}
+
+\subsection{The source table}
+
+The \gui{Sources} table describes the sources; every object that is to emit light refers to a row via
+the attribute \param{pt.source}. Predefined is a source \code{lamp} with
+\SI{1}{\watt}, half-angle \SI{90}{\degree}, side \code{front}, \SI{550}{\nano\metre}.
+
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Column & Default & Meaning \\
+\midrule\endhead
+\gui{Name} & -- & unique, non-empty name \\
+\gui{Flux} & 1.0 & radiant or luminous flux of the whole source \\
+\gui{in} & \code{W} & unit of the flux: \code{W} or \code{lm} \\
+\gui{Half-angle} & \SI{90}{\degree} & half-angle of the emission cone around the normal (0.01 \dots{} \SI{90}{\degree}) \\
+\gui{Side} & \code{front} & emitting side: \code{front}, \code{back} or \code{both} \\
+\gui{Wavelengths / nm} & \code{550} & lines of the source with optional share \\
+\gui{Luminaire file (.ies, .ldt)} & empty & luminous intensity distribution from a file \\
+\gui{Axis (points)} & \code{0, 0, -1} & axis of the distribution for point sources \\
+\bottomrule
+\end{referenz}
+
+\subsection{Kinds of sources}
+
+\begin{description}
+  \item[Faces and bodies] emit with constant radiance into a cone around their normal.
+    A half-angle of \SI{90}{\degree} gives a Lambertian emitter, a small angle a
+    directed beam. All faces of a source share its flux according to area.
+    \gui{Side}: the front is the side of the surface normal, for closed bodies the
+    outside.
+  \item[Points] emit uniformly in all directions; the points of a source share its
+    flux. For a pinhole camera they are invisible -- it only sees the light they cast;
+    a camera with a lens images them (with light tracing or bidirectional).
+  \item[Curves] emit like a thin glowing wire (filament, row of LEDs): most
+    strongly across the wire, nothing along the wire; the luminous intensity at the angle
+    $\theta$ to the wire is $\Phi \sin\theta / \pi^2$. The curves of a source share its flux
+    according to length. Like points, they are invisible to the camera.
+\end{description}
+
+A source lies on objects of \emph{one} kind (only faces, only curves or only points); a
+face can belong to only one source; a \code{detector} cannot be a source. A source
+also has its material -- it reflects light like any other object.
+
+\subsection{Wavelengths}\label{sec:pt-wellenlaengen}
+
+\gui{Wavelengths / nm} contains the lines of the source in nm, separated by commas, each with an
+optional share of the flux after a colon:
+\begin{lstlisting}
+550
+486.1, 587.6, 656.3
+450:1, 550:2, 650:1
+\end{lstlisting}
+Without a share all lines have the same one. Every path carries exactly one wavelength; this is
+important where glass disperses or a material is spectral. For white light across the visible
+spectrum, specify many lines -- the prism example uses 31 wavelengths from 400 to
+\SI{700}{\nano\metre}.
+
+\subsection{Flux in lumens}
+
+With \gui{in} = \code{lm}, \gui{Flux} specifies the luminous flux. The plugin converts it into watts via the
+luminous efficiency function $V(\lambda)$ at the wavelengths of the source
+(\SI{683}{\lumen\per\watt} at \SI{555}{\nano\metre}). If none of the wavelengths is in the visible range,
+this is not possible: \enquote{\texttt{source …: its flux is in lumens, but none of its
+wavelengths is visible}}. At every computation the log names the total flux in W and lm.
+
+\subsection{Luminaire files (IES, EULUMDAT)}\label{sec:pt-leuchtendateien}
+\index{IES}\index{EULUMDAT}
+
+In \gui{Luminaire file (.ies, .ldt)} you specify the path of an IES file (LM-63, type C) or of an
+EULUMDAT file. Faces and points then emit with the measured distribution instead of the
+cone:
+\begin{itemize}
+  \item For faces, $\theta$ is measured from the surface normal (the \enquote{straight
+    down} of the file); with \gui{Side} = \code{back} from the other side.
+  \item For points, $\theta$ is measured from \gui{Axis (points)}, three numbers such as
+    \code{0, 0, -1}.
+  \item The C0 plane contains the x axis of the world (the y axis if the axis lies along x).
+  \item A face sends out the distribution from each of its points.
+  \item Only the \emph{shape} of the distribution is used; the flux remains that of the table.
+\end{itemize}
+
+\subsection{A luminaire from Raytatouille}\label{sec:pt-leuchte-rtt}
+\index{Luminaire!from Raytatouille}\index{Ray file}
+
+A luminaire loaded in the Raytracer plugin (\autoref{sec:rt-pathtracer}) illuminates the CAD model
+via its rays:
+
+\begin{schritte}
+  \item In the Raytracer plugin choose the ray path of the luminaire (\gui{Paths}) and run \gui{Rays for the
+    Path Tracer}. This creates a ray file (\code{.rays.npz}) with the rays that leave the
+    ray path: position, direction, wavelength and power.
+  \item In the Path Tracer panel create a row of the source table, set its \gui{Flux} to the flux
+    of the lamp in the luminaire (W or lm) and enter the path of the ray file in \gui{Ray file}.
+    The source belongs to no object (do not assign it).
+  \item Choose \gui{Method} \code{light tracing} or \code{bidirectional} and compute.
+\end{schritte}
+
+The Path Tracer distributes the flux of the lamp over the rays according to their power, taking the
+fraction that leaves the luminaire (losses through Fresnel reflection, absorption, diffraction, vignetting)
+from the file; the wavelengths also come from the file. The luminaire lies in the CAD model where
+the Raytracer plugin has drawn it (the same coordinate system). Its drawn surfaces
+(attribute \param{rtt.surface}) do not take part in the rendering -- the luminaire is represented by its rays.
+
+\paragraph{The exit surface glows.} If you additionally assign the source to the exit surface
+of the luminaire (the last surface passed through, drawn by the Raytracer plugin: select it,
+set \gui{Source for the selection} to the name of the source, \gui{Selection: make it a source}), then
+this surface glows with the angular distribution of the rays (from the ray file, relative to its
+mean normal; the side to which the rays exit is determined by the plugin). The luminance
+is taken to be uniform over the surface. In this way all methods see the luminaire, including \code{path
+tracing}, and the glowing exit surface appears in the camera image. The other drawn
+surfaces of the luminaire continue not to take part.
+
+\begin{hinweis}
+Without assignment the rays are a source with a fixed position and fixed direction: they cannot be
+hit from the sensor. \code{path tracing} does not see such a source (result 0);
+\code{light tracing} and \code{bidirectional} reach it -- in return every detail of the
+rays is preserved (including a luminance that is non-uniform over the surface).
+\end{hinweis}
+
+\subsection{Assigning sources}
+
+\begin{schritte}
+  \item Select faces, bodies, curves or points.
+  \item Write the name of a source from the table into \gui{Source for the selection}
+    (default \code{lamp}).
+  \item Click \gui{Selection: make it a source}.
+\end{schritte}
+
+The plugin sets the attribute \param{pt.source}. \gui{Selection: no material, no source} removes
+\param{pt.material} and \param{pt.source} from the selected objects again.
+
+\section{Checking the scene: previews}\label{sec:pt-vorschau}
+
+Before you compute for a long time, it is worth taking a look at the scene:
+
+\begin{description}
+  \item[\gui{Show materials and sources}] shows in the \gui{Table} dock the table
+    \texttt{Materials and sources} with the columns \gui{Object}, \gui{Kind}, \gui{Material},
+    \gui{Source} for all participating objects. A material in brackets is the default material
+    (the object has none of its own).
+  \item[\gui{Show light paths}] draws \gui{Light paths drawn} (default 200) paths from the
+    sources, at most \gui{Longest path} segments long, coloured by the number of the
+    bounce (\code{bounce}). This lets you check where and in which directions the sources emit
+    -- for instance whether a surface emits to the wrong side. Calling it again replaces the previously
+    drawn paths.
+  \item[\gui{Show camera}] draws the viewing pyramid of the camera up to the target. As long as it
+    is visible, it follows every change of the camera parameters by itself (action \gui{Follow the
+    camera}, which runs after every change in the panel); a hidden or deleted pyramid
+    stays away. There is only ever one camera drawing. \gui{Zoom extents} includes it.
+\end{description}
+
+\section{Irradiance as a texture}\label{sec:pt-bestrahlung}
+\index{Irradiance!Path Tracer}\index{Texture}
+
+\begin{schritte}
+  \item Select the faces on which to measure, and click \gui{Use selection} at
+    \gui{Irradiance on}. If left empty, the computation is done on all faces of the model.
+  \item Set \gui{Texels (longer side)} (default 64, up to 1\,024): the resolution of the
+    texture on the longer side of each face.
+  \item Choose the method and samples in the \gui{Computation} group.
+  \item Click \gui{Irradiance}.
+\end{schritte}
+
+Every face receives a texture with the irradiance in \si{\watt\per\square\metre} (light
+from both sides), in the colour map \enquote{inferno}. With \gui{One colour scale for all faces}
+(default: on) all faces have the same scale from 0 to the highest value; switched off,
+each gets its own.
+
+In the \gui{Table} dock \enquote{\texttt{Irradiance per face}} appears, with area in mm$^2$,
+flux, mean and maximum irradiance and the noise of the flux in per cent for each
+face. In the \gui{Results} dock the run is called \enquote{\texttt{Irradiance – }\textit{Method}}.
+
+\begin{hinweis}
+Texels in which a trimmed face has hardly any area (less than a tenth of a typical
+texel) remain empty. At the edge of a trim curve individual texels are therefore not coloured.
+\end{hinweis}
+
+\subsection{Measuring without disturbing: detector faces}
+
+To know the irradiance at a place in free space -- such as in a measuring plane in front of
+a luminaire --, draw a face there and give it the material \code{detector}. The
+light passes through it as if it were not there; nevertheless it receives a texture with the
+irradiance.
+
+\section{Camera and camera image}\label{sec:pt-kamera}
+\index{Camera image!Path Tracer}\index{Camera}
+
+\subsection{Setting up the camera}
+
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Parameter & Default & Meaning \\
+\midrule\endhead
+\gui{Position} & (300, $-300$, 200) & position of the camera in mm; click in a view with \gui{Pick} (with object snap) \\
+\gui{Looks at} & (0, 0, 0) & target; also with \gui{Pick} \\
+\gui{Up} & \code{+Z} & up direction: \code{+Z}, \code{-Z}, \code{+Y}, \code{-Y}, \code{+X}, \code{-X} \\
+\gui{Roll} & \SI{0}{\degree} & rotation of the image about the viewing direction, starting from \gui{Up} (right-handed, $-180$ \dots{} \SI{180}{\degree}); set when rotating the camera drawing \\
+\gui{Field of view (horizontal)} & \SI{40}{\degree} & full horizontal field of view \\
+\gui{Width}, \gui{Height} & 320, 240 px & image size in pixels \\
+\gui{Lens radius} & 0 mm & 0: pinhole camera; above: lens with depth of field \\
+\gui{Focus distance} & 0 mm & distance of sharp focus; 0: distance of \gui{Looks at} \\
+\gui{White at percentile} & \SI{99.5}{\percent} & brightest value of the greyscale and the colour image \\
+\gui{Colour image} & on & with several wavelengths, additionally a colour image \\
+\bottomrule
+\end{referenz}
+
+\begin{schritte}
+  \item At \gui{Position} click \gui{Pick} and then click the position of the
+    camera in a view (\keys{Esc} aborts). Likewise for \gui{Looks at}.
+  \item Choose \gui{Up} so that the up direction is not parallel to the viewing direction.
+  \item \gui{Show camera} shows the viewing pyramid; check whether what you want lies inside it.
+  \item Choose the method and samples, then \gui{Camera image}.
+\end{schritte}
+
+\subsection{Moving and rotating the camera in the view}\label{sec:pt-kamera-bewegen}
+\index{Camera!moving and rotating}
+
+The drawn viewing pyramid is an element of the views: a click on one of its lines
+selects it (yellow). Then
+\begin{itemize}
+  \item \gui{Move} (\code{m}) moves the camera: \gui{Position} and \gui{Looks at} in the panel
+    move along;
+  \item \gui{Rotate} (\code{ro}) rotates it about an axis through the given point, parallel
+    to the normal of the construction plane: \gui{Position}, \gui{Looks at}, \gui{Up} and \gui{Roll}
+    are set so that the new camera image matches the rotated pyramid exactly;
+  \item \keys{Del} deletes the drawing (the camera parameters remain).
+\end{itemize}
+Every step is one undo step that resets the drawing \emph{and} the parameters; the
+panel shows the new values immediately, the status bar names them (e.\,g.\ \enquote{\texttt{Rotate – Viewing pyramid: up +Z, roll
+30.00\textdegree}}).
+
+\paragraph{Up direction and roll.} \gui{Up} knows only the six axis directions. After a
+rotation the program chooses the axis direction from which the smallest rotation about the (new)
+viewing direction is needed, and writes this rotation as \gui{Roll}. If you rotate the camera about the
+normal of the construction plane of the top view ($+Z$), \gui{Up} remains \code{+Z} and \gui{Roll}
+$0$. If you tilt it, e.\,g.\ so that it looks straight up, \gui{Up} becomes a
+different axis (such as \code{-Y}); if you rotate it about its own viewing axis, \gui{Up} stays and
+\gui{Roll} takes up the angle. In this way every rotation is preserved exactly.
+
+If you then change parameters in the panel, the pyramid is redrawn by itself (it replaces
+the moved one). Conversely, if you move a pyramid that no longer matches the parameters,
+the drawing wins: its position is written into the parameters.
+
+\subsection{The image}
+
+The \gui{Image} window shows the radiance in \si{\watt\per\square\metre\per\steradian} as a
+greyscale image (\enquote{\texttt{Radiance – }\textit{Method}}); the axes count pixels
+(\enquote{x / pixel}, \enquote{y / pixel}), $x$ to the right, $y$ upwards. White is the value
+that \gui{White at percentile} per cent of the lit pixels do not exceed (100: the
+brightest pixel); brighter pixels are saturated. A lower value brightens an image with a few
+very bright highlights. The value under the mouse pointer is always the radiance.
+
+\subsection{Colour image}\label{sec:pt-farbbild}
+\index{Colour image}
+
+If the sources emit several wavelengths and \gui{Colour image} is switched on,
+\gui{Camera image} adds an image in colour (\enquote{\texttt{Colour – }\textit{Method}}),
+which the window then shows:
+\begin{itemize}
+  \item Every wavelength receives the colour that the eye gives it (CIE 1931 standard observer,
+    sRGB).
+  \item Equal power on all wavelengths of the scene gives white -- a lamp of five
+    lines illuminates a white wall white.
+  \item The brightest value is determined by \gui{White at percentile}; brighter light runs
+    into white.
+  \item It is an image for the eye, not a measurement: pure spectral colours that no screen
+    can display are clipped to the nearest displayable colour. The value under the
+    mouse pointer remains the radiance of the greyscale image.
+\end{itemize}
+If none of the wavelengths is in the visible range, the colour image is omitted with a note in the log.
+
+\subsection{Lens camera and depth of field}\label{sec:pt-linsenkamera}
+\index{Depth of field}
+
+With \gui{Lens radius} = 0 the camera is a pinhole camera: everything is sharp. With a radius it
+has a thin lens of this radius that images sharply at the distance \gui{Focus distance} along the viewing direction
+(0: at the distance of the target) and shows nearer and farther things blurred. Every
+ray starts at a point of the lens and runs through the point that the ray of the pinhole camera
+would hit at the focus distance. The example \datei{depth-of-field.rttf} uses a lens of
+\SI{14}{\milli\metre} radius, focused on the glass sphere.
+
+A lens camera has another advantage: it images point sources that a pinhole camera does not
+see.
+
+\section{The methods}\label{sec:pt-verfahren}
+\index{Light tracing}\index{Path tracing}\index{Bidirectional path tracing}\index{Photon mapping}
+
+A light path runs from a source via any number of surfaces to the sensor. \gui{Longest path}
+limits the number of its segments (default 8; 1 is direct light only). The methods
+differ in the side from which they build the paths:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{3.2cm}@{}}
+\toprule
+\gui{Method} & How & Good for & Weak with \\
+\midrule\endhead
+\code{light tracing} & particles start at the sources and are traced; they leave their flux in the texels in which they land, and every point reached is connected to the camera & irradiance, light through lenses and via mirrors (caustics) & camera images of mirrors and glass (they remain black: a pinhole camera is never hit by chance) \\
+\code{path tracing} & paths start at the sensor (points on the faces or pixels of the camera); every point is connected to a point of a source, and paths that hit a source also count & camera images, large diffuse sources & small or narrow sources behind mirrors or glass; point sources seen through these are not found at all \\
+\code{bidirectional} & both kinds of paths; every point of one is connected to every point of the other, and each way of forming a path is weighted by how well it samples it (multiple importance sampling) & scenes in which none of the others is good everywhere & costs the most per sample \\
+\code{photon mapping} & only for camera images: light paths leave \enquote{photons} on the surfaces; camera paths are traced through mirrors and glass up to the first other surface, and the light there is estimated from the photons within a radius that shrinks from pass to pass & light through glass or via mirrors that is also seen \emph{through} glass or \emph{in} the mirror (the caustic at the bottom of a glass) & blurs over the radius (a small error that vanishes with the passes); for the irradiance the same as light tracing \\
+\bottomrule
+\end{referenz}
+
+Light tracing, path tracing and bidirectional path tracing are internally \emph{one} estimator that
+uses different combinations of light and eye path. Where a method can generate all paths,
+the three agree within their noise -- a good test of whether a
+result is right: compute the same scene with two methods.
+
+\gui{Photon radius} is the first search radius of photon mapping in mm (default 0: chosen so
+that about 30 photons lie around a point). The log names the number of passes and the
+last radius (\enquote{\texttt{photon mapping: … passes, last radius … mm}}).
+
+\paragraph{Rules of thumb.}
+\begin{itemize}
+  \item Irradiance on faces: \code{light tracing}.
+  \item Camera image of a matt scene with large luminous surfaces: \code{path tracing}.
+  \item Camera image with glass, mirrors and small sources: \code{bidirectional}.
+  \item A caustic seen through glass or in a mirror (table under a prism, seen through the
+    prism): only \code{photon mapping} finds it; the other methods leave it dark.
+\end{itemize}
+
+\section{Samples, noise and adaptive sampling}\label{sec:pt-rauschen}
+\index{Noise}\index{Samples}
+
+\gui{Samples} (default 500\,000) is the number of paths. The noise falls with the square root of the
+samples: \textbf{four times as many samples halve the noise.}
+
+The plugin estimates the noise from the scatter of the partial results (\emph{batches}), whose
+mean is the result, and states it as the standard error in per cent:
+\begin{itemize}
+  \item in the table of \gui{Irradiance} per face (\gui{Noise of the flux / \%}),
+  \item in the log for a typical texel or pixel (\enquote{\texttt{noise of a typical pixel: …
+    \% (standard error; four times the samples halve it)}}).
+\end{itemize}
+The blur of photon mapping is not included in this.
+
+The samples are distributed in a \textbf{stratified} way: every texel and every pixel receives the number
+of samples that corresponds to its size, and the choice of the source is also evenly distributed.
+For the same number of samples this gives less noise than a purely random distribution.
+
+\gui{Adaptive sampling} (default: on; acts on path tracing, bidirectional and photon mapping)
+shifts samples after every batch to the texels or pixels whose value is still uncertain:
+a texel or pixel is chosen in proportion to its standard error so far; \SI{30}{\percent}
+of the samples remain evenly distributed. Every batch is drawn with shares fixed
+beforehand, so that the result remains correct -- only its noise is distributed differently: less where
+it was large, somewhat more in the dark.
+
+\gui{Random seed} (default 1) fixes the random numbers. The same seed, the same parameters and
+the same kernel give the same result; a different seed gives an independent estimate -- useful
+for checking whether a pattern is real or noise.
+
+\gui{Cancel} (or \keys{Esc}) ends a computation after the current batch and shows what has been
+computed up to then; the name of the run and the status bar note \enquote{\texttt{(stopped at
+… samples)}}.
+
+\section{Photometry}\label{sec:pt-photometrie}
+\index{Photometry}
+
+With \gui{Results in} = \code{photometric (lm)} every wavelength is weighted with the luminous efficiency function
+$V(\lambda)$ (CIE 1924, photopic vision, \SI{683}{\lumen\per\watt} at \SI{555}{\nano\metre}):
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}X l l@{}}
+\toprule
+Quantity & \code{radiometric (W)} & \code{photometric (lm)} \\
+\midrule\endhead
+Flux (table) & W & lm \\
+Irradiance or illuminance (texture) & W/m$^2$ (\code{E}) & lx (\code{Ev}) \\
+Radiance or luminance (camera) & W/(m$^2$\,sr) (\code{Radiance}) & cd/m$^2$ (\code{Luminance}) \\
+\bottomrule
+\end{referenz}
+
+The computation is the same in both cases; only the output is converted. The log always names the flux
+of the sources in W \emph{and} in lm. Wavelengths outside 380 \dots{} \SI{780}{\nano\metre}
+contribute nothing photometrically.
+
+\section{Results per wavelength and export}\label{sec:pt-export}
+
+\gui{Also per wavelength} (default: off) adds, with several wavelengths, a texture or
+a greyscale image per wavelength to the sum (e.\,g. \enquote{\texttt{Radiance 550 nm – …}}).
+
+The results of the panel actions are \emph{not} saved in the document. To process the numbers
+further, specify a file under \gui{Also write to file} (\enquote{NumPy archive
+(*.npz)}). \gui{Irradiance} then writes \datei{\textit{file}-irradiance.npz}, \gui{Camera image}
+\datei{\textit{file}-camera.npz}; the log names the path (\enquote{\texttt{written: …}}). The
+archives contain the values, their standard errors, the shares per wavelength and a JSON text
+\code{info} with the settings of the run and the faces. You read the texture of a face in
+Python, e.\,g. with
+\begin{lstlisting}
+import numpy as np
+data = np.load("messung-irradiance.npz")
+E = data["E_12_0"]          # object ID 12, face 0, in W/m2
+\end{lstlisting}
+The structure of the archives is described in \autoref{sec:ref-pt-export}.
+
+\section{Parallel computation}\label{sec:pt-parallel}
+\index{Parallel computation}
+
+Larger computations are split into jobs (\emph{jobs}) that several processor cores
+work through. \gui{Processes} sets how many:
+\begin{itemize}
+  \item \textbf{NumPy kernel}: worker processes; 0 (default) means half of the cores, at most
+    4 -- every process needs a few hundred MB for the scene and its paths.
+  \item \textbf{C++ kernel}: threads; 0 means all cores.
+\end{itemize}
+With the NumPy kernel a job comprises 20\,000 to 200\,000 samples (16 jobs where the samples allow it);
+small computations run in one process. The jobs do not depend on the number of processes, and therefore
+neither does the result. With adaptive sampling the first four jobs determine the shares for
+all further ones. If no worker processes can be started, the plugin continues computing in one process
+and notes this in the log.
+
+After every computation the log names samples, rays, time, rays per second and the number of
+processes or threads, e.\,g. \enquote{\texttt{Camera image, path tracing: … samples, … rays in
+… s (… rays/s, 6 thread(s))}}. The NumPy kernel manages roughly $10^5$ to $10^6$ rays per second
+and core.
+
+\section{C++ kernel and NumPy kernel}\label{sec:pt-kerne}
+\index{Path Tracer!kernel}
+
+The computations exist twice, with the same model and the same methods:
+\begin{description}
+  \item[NumPy] the plugin's modules; apart from \code{numpy} nothing needs to be installed.
+  \item[C++] the package \code{pathtracer} (PhotonPower/PathTracer, MIT licence): one path after
+    another on all processor cores, ten times faster and more.
+\end{description}
+
+\gui{Kernel} chooses: \code{automatic} (default) takes C++ if the package is installed, otherwise
+NumPy; \code{C++} requires the package -- if it is missing, the plugin reports \enquote{\texttt{The C++
+kernel is not installed in the plugin's Python …}}; \code{NumPy} forces the Python kernel. At every computation the log names the kernel,
+e.\,g. \enquote{\texttt{kernel: C++ 0.3.0}} or \enquote{\texttt{kernel: NumPy}}.
+
+Both kernels are built from the same description of the scene and tested against the same
+closed-form solutions and against each other. Their random numbers differ; two
+results therefore agree within their noise, not digit for digit.
+
+The package is installed with \gui{Create environment…} (prebuilt packages for Windows, Linux
+and macOS) or by hand in the plugins' Python, e.\,g.
+\begin{lstlisting}
+pip install pathtracer
+\end{lstlisting}
+
+\section{Examples}\label{sec:pt-beispiele}
+
+The folder \datei{examples/pathtracer} contains four ready-made documents. Open one and
+choose \gui{Camera image} in the panel -- materials, sources, camera and method are part
+of the document. \gui{Show camera} draws the viewing pyramid, \gui{Show light paths} some
+paths, \gui{Irradiance} the light on the faces.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[b]{0.48\linewidth}\centering
+    \includegraphics[width=\linewidth]{pt-cornell-box.png}\\[-2pt]
+    \small\datei{cornell-box.rttf}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.48\linewidth}\centering
+    \includegraphics[width=\linewidth]{pt-caustics.png}\\[-2pt]
+    \small\datei{caustics.rttf}
+  \end{minipage}\\[8pt]
+  \begin{minipage}[b]{0.48\linewidth}\centering
+    \includegraphics[width=\linewidth]{pt-prism.png}\\[-2pt]
+    \small\datei{prism.rttf}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.48\linewidth}\centering
+    \includegraphics[width=\linewidth]{pt-depth-of-field.png}\\[-2pt]
+    \small\datei{depth-of-field.rttf}
+  \end{minipage}
+  \caption{Colour images of the four example documents of the Path Tracer.}
+  \label{fig:pt-beispiele}
+\end{figure}
+
+\begin{description}
+  \item[\datei{cornell-box.rttf}] A room of \SI{550}{\milli\metre} with a red and a green wall,
+    a lamp in the ceiling, a block and a glass sphere: the walls colour the light they
+    pass on; the sphere casts a caustic. Reflectances per wavelength, bidirectional.
+  \item[\datei{caustics.rttf}] A spotlight on a table, a sphere of strongly dispersing glass
+    (Abbe number 28), a ring of blue glass (absorption per wavelength) and a band of polished
+    gold: the sphere collects the light in a bright spot with coloured fringes, the band produces
+    the heart-shaped curve of a coffee cup. Bidirectional.
+  \item[\datei{prism.rttf}] A thin band of white light grazes a table and hits a prism
+    of heavy flint ($n = 1.785$, Abbe number 25.7) at the angle of minimum deviation: the
+    colours leave it as a fan, 31 wavelengths from 400 to \SI{700}{\nano\metre}.
+    Bidirectional.
+  \item[\datei{depth-of-field.rttf}] Five spheres on a chequered floor under soft light -- red
+    paint (glossy), brushed gold (metal), glass, a mirror and frosted blue glass --, seen through
+    a lens of \SI{14}{\milli\metre} radius, focused on the glass sphere. Path tracing.
+\end{description}
+
+The documents require 120 to 160 samples per pixel. With the C++ kernel this takes on a
+laptop with six cores about half a minute (depth of field) to a few minutes (Cornell box),
+with the NumPy kernel far longer -- reduce \gui{Samples} or the pixels of the camera there.
+
+\section{Typical workflows}\label{sec:pt-ablaeufe}
+
+\subsection{Illuminance on a work table}
+
+\begin{schritte}
+  \item Design the table, the room (as faces or bodies) and the luminous surface of the luminaire.
+  \item Add to the source table: name \code{luminaire}, \gui{Flux} 3000, \gui{in} \code{lm},
+    \gui{Wavelengths / nm} e.\,g. \code{450:1, 550:2, 650:1}, \gui{Luminaire file} the path of the
+    manufacturer's IES file.
+  \item Select the luminous surface, \gui{Source for the selection} = \code{luminaire},
+    \gui{Selection: make it a source}.
+  \item Walls and ceiling: \code{white}; floor: a material of its own with reflectance 0.2.
+  \item \gui{Show light paths}: does the luminaire shine downwards? If not: set \gui{Side} to
+    \code{back}.
+  \item Select the table top, \gui{Use selection} at \gui{Irradiance on}.
+  \item \gui{Results in} = \code{photometric (lm)}, \gui{Method} = \code{light tracing},
+    \gui{Irradiance}. The table top shows the illuminance in lx, the table the mean and
+    maximum value.
+  \item If the noise in the table is too large, quadruple \gui{Samples}.
+\end{schritte}
+
+\subsection{A camera image of a design}
+
+\begin{schritte}
+  \item Assign materials; a large face above the scene as source (\code{lamp}, half-angle
+    \SI{90}{\degree}).
+  \item Set \gui{Position} and \gui{Looks at} with \gui{Pick}, \gui{Show camera} for checking.
+  \item For a first preview: \gui{Width} 160, \gui{Height} 120, \gui{Samples} 200\,000,
+    \gui{Method} \code{path tracing}.
+  \item \gui{Camera image}. If the view is right, increase pixels and samples.
+  \item If the scene contains glass or mirrors with small sources: \code{bidirectional}.
+\end{schritte}
+
+\subsection{A caustic behind a lens}
+
+\begin{schritte}
+  \item Lens as a closed body, material \code{BK7}.
+  \item A small source (e.\,g. a point or a small face with a small half-angle) in front of the
+    lens; several wavelengths if chromatic aberrations are to become visible.
+  \item Behind the lens a face with the material \code{white} or -- if it is not to reflect the light
+    back -- \code{detector}.
+  \item \gui{Irradiance on} = this face, \gui{Method} = \code{light tracing}, \gui{Texels}
+    256, \gui{Irradiance}.
+  \item With \gui{Also per wavelength} you see the caustic of each wavelength individually.
+\end{schritte}
+
+\subsection{Comparing methods}
+
+\begin{schritte}
+  \item Compute the same scene with \code{light tracing} and \code{bidirectional} (the same samples).
+  \item Compare the fluxes in the table \enquote{Irradiance per face}: they should agree within
+    about two standard errors.
+  \item If they differ more, one of the methods does not find certain paths
+    (\autoref{sec:pt-verfahren}), or \gui{Longest path} is too short.
+\end{schritte}
+
+\section{Symptoms and remedies}\label{sec:pt-fehler}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.4\linewidth} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Message or observation & Cause and remedy \\
+\midrule\endhead
+\texttt{Select surfaces or trimmed surfaces or shells first.} (or with \texttt{curves or points}) & Nothing suitable selected. Select objects, then repeat the action. \\
+\texttt{The material … is not in the table of materials.} & The name in \gui{Material for the selection} is not in the table. \\
+\texttt{The source … is not in the table of sources.} & The name in \gui{Source for the selection} is not in the table. \\
+\texttt{no object is a source: …} & No object refers to a source. Select an object, \gui{Selection: make it a source}. \\
+\textit{Object}\texttt{: its material … is not in the table of materials} & Material renamed or deleted; assign again. \\
+\textit{Object}\texttt{: its layer's material … is not in the table of materials} & The material of the layer (\gui{Layers} dock) is missing from the table; choose again or add it to the table. \\
+\texttt{the default material … is not in the table of materials} & \gui{Material of the other objects} names no material of the table. \\
+\texttt{sources need different, non-empty names} & Two sources have the same name or one has no name. \\
+\texttt{source …: a surface already belongs to another source} & A face may belong to only one source. \\
+\texttt{source … is on objects of different kinds …} & A source on faces \emph{and} curves/points -- split into two sources. \\
+\texttt{source …: a detector cannot be a source …} & A luminous surface has been assigned the material \code{detector}. \\
+\texttt{material …: reflectance + transmittance must lie in 0 … 1} & Correct the values of the row. \\
+\texttt{camera: position and target are the same point} & \gui{Position} and \gui{Looks at} do not differ. \\
+\texttt{camera: the view direction is parallel to the up direction} & Choose a different \gui{Up}. \\
+\texttt{the model has no surfaces or bodies to trace} & Only curves/points in the model, or everything inactive. \\
+\texttt{luminaire file …: …} & File missing or in an unsupported format (only IES type C, EULUMDAT). \\
+\texttt{The C++ kernel is not installed …} & Install the package \code{pathtracer} or \gui{Kernel} = \code{automatic}. \\
+Mirror or glass black in the camera image & \code{light tracing} does not reach a pinhole camera via mirror/glass. Choose \code{bidirectional} or \code{path tracing}. \\
+Caustic missing in the camera image although it is visible in the texture & It is seen through glass or in a mirror: \code{photon mapping}. \\
+Point source invisible in the camera image & A pinhole camera does not see point sources; \gui{Lens radius} $> 0$ and \code{light tracing} or \code{bidirectional}. \\
+Image too dark, only individual bright points & Lower \gui{White at percentile}; more samples. \\
+Glass body behaves wrongly & Body not closed; design it as a closed body. \\
+Computation aborts with lack of memory & Reduce \gui{Processes} (NumPy kernel) or use the C++ kernel. \\
+\bottomrule
+\end{referenz}
+
+\section{Limits}\label{sec:pt-grenzen}
+
+\begin{itemize}
+  \item No continuous spectra and colours: the computation uses individual lines.
+  \item Measured materials only as a tabulated BSDF (\code{.bsdf} file, kind \code{tabulated}).
+  \item Sources and cameras must not lie in glass.
+  \item Results are not saved with the document; \gui{Also write to
+    file} exists for this.
+  \item Curves and points as sources cast no shadow and are invisible to the camera.
+\end{itemize}

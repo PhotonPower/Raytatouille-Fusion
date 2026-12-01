@@ -1,0 +1,317 @@
+% Appendix: reference of the hp-FEM plugin
+% Sources: python/plugins/hpfem/hpfem_plugin.py (parameters, actions), hpfem_job.py, hpfem_results.py,
+% hpfem_map.py, hpfem_block.py, hpfem_cad.py, plugin.json; block type from the package rtt-fusion
+% (rtt_fusion/graph/hpfem_grating.py)
+\chapter{Reference: hp-FEM plugin}\label{kap:plugin-hpfem}
+\index{hp-FEM}
+
+This appendix lists all actions, parameters, results and files of the plugin
+\plugin{hp-FEM}. Its operation is explained in \autoref{kap:hpfem}.
+
+\section{Profile}\label{sec:hp-ref-steckbrief}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Property & Value \\
+\midrule
+\endhead
+Name & \plugin{hp-FEM} \\
+Identifier (\param{id}) & \code{hpfem} \\
+Version & 0.4.0 \\
+Plugin API & 1 \\
+Entry point & \code{hpfem\_plugin:HpFemPlugin} \\
+Python packages (\param{requires}) & \code{numpy}, \code{hpfem>=0.5} \\
+Folder & \datei{python/plugins/hpfem} (installed with the application) \\
+Block types & \block{hpfem.grating} (with \code{rtt-fusion} from 0.5) \\
+\bottomrule
+\end{referenz}
+
+\section{Python requirements}\label{sec:hp-ref-python}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Package & Used for \\
+\midrule
+\endhead
+\code{numpy} & results, field maps, \gui{Show cell} \\
+\code{hpfem} $\geq$ 0.5 & \gui{Check}, \gui{Solve}, \gui{Field map}, \gui{Library materials}; without the
+  package each of these actions reports that it is missing \\
+\code{gmsh} & the mesh \code{gmsh} \\
+\code{nurbforge} $\geq$ 0.7 & \gui{Shapes from CAD bodies} (planar section of closed bodies) \\
+\code{rtt\_fusion.\allowbreak graph.\allowbreak hpfem\_grating} (\code{rtt-fusion} $\geq$ 0.5) &
+  providing and evaluating the block \block{hpfem.grating} \\
+\bottomrule
+\end{referenz}
+
+Without \code{hpfem} the following work: \gui{Load job}, \gui{Save job}, \gui{Show cell},
+\gui{Shapes from CAD bodies} (the name of a body must then be a material of the panel)
+and the two block actions.
+
+% ---------------------------------------------------------------------------------------------
+\section{Actions}\label{sec:hp-ref-aktionen}
+
+The actions are in the menu \menu{Plugins,hp-FEM}, as buttons in the \gui{Plugin} panel and in the
+tool column. The two block actions are only in the context menu of an
+\block{hpfem.grating} block in the node editor.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}}
+\toprule
+Action & Effect & Reads / writes \\
+\midrule
+\endhead
+\gui{Check} & builds the mesh and estimates the memory of a factorisation without solving &
+  log (mesh, estimate, warning above 70\,\% RAM); status bar \\
+\gui{Field map} & computes one point of the sweep and shows $\vec E$, $\vec H$ or $\vec S$ on
+  a grid & image in the \gui{Image} window; \gui{Also write .npz} \\
+\gui{Library materials} & lists the materials of hp-FEM's library & log \\
+\gui{Load job} & reads a job (.json) into the panel & \gui{Job} \\
+\gui{Save job} & writes the job of the panel as .json & \gui{Save as}, otherwise \gui{Job} \\
+\gui{Shapes from CAD bodies} & cuts the bodies in the plane CAD $y$ = \gui{Section at CAD y}
+  and turns the sections into polygons with tags & \gui{Bodies}; parameters \param{shapes},
+  \param{materials}; log \\
+\gui{Show cell} & draws the tags of the cell on the grid of the field map without computing & image
+  \enquote{Tags}; materials in the log \\
+\gui{Solve} & computes the job: efficiencies per order, curves for a sweep & table
+  \enquote{Orders} and bars, or curves and table \enquote{Points}; \datei{results.json} \\
+\midrule
+\gui{Store job in block} (block action) & the job of the panel becomes that of the block, without incidence,
+  sweep and maps & block parameters \param{job\_data}, \param{job}; fields of the block dialog \\
+\gui{Load block job into panel} (block action) & shows the job of the block in the panel; incidence and
+  sweep remain & panel; \gui{Job} is cleared \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Parameters}\label{sec:hp-ref-parameter}
+
+Key (as it appears in the document and in \code{ctx.params}), label, type, default value and
+meaning, in the order of the panel. Lengths are given in the \gui{Unit} of the job
+(\enquote{unit}). The types are those of the FourierGrating appendix
+(\autoref{sec:fg-ref-parameter}).
+
+\subsection{No group: shapes}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{shapes}\newline\gui{Shapes (the last on top)} & List; default: one rectangle, tag 3,
+  $x = -100$, $y = 0$, 200 × 148 & shapes of the cell; the last one lies on top \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Fields of an entry}} \\
+\gui{Type} & Choice: \code{rectangle}, \code{trapezoid}, \code{ellipse}, \code{polygon},
+  \code{json} & shape; which fields apply is given in \autoref{sec:hp-zelle} \\
+\gui{Tag} & Integer, 3 (0 … 10000) & tag of the shape, its material in \gui{Materials by tag} \\
+\gui{x}, \gui{y} & Number, 0 & corner (rectangle), centre/base (trapezoid), centre (ellipse) \\
+\gui{width}, \gui{height} & Number, 0 & width, height (rectangle; height also trapezoid) \\
+\gui{bottom}, \gui{top} & Number, 0 & lower and upper width (trapezoid) \\
+\gui{rx}, \gui{ry} & Number, 0 & semi-axes (ellipse) \\
+\gui{Points (polygon)} & Table \gui{x}, \gui{y} & corners counter-clockwise \\
+\gui{Shape as JSON} & JSON & any other shape of the job format (type \code{json}) \\
+\bottomrule
+\end{referenz}
+
+\subsection{Groups File and Structure}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{job\_file}\newline\gui{Job} & File & job for \gui{Load job}; a mesh file is relative
+  to it \\
+\param{save\_as}\newline\gui{Save as} & File (save) & target of \gui{Save job} \\
+\param{results\_file}\newline\gui{Results in folder of} & File (save) & \gui{Solve} writes
+  \datei{results.json} into this folder; empty: a temporary folder \\
+\param{name}\newline\gui{Name} & Text, \code{bar on SiO2} & name of the job (title of the results) \\
+\param{unit}\newline\gui{Unit} & Choice \code{nm}, \code{µm}, \code{mm}, \code{m}; \code{nm} &
+  unit of all lengths and of the wavelength \\
+\param{period}\newline\gui{Period} & Number $\geq 0$, 400 & period in $x$ \\
+\param{y\_bottom}\newline\gui{Cell bottom y} & Number, $-800$ & bottom edge of the cell (PML inside) \\
+\param{y\_top}\newline\gui{Cell top y} & Number, 950 & top edge of the cell \\
+\param{background\_tag}\newline\gui{Background tag} & Integer, 1 & tag where there is no slab and no
+  shape \\
+\param{slabs}\newline\gui{Slabs (full period)} & Table \gui{tag}, \gui{y0}, \gui{y1}; tag 2 from
+  $-800$ to 0 & slabs across the whole period \\
+\bottomrule
+\end{referenz}
+
+\subsection{Groups Materials and Stack}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{materials}\newline\gui{Materials by tag} & Table \gui{tag}, \gui{material}; 1 \code{air},
+  2 \code{SiO2}, 3 \code{eps=2.25+0i} & material per tag (notations:
+  \autoref{sec:hp-materialien}) \\
+\param{incidence\_medium}\newline\gui{Incidence medium (above)} & Text, \code{air} & medium above
+  the stack (lossless) \\
+\param{substrate}\newline\gui{Substrate (below)} & Text, \code{SiO2} & medium below the stack \\
+\param{stack\_layers}\newline\gui{Background layers (top down)} & Table \gui{material},
+  \gui{thickness}; empty & layers of the background stack from top to bottom \\
+\param{stack\_top}\newline\gui{Top interface y} & Number, 0 & position of the topmost interface \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Incidence}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{polarisation}\newline\gui{Polarisation} & Choice \code{s}, \code{p}; \code{p} & \code{s}:
+  $E_z$ at $\varphi = 0$ (TE), \code{p}: $H_z$ (TM) \\
+\param{wavelength}\newline\gui{Wavelength} & Text, \code{400} & number, list or
+  \code{start:stop:count} (unit) \\
+\param{theta\_deg}\newline\gui{$\theta$ / deg} & Text, \code{50} & polar angle; number, list or
+  range (only one of wavelength and $\theta$ as a sweep) \\
+\param{phi\_deg}\newline\gui{$\varphi$ / deg} & Number, 30 & azimuth; $\neq 0$: conical incidence \\
+\bottomrule
+\end{referenz}
+
+\subsection{Groups Mesh and Solver}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{mesh\_kind}\newline\gui{Mesh} & Choice \code{structured}, \code{gmsh}, \code{file};
+  \code{structured} & kind of mesh (\autoref{sec:hp-netz}) \\
+\param{mesh\_nx}\newline\gui{Columns (structured)} & Integer, 16 & columns across the period \\
+\param{mesh\_rows}\newline\gui{Row bands (structured, bottom up)} & Table \gui{y0}, \gui{y1},
+  \gui{rows}; $-800$…0: 32, 0…148: 6, 148…950: 32 & row bands \\
+\param{gmsh\_interface\_factor}\newline\gui{Interface factor (gmsh)} & Number 0.01 … 10; 0.5 &
+  refinement at interfaces \\
+\param{mesh\_file}\newline\gui{Mesh file (file)} & File & periodic Gmsh mesh (.msh) \\
+\param{mesh\_scale}\newline\gui{Scale to metres (file)} & Number, 1 & factor from the mesh coordinates to
+  metres \\
+\param{order}\newline\gui{Polynomial order p} & Integer 1 … 12; 3 & order of the elements \\
+\param{pml\_top}, \param{pml\_bottom}\newline\gui{PML top}, \gui{PML bottom} & Number $\geq 0$; 419
+  & thickness of the PML within the cell; 0: hp-FEM's recommendation \\
+\param{bottom}\newline\gui{Bottom} & Choice \code{pml}, \code{pec}, \code{modal}; \code{pml} &
+  termination at the bottom \\
+\param{orders\_max}\newline\gui{Orders up to |m|} & Integer 0 … 200; 2 & evaluated orders \\
+\param{check}\newline\gui{Diagnostics before solving} & Switch, on & hp-FEM's checks \\
+\bottomrule
+\end{referenz}
+
+\subsection{Groups Results and Field map}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{min\_efficiency}\newline\gui{Orders from efficiency} & Number 0 … 1; 0.01 & a sweep shows
+  an order that reaches this somewhere \\
+\param{evanescent}\newline\gui{List evanescent orders} & Switch, off & evanescent orders in
+  the table \\
+\param{map\_quantity}\newline\gui{Field} & Choice \code{E}, \code{H}, \code{S}; \code{E} & field
+  of the map (SI) \\
+\param{map\_show}\newline\gui{Show} & Choice $|F|^2$, $|F_x|$, $|F_y|$, $|F_z|$, Re/Im $F_x$,
+  $F_y$, $F_z$; $|F|^2$ & quantity shown \\
+\param{map\_point}\newline\gui{Point of the sweep} & Integer $\geq 1$; 1 & point of the map \\
+\param{map\_scattered}\newline\gui{Scattered field only} & Switch, off & only the scattered field \\
+\param{map\_periods}\newline\gui{Periods} & Integer 1 … 50; 2 & periods in $x$ (if \gui{x
+  from} = \gui{x to}) \\
+\param{map\_x\_from}, \param{map\_x\_to} & Number, 0 & range in $x$ \\
+\param{map\_nx}\newline\gui{Points x} & Integer 2 … 4000; 201 & points in $x$ \\
+\param{map\_y\_from}, \param{map\_y\_to} & Number, 0 & range in $y$; equal: cell without PML \\
+\param{map\_ny}\newline\gui{Points y} & Integer 2 … 4000; 301 & points in $y$ \\
+\param{map\_npz}\newline\gui{Also write .npz} & File (save) & map as NumPy archive \\
+\bottomrule
+\end{referenz}
+
+\subsection{Groups CAD cell and Advanced}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Meaning \\
+\midrule
+\endhead
+\param{cad\_bodies}\newline\gui{Bodies} & Bodies (shells, several) & closed bodies of a
+  unit cell \\
+\param{cad\_unit}\newline\gui{Bodies drawn in} & Choice \code{nm}, \code{µm}, \code{mm};
+  \code{µm} & what a CAD length unit is \\
+\param{cad\_section\_y}\newline\gui{Section at CAD y} & Number, 0 & position of the section plane (CAD) \\
+\param{cad\_points}\newline\gui{Points per curved edge} & Integer 4 … 2000; 48 & points per
+  curved edge \\
+\param{cad\_mode}\newline\gui{Shapes} & Choice \code{replace shapes}, \code{add shapes} & replace
+  or add to the shapes \\
+\param{advanced}\newline\gui{Further keys (JSON)} & JSON, empty & all remaining keys of the job,
+  inserted when saving \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Panel and job file}\label{sec:hp-ref-zuordnung}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}X}
+\toprule
+Panel & Job (schema version 1) \\
+\midrule
+\endhead
+\param{name}, \param{unit} & \code{name}, \code{unit} (factor to metres) \\
+Group \gui{Structure}, \param{shapes} & \code{model.period}, \code{y\_bottom}, \code{y\_top},
+  \code{background\_tag}, \code{slabs}, \code{shapes} \\
+\param{materials} & \code{materials.<Tag>}: name, \code{\{\textquotedbl{}n\textquotedbl{}: …\}} or \code{\{\textquotedbl{}eps\textquotedbl{}: …\}} \\
+Group \gui{Stack} & \code{stack.incidence}, \code{substrate}, \code{layers}, \code{top} \\
+Group \gui{Incidence} & \code{incidence}; a sweep as \code{sweep.wavelength} or
+  \code{sweep.theta\_deg} (list or \code{\{\textquotedbl{}start\textquotedbl{}, \textquotedbl{}stop\textquotedbl{}, \textquotedbl{}count\textquotedbl{}\}}) \\
+Group \gui{Mesh} & \code{mesh.structured} (\code{nx}, \code{rows}), \code{mesh.gmsh}
+  (\code{interface\_factor}) or \code{mesh.file} (\code{file}, \code{scale}) \\
+Group \gui{Solver} & \code{solver.order}, \code{pml} (only thicknesses $> 0$), \code{bottom},
+  \code{orders\_max}, \code{check} \\
+\param{advanced} & all remaining keys (e.g.\ \code{maps}, \code{model.x0}), unchanged \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Results}\label{sec:hp-ref-ergebnisse}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+Result & Kind & Contents \\
+\midrule
+\endhead
+\enquote{Orders} & table (one point) & \code{side} (R, T), \code{m}, \code{efficiency},
+  \code{propagating} \\
+\enquote{Efficiency per order} & bars (one point) & per propagating order
+  \enquote{R~$m$} or \enquote{T~$m$} \\
+$\Sigma R$, $\Sigma T$, $A$, \enquote{R~$m$}, \enquote{T~$m$} & curves (sweep) & over $\lambda$ in
+  the unit of the job or over $\theta$ in degrees \\
+\enquote{Points} & table (sweep) & \code{point}, $\lambda$, \code{$\theta$ / deg}, \code{R}, \code{T},
+  \code{A}, \code{balance}, \code{DoFs}, \code{seconds} \\
+$|E|^2$, \enquote{Re Sy}, … & image (\gui{Field map}) & the quantity shown; axes in the unit
+  of the job; empty points outside the cell \\
+\enquote{Tags} & image (\gui{Show cell}) & tag per grid point \\
+\bottomrule
+\end{referenz}
+
+Files: the runner's \datei{results.json} (all points with orders, amplitudes, diagnostics,
+times) in the folder of \gui{Results in folder of}; field maps as \datei{maps\_<point>\_<map>.npz}
+(\code{x}, \code{y} in m, \code{values} complex $(n_y, n_x, 3)$, \code{quantity},
+\code{wavelength}).
+
+% ---------------------------------------------------------------------------------------------
+\section{Workflow block}\label{sec:hp-ref-block}
+
+The block \block{hpfem.grating} with all its parameters is described in \autoref{sec:block-hpfem-grating}.
+In addition, the dialog of a block with a job shows fields of the job (JSON pointers into \param{job\_data}):
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Field & Group & Pointer \\
+\midrule
+\endhead
+\gui{Period} & \gui{Grating} & \code{/job\_data/model/period} \\
+\gui{Polynomial order} & \gui{Solver} & \code{/job\_data/solver/order} \\
+\gui{Tag $t$: n} or \gui{Tag $t$: n, k} & \gui{Materials} & \code{/job\_data/materials/<t>/n} (only
+  materials given as $n$) \\
+\bottomrule
+\end{referenz}

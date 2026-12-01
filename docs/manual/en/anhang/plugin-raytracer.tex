@@ -1,0 +1,262 @@
+\chapter{Reference: Raytracer Plugin}\label{kap:plugin-raytracer}
+\index{Raytracer!reference}
+
+This appendix lists everything the \plugin{Raytracer} plugin offers. Its operation with
+examples is described in \autoref{kap:raytracer}.
+
+\section{Profile}\label{sec:ref-rt-steckbrief}
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Property & Value \\
+\midrule\endhead
+Identifier (\param{id}) & \code{raytracer} \\
+Name & Raytracer \\
+Version & 0.1.0 \\
+Plugin API & 1 \\
+Entry point & \code{raytracer\_plugin:RaytracerPlugin} \\
+Description & Raytatouille: load optical systems, trace rays, irradiance on the image, optimise live. Needs the Python package raytatouille in the plugin environment. \\
+Python requirements & \code{numpy}; \code{raytatouille>=0.9}; \code{rtt\_fusion>=0.2} (pip: \code{rtt-fusion}); \code{fieldtracing>=0.2} (pip: \code{photonpower-fieldtracing}) \\
+Modules & \datei{raytracer\_plugin.py} (actions), \datei{rtt\_nurbs.py} (conversion of the surfaces into NURBS) \\
+Example & \datei{examples/singlet\_optim.rtt.json} \\
+\bottomrule
+\end{referenz}
+
+\section{Actions}\label{sec:ref-rt-aktionen}
+
+All actions except \gui{Section $\to$ group} appear as a button in the \gui{Plugin} panel, in the menu
+\menu{Plugins,Raytracer} and as a button of the \gui{Raytracer} group in the tool column (there
+labelled with the first three letters). The order is that of the application (alphabetical
+by the internal name). Every action is one undo step.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+Action & Effect & Status message on success \\
+\midrule\endhead
+\gui{Camera image} & irradiance on the last surface of each chosen ray path with many rays, as an image in the \gui{Image} window and optionally as a field on the surface; ray paths with the same last surface are added & \texttt{camera image on }\textit{surface}\texttt{ (peak …) from … rays} \\
+\gui{Follow the workflow} & adds the description of the editable data of the \code{rtt.*} blocks in the workflow and redraws the system if the workflow has changed it. Run silently by the application after every change of the node workflow; never fails & empty \\
+\gui{Load system} & reads the system file, loads the glass catalogues, draws all surfaces and lens edges in a group structure following the system tree; replaces an earlier drawing & \textit{System}\texttt{: }\textit{n}\texttt{ surfaces} \\
+\gui{New Raytatouille system} & creates a new system in the node workflow (source, stop, detector, branch \code{main}) and draws it; needs RTT-Fusion with \code{new\_system} & \texttt{new system \dq{}…\dq{}: source, stop, detector and the branch main – …} \\
+\gui{Optimise} & Raytatouille's optimiser with the variables and merit function of the system; redraws after every accepted iteration; curve of the merit function; \keys{Esc} ends with the last accepted state & \textit{Status}\texttt{ after }\textit{n}\texttt{ iterations, }$\varphi$\texttt{ = …} \\
+\gui{Save system} & writes the current system (or the system of the workflow) as \datei{.rtt.json} to \gui{Save as} or as \datei{\textit{System}.optimised.rtt.json} & \texttt{saved }\textit{path} \\
+\gui{Section $\to$ group} & only in the context menu of an \code{rtt.section} block in the node workflow: breaks the section up into a group with one block per element & \textit{Block}\texttt{: a group of }\textit{n}\texttt{ blocks (…) – double-click opens it} \\
+\gui{Trace rays} & traces rays along the chosen ray paths, one line set per ray path; with \gui{Quick irradiance} additionally a coarse irradiance as a field & \texttt{rays reaching the end of the path – }\textit{path}\texttt{: }\textit{ok}\texttt{/}\textit{total}\texttt{, …} \\
+\gui{Update drawing} & draws the system of the node workflow immediately & \texttt{drawn from the workflow: …} \\
+\gui{Workflow from system} & creates the node workflow from the current system (one branch per ray path); takes over changes of an earlier workflow & \texttt{workflow: }\textit{n}\texttt{ blocks, }\textit{m}\texttt{ connections, }\textit{k}\texttt{ branches; kept …} \\
+\bottomrule
+\end{referenz}
+
+\section{Parameters}\label{sec:ref-rt-parameter}
+
+The parameters are in four groups in the \gui{Plugin} panel. They are saved per document;
+\gui{Reset parameters} restores the default values.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Key / label & Type & Default & Range, unit & Meaning \\
+\midrule\endhead
+\multicolumn{5}{@{}l}{\textbf{Group \gui{System}}} \\
+\param{system}\newline\gui{System file} & file & empty & filter \enquote{Raytatouille system (*.rtt.json *.json)} & the system file for \gui{Load system} \\
+\param{catalogs}\newline\gui{Glass catalogues} & file list & empty & filter \enquote{Glass catalogues (*.agf *.AGF);;All files (*)} & AGF catalogues (\gui{Add…}, \gui{Remove}). Always used in addition: \datei{*.agf} next to the system file and in its subfolder \datei{catalogs}. Documents with the old text form (paths separated by \code{;}) are still read \\
+\param{tolerance}\newline\gui{Drawing tolerance} & number & 0.0001 & $10^{-7}$ \dots{} 1~mm; 7 decimal places & largest deviation of the drawn NURBS from the optical surface (only the drawing; rays run on the exact surfaces) \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Trace}}} \\
+\param{path}\newline\gui{Paths} & text & empty & -- & names of the ray paths, separated by commas; empty: all. Also applies to \gui{Camera image} \\
+\param{fields}\newline\gui{Field} & integer & 0 & $\geq 0$ & 0: all field points; $k$: only the $k$-th. Also applies to \gui{Camera image} \\
+\param{wavelengths}\newline\gui{Wavelengths} & choice & \code{all} & \code{all}, \code{reference} & all wavelengths or only the reference wavelength. Also applies to \gui{Camera image} \\
+\param{rays}\newline\gui{Rays (drawn)} & integer & 127 & 1 \dots{} 20\,000 & drawn rays per field and wavelength (hexapolar pupil; the nearest possible number 1, 7, 19, 37, \dots{} 127, \dots{} is used) \\
+\param{colour\_by}\newline\gui{Colour by} & choice & \code{wavelength} & \code{wavelength}, \code{field}, \code{path} & colouring of the rays \\
+\param{irradiance}\newline\gui{Quick irradiance} & yes/no & off & -- & coarse irradiance with \gui{Trace rays}; for a real camera image \gui{Camera image} \\
+\param{irradiance\_rays}\newline\gui{Rays (quick irradiance)} & integer & 5\,000 & 7 \dots{} 500\,000 & rays per field and wavelength of the fast irradiance \\
+\param{grid}\newline\gui{Quick irradiance grid} & integer & 128 & 8 \dots{} 1\,024 & cells on the long side of the fast irradiance \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Camera image}}} \\
+\param{camera\_rays}\newline\gui{Rays per field and wavelength} & integer & 200\,000 & 1\,000 \dots{} 50\,000\,000 & many rays for a smooth image; the time grows linearly \\
+\param{camera\_pixels}\newline\gui{Pixels (long side)} & integer & 512 & 16 \dots{} 4\,096 & pixels on the long side; pixels square \\
+\param{camera\_on\_surface}\newline\gui{Also on the surface in 3D} & yes/no & on & -- & the image additionally as a field on the surface \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Optimise}}} \\
+\param{save\_as}\newline\gui{Save as} & file to save & empty & filter \enquote{Raytatouille system (*.rtt.json)} & target of \gui{Save system}; empty: next to the system file, extension \datei{.optimised.rtt.json} instead of \datei{.rtt.json} \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Possible numbers of rays.} The pupil is sampled hexapolarly with $r$ rings:
+$N = 1 + 3r(r+1)$ rays, that is 7, 19, 37, 61, 91, 127, 169, 217, 271, 331, \dots{} The plugin
+chooses the $r \geq 1$ whose $N$ is closest to the input. Examples: 127 $\to$ 6 rings
+(127 rays), 5\,000 $\to$ 40 rings (4\,921 rays), 200\,000 $\to$ 258 rings (200\,467
+rays).
+
+\section{Results}\label{sec:ref-rt-ergebnisse}
+
+Every computing action creates a new run in the \gui{Results} dock. Lines and fields can be
+shown and hidden individually there, images appear in the \gui{Image} window, curves in the
+\gui{Plot} dock.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Action & Run (\gui{Results} dock) & Kind & Content \\
+\midrule\endhead
+\gui{Trace rays} & \texttt{Trace }\textit{File} & lines & \texttt{Rays }\textit{Path} per ray path; values according to \gui{Colour by}: wavelength in nm (viridis), field number (plasma) or path number (coolwarm, range 1 to the number of paths) \\
+ & & field on surface & \texttt{Irradiance }\textit{Surface} (only with \gui{Quick irradiance}), unit \code{W/mm\textsuperscript{2} (rel.)} \\
+\gui{Camera image} & \texttt{Camera image }\textit{File} & image & \texttt{Camera image }\textit{Surface} in the \gui{Image} window, axes in mm (local x, y of the surface), unit \code{W/mm\textsuperscript{2} (rel.)}; description with rays, paths, fields, wavelengths, number of pixels and pixel size \\
+ & & field on surface & \texttt{Irradiance }\textit{Surface} (with \gui{Also on the surface in 3D}) \\
+\gui{Optimise} & \texttt{Optimisation} & curve & \texttt{Merit function} in the \gui{Plot} dock: x \enquote{iteration}, y \enquote{log10 $\varphi$}, grows live \\
+\bottomrule
+\end{referenz}
+
+\textit{File} is the name of the system file up to the first dot. These results are not saved in the
+document.
+
+\section{Model objects and attributes}\label{sec:ref-rt-attribute}
+
+\gui{Load system} (and drawing from the workflow) creates:
+
+\begin{itemize}
+  \item a group \texttt{Raytatouille: }\textit{Name} and below it groups for assemblies and
+    elements of the system tree;
+  \item one NURBS surface per optical surface, named after the surface \param{id};
+  \item one ruled surface \textit{Element}\texttt{ edge} per lens edge (further ones: \texttt{edge 2}, \dots).
+\end{itemize}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Attribute & on & Value \\
+\midrule\endhead
+\param{rtt.surface} & every surface & \param{id} of the surface in the system \\
+\param{rtt.location} & every surface & JSON path of the surface in the system tree \\
+\param{rtt.kind} & every surface & kind of surface according to Raytatouille (e.\,g. \code{detector}) \\
+\param{rtt.shape} & every surface & shape of the surface according to Raytatouille \\
+\param{rtt.nurbs\_error\_mm} & every surface & largest deviation of the drawing in mm (3 significant digits) \\
+\param{rtt.anchor} & first surface & \code{true}: anchor of the system \\
+\param{rtt.revision} & anchor & number of the system state in the plugin process (follows undo/redo) \\
+\param{rtt.file} & anchor & path of the loaded system file \\
+\param{rtt.workflow} & anchor & identifier of the workflow state, if the system was drawn from the workflow \\
+\param{rtt.rim} & lens edges & name of the element \\
+\param{sim.inactive} & any (by hand) & not yet evaluated; the log names such objects \\
+\bottomrule
+\end{referenz}
+
+Objects with \param{rtt.surface} or \param{rtt.rim} and groups whose name begins with
+\texttt{Raytatouille: } are removed at the next drawing.
+
+\section{Workflow blocks}\label{sec:ref-rt-bloecke}
+\index{Node workflow!Raytatouille blocks}
+
+The Raytracer provides the node workflow with the Raytatouille block types; they are computed
+in the Raytracer's process. The types and their ports come from the package \code{rtt\_fusion}
+(RTT-Fusion); the following list reflects the state of the version shipped with this manual
+and may change with newer versions. The letters at the ports name the
+representations of light that a port accepts: \textbf{R} rays, \textbf{H} fields; the
+others (G, S, T, P) are described in \autoref{kap:workflow}. General information on blocks, ports and
+branches is in \autoref{kap:workflow} and \autoref{kap:workflow-bloecke}.
+
+\subsection{Blocks from a system}
+
+These blocks are created with \gui{Workflow from system}.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Type, category & Ports & Parameters \\
+\midrule\endhead
+\code{rtt.source}\newline category \code{source}\newline\small field points, wavelengths, polarisation of a system & \code{out} (out, light \enquote{light}; G, H, P, R, S) & \param{system} (file, \enquote{Raytatouille system}); \param{fields} (text: field indices, empty: all); \param{wavelengths} (text: wavelength indices, empty: all); data: \param{rtt\_system} (settings of the system), \param{rtt\_tree} (tree nodes that belong to no block), \param{rtt\_paths} (order and keys of the ray paths), \param{rtt\_catalogs} (glass catalogue files), \param{rtt\_catalog\_data} (stored glass catalogues) \\
+\code{rtt.section}\newline category \code{domain}\newline\small sequential surfaces, e.\,g. an objective & \code{front\_in}, \code{back\_out}, \code{back\_in}, \code{front\_out} (G, H, P, R, S, T) & \param{location} (text: node in the system tree); \param{offset} (point, mm: displacement of the elements of the block); \param{drive} (number, mm: displacement along the surface normal, set by the drive of a phase shifter). Context menu: \gui{Section $\to$ group} \\
+\code{rtt.mirror}\newline category \code{domain}\newline\small mirror (one reflecting surface) & \code{in}, \code{out} (G, H, R, S) & \param{surface} (text); \param{offset} (point, mm); \param{drive} (number, mm) \\
+\code{rtt.splitter}\newline category \code{splitter}\newline\small splits into channels, combines coherently per group & in: \code{in}, \code{r\_in}, \code{t\_in}; out: \code{r} (reflected), \code{t} (transmitted), \code{merged} (combined); each G, H, R, S & \param{surface} (text); \param{offset} (point, mm); \param{drive} (number, mm) \\
+\code{rtt.detector}\newline category \code{detector}\newline\small detector or camera: amplitudes within, intensities between coherence groups & \code{in} (G, H, P, R, S); data out: \code{image} & \param{surface} (text); \param{pixels} (integer, \enquote{pixels (long side)}, default 512, 16 \dots{} 8\,192); \param{half\_size} (list of numbers, mm: image window $[h_u, h_v]$; empty: the aperture of the detector) \\
+\bottomrule
+\end{referenz}
+
+The blocks of an imported system also contain the data of their elements (parameters
+\param{rtt}, \param{runs}); they appear in the \gui{Parameters…} dialog as one tab per element
+(lengths in mm, angles in degrees for keys with \code{\_deg}, wavelengths in
+\si{\micro\metre}).
+
+\subsection{New parts (\code{rtt.part.*})}
+
+You insert these parts with \gui{Add block}. Each is a real element of the system that the
+workflow describes; you enter position and data in \gui{Parameters…}. All have only the
+data parameter \param{rtt\_new} (the Raytatouille element: position, surfaces, glass), whose
+default is given here. In the editor a block shows one dot per light port; internally every
+port has an input and an output side (\code{\_in}, \code{\_out}). All light ports
+accept H and R.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Type & Ports & Default of \param{rtt\_new} \\
+\midrule\endhead
+\code{rtt.part.mirror}\newline Raytatouille mirror & \code{front} & \code{mirror} \enquote{Mirror}, surface \code{M}, circular aperture radius 12.5~mm, interaction \code{ideal\_mirror} \\
+\code{rtt.part.splitter}\newline Raytatouille beam splitter & \code{front\_a}, \code{front\_b}, \code{back\_a}, \code{back\_b} & \code{thin\_element} \enquote{Beam splitter}, rotated by \SI{45}{\degree} (\code{rotation\_deg} [45, 0, 0]), surface \code{BS}, radius 12.5~mm, \code{ideal\_beam\_splitter} \\
+\code{rtt.part.lens}\newline Raytatouille lens & \code{front}, \code{back} & \code{lens} \enquote{Lens}, material \code{CONST:1.5168}, surfaces \code{S1} (radius 51.68~mm) and \code{S2} (radius $-51.68$~mm, 4~mm behind it), aperture radius 12.5~mm \\
+\code{rtt.part.stop}\newline Raytatouille stop & \code{front}, \code{back} & \code{stop} \enquote{Stop}, surface \code{STO}, circular aperture radius 5~mm \\
+\code{rtt.part.detector}\newline Raytatouille detector & \code{in}; data out: \code{image} & \code{detector} \enquote{Detector}, surface \code{IMG}, rectangular aperture $\pm 5$~mm \\
+\bottomrule
+\end{referenz}
+
+For the beam splitter: whatever leaves the part on the side from which the light came in has been
+reflected. A mirror is left via the same port through which the light came.
+
+\subsection{Overview image}\label{sec:ref-rt-uebersicht}
+\index{Overview image!Raytracer}
+
+For all \code{rtt.*} blocks the Raytracer draws the \gui{Overview} tab of the
+\gui{Parameters…} dialog (module \datei{rtt\_preview.py}; section~\ref{sec:workflow-uebersicht}):
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.0cm}X@{}}
+\toprule
+Block & Content \\
+\midrule\endhead
+\code{rtt.section}, \code{rtt.part.lens} & meridional section (y–z, mm) of the elements: lenses as a
+  closed contour per glass (\code{raytatouille.layout.outlines}, exact sags over the
+  apertures), legend \enquote{glass · n = …} at the reference wavelength of the source, cemented groups
+  per glass; stops as marks up to 1.5 times the opening radius with \enquote{stop $\varnothing$ …}; ideal
+  lenses with arrowheads and $f$; optical axis; element names (up to twelve elements); seven
+  parallel rays along the first run (\param{runs}) of the block, at 85\,\% of the smallest
+  opening; dimensioning of the centre thickness or from the first to the last vertex. For a single lens
+  the notes give radii, conic, thicknesses and diameter. \\
+\code{rtt.mirror}, \code{rtt.splitter}, \code{rtt.detector}, other \code{rtt.part.*} &
+  profile of the surface in the y–z plane: mirror bold, beam splitter dashed, detector blue,
+  stop as marks; without rays. \\
+\code{rtt.source} & the whole system (tree skeleton \param{rtt\_tree}, the elements of all blocks, new
+  parts) without rays; note with wavelengths and number of field points. \\
+\bottomrule
+\end{referenz}
+
+The coordinates are those of the block's assembly (sections, mirrors) or of the system (source,
+new parts). Compilation uses the glass catalogues of the source (\param{rtt\_catalog\_data},
+\param{rtt\_catalogs}); if a glass is missing, the geometry is drawn with a fixed refractive index,
+and the note reads \enquote{glasses unknown (…) -- geometry only, no rays; add the glass
+catalogue in the Raytracer panel}. Surfaces that the y–z plane does not intersect are named by the note
+\enquote{… not in the y–z section}. Without the package \code{raytatouille} the tab reports
+\enquote{the Raytracer's overview needs the Python package raytatouille}.
+
+\section{Glass catalogues}\label{sec:ref-rt-kataloge}
+
+The following are used, without duplicates, in this order:
+\begin{enumerate}
+  \item the files of \gui{Glass catalogues},
+  \item \datei{*.agf} in the folder of the system file,
+  \item \datei{*.agf} in the subfolder \datei{catalogs},
+  \item catalogues stored in the workflow (\param{rtt\_catalog\_data} of the source), as far as no
+    file provides them.
+\end{enumerate}
+The workflow takes the files from 1.--3. over into \param{rtt\_catalogs} and stores their contents
+in \param{rtt\_catalog\_data} at \gui{Check workflow} or \gui{Run workflow}.
+
+\section{Messages in the plugin log}\label{sec:ref-rt-log}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.45\linewidth} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Message & Meaning \\
+\midrule\endhead
+\texttt{glass catalogues: …} & catalogues used; stored ones with \texttt{(stored)} \\
+\texttt{catalogue …: …} & a catalogue could not be read and was skipped \\
+\texttt{drawn with more than the tolerance …} & surfaces above the drawing tolerance, with deviation \\
+\texttt{irradiance on … (…): rays not counted – …} & rays not counted: \texttt{outside the grid}, \texttt{vignetted}, \texttt{not reached} \\
+\texttt{irradiance on …: curved surface of revolution – not mapped yet} & no irradiance on curved surfaces of revolution \\
+\texttt{irradiance: … is not drawn} & the last surface is not drawn \\
+\texttt{… the last event changes the weight – computed with recorded paths and fewer rays (… pupil rings)} & reflecting/absorbing last surface: at most 80 rings \\
+\texttt{path …: …} & a ray path could not be traced (the others could) \\
+\texttt{marked inactive in CAD but still traced …} & objects with \param{sim.inactive} that are computed anyway \\
+\texttt{drawing not updated: …}, \texttt{fields not updated: …} & \gui{Follow the workflow} could not draw after a workflow change, or could not describe the fields of the blocks \\
+\bottomrule
+\end{referenz}

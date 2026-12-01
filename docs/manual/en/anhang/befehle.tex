@@ -1,0 +1,736 @@
+\chapter{Command reference}\label{kap:befehle}
+\sloppy % break long command prompts in typewriter font
+\index{Command reference}
+
+This appendix describes every command of the command line in alphabetical order of its
+name. It supplements Chapter~\ref{kap:modellieren}, which explains the commands with background and examples,
+with a compact reference table. All prompts and messages are
+reproduced as they appear in the program; values in brackets such as \code{(6 sides)} show
+the default and change with your input.
+
+% ============================================================================
+\section{Input syntax of the command line}\label{sec:eingabesyntax}
+\index{Input syntax}
+
+What you type into the command line and confirm with \keys{Enter} is interpreted according to the
+following rules. Spaces are removed beforehand; upper and lower case do not matter.
+Typing in a view automatically writes into the command line (exceptions: \keys{Z},
+\keys{Space} and \keys{H} while something is selected).
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.25\linewidth}X}
+\toprule
+Input & Meaning \\
+\midrule\endhead
+(empty) & end the running command; if none is running, repeat the most recently started command.
+  A \maus{right-click} without dragging in a view has the same effect. \\
+\code{line}, \code{l} \ldots & If the input begins with a letter, it is a
+  command name or alias. A running command is cancelled and the new one started. \\
+\code{12.5}, \code{-3}, \code{1e-3} & a number (see below). \\
+\code{x,y,z} & point in absolute world coordinates. \\
+\code{x,y} & point in the construction plane of the view over which the mouse was last during the
+  command (before that: the active view): $\text{origin} + x \cdot u + y \cdot v$. \\
+\code{@dx,dy,dz} & point relative to the command's reference point, offset in world coordinates. \\
+\code{@dx,dy} & point relative to the reference point, offset in the construction plane. \\
+\code{d<a} & polar coordinates in the construction plane: distance $d$ from the origin, angle $a$
+  in degrees from the axis $u$ towards the axis $v$. \\
+\code{@d<a} & polar coordinates relative to the reference point. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Number format.} The decimal separator is the point (\code{2.5}, not \code{2,5});
+coordinates are separated by commas. Signs and exponent notation
+(\code{-1.5e2}) are allowed. A comma in a single number turns it into a
+coordinate input.
+
+\paragraph{Axes of the construction planes.}
+\begin{referenz}{lllll}
+\toprule
+View & $u$ & $v$ & Normal $n$ & \code{3,4} gives \\
+\midrule\endhead
+Top, Perspective & $+x$ & $+y$ & $+z$ & $(3,4,0)$ \\
+Front & $+x$ & $+z$ & $-y$ & $(3,0,4)$ \\
+Left & $-y$ & $+z$ & $-x$ & $(0,-3,4)$ \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Numbers.} A number is used for whatever the prompt asks for (radius,
+height, count, angle, factor, distance). If the current step cannot use a number but can use
+a point, the number is a \emph{length}: the point is created at this distance from the
+reference point in the direction of the cursor (with Ortho switched on, in the corrected direction).
+The length must be positive.
+
+\paragraph{Reference point.} Relative inputs, lengths and Ortho refer to the reference point;
+which point that is is stated for each command below. Without a reference point, \code{@\ldots} is
+rejected with \code{relative input needs a previous point}.
+
+\paragraph{Further inputs during a command.}
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.25\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\maus{Left-click} & set a point (with object snap). \\
+\maus{Right-click} without dragging, \keys{Enter} & end the command (without a running command: repeat
+  the last one). Right-\emph{dragging} only rotates or pans. \\
+\keys{Esc} & cancel the command. \\
+\keys{F8} & Ortho on/off. \\
+\keys{F3} & object snap on/off. \\
+\keys{Tab}, \keys{Shift+Tab} & next/previous snap candidate. \\
+\keys{Alt} & suppress snapping; \keys{Alt}+\maus{click}: free point. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Messages of the command line.}
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Message & Meaning \\
+\midrule\endhead
+\code{Unknown command '<name>'} & no command and no alias of this name. \\
+\code{<title>: <reason>} & input rejected or result cannot be computed, with the reason
+  (e.g.\ \code{Fillet: radius 5 too large for these curves}); a waiting command keeps
+  waiting. \\
+\code{Input not accepted -- <prompt>} & input invalid in this step, without a reason of the
+  command's own; the command keeps waiting. \\
+\code{No command is waiting for a point} & coordinates without a running command. \\
+\code{A number is not expected here} & a number that can be used neither as a value nor as a length. \\
+\code{relative input needs a previous point} & \code{@} without a reference point. \\
+\code{polar input: distance<angle} & malformed polar input. \\
+\code{expected x,y or x,y,z} & wrong number of coordinates. \\
+\code{'<text>' is not a number} & a coordinate value is not a number. \\
+\code{<title> cancelled} & command ended without a result or cancelled. \\
+\code{<title>: select objects first} & selection command started without a selection. \\
+\code{Boolean <\ldots> failed: <reason>} & a Boolean operation has failed. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Selection commands.} Commands with the entry \enquote{selection} in the overview work
+on the whole objects selected \emph{before} the start, in selection order; individually
+selected faces, edges and vertices are skipped, as are objects of an unsuitable type.
+\enquote{immediate} means: the command needs no further input and is finished as soon as it
+starts.
+
+\paragraph{Undo.} Every result is an undo step with the title of the command;
+for Point and Copy, each point or each copy is a step of its own.
+
+% ============================================================================
+\section{Overview}\label{sec:befehle-uebersicht}
+
+\begin{referenz}{ll>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.13\linewidth}}
+\toprule
+Name & Aliases & Tool (group, button) & Input \\
+\midrule\endhead
+\code{angle} & \code{ang} & Analyze, Angle (Ang) & points \\
+\code{arc} & \code{a} & Curves, Arc (Arc) & points \\
+\code{area} & & Analyze, Area (Are) & selection, immediate \\
+\code{array\_grid} & & Transform, Grid array (ArG) & selection \\
+\code{array\_linear} & \code{array} & Transform, Linear array (ArL) & selection \\
+\code{array\_polar} & \code{arraypolar} & Transform, Polar array (ArP) & selection \\
+\code{box} & \code{b} & Solids, Box (Box) & points \\
+\code{cap} & & Surfaces, Cap planar holes (Cap) & selection, immediate \\
+\code{circle} & \code{c}, \code{ci} & Curves, Circle (centre, radius) (Ci) & points \\
+\code{circle3p} & \code{c3} & Curves, Circle (3 points) (C3) & points \\
+\code{cone} & & Solids, Cone (Con) & points \\
+\code{coons} & & Surfaces, Coons patch (Cns) & selection, immediate \\
+\code{copy} & \code{co}, \code{cp} & Transform, Copy (Cp) & selection \\
+\code{curvature} & \code{curv} & Analyze, Curvature (Crv) & selection \\
+\code{cylinder} & \code{cyl} & Solids, Cylinder (Cyl) & points \\
+\code{difference} & \code{bd} & Solids, Boolean difference ($-$) & selection, immediate \\
+\code{distance} & \code{dist}, \code{di} & Analyze, Distance (Dst) & points \\
+\code{explode} & \code{x} & Edit, Explode (Exp) & selection, immediate \\
+\code{extrude} & \code{ext} & Surfaces, Extrude (Ext) & selection \\
+\code{fillet\_curve} & \code{fillet} & Curves, Fillet curves (Fil) & selection \\
+\code{fillet\_surface} & \code{filletsrf} & Surfaces, Fillet surfaces (FiS) & selection \\
+\code{gordon} & \code{network} & Surfaces, Gordon surface (Gor) & selection, immediate \\
+\code{helix} & \code{h}, \code{he} & Curves, Helix (Hx) & points \\
+\code{intersection} & \code{bi} & Solids, Boolean intersection ($\cap$) & selection, immediate \\
+\code{intersection\_check} & \code{intersect} & Analyze, Intersection check (Chk) & selection,
+  immediate \\
+\code{join} & \code{j} & Edit, Join (Jn) & selection, immediate \\
+\code{line} & \code{l}, \code{li} & Draw, Line (Ln) & points \\
+\code{loft} & & Surfaces, Loft (Lft) & selection, immediate \\
+\code{mass\_properties} & \code{volume} & Analyze, Volume / mass properties (Vol) & selection,
+  immediate \\
+\code{mirror} & \code{mi} & Transform, Mirror (Mir) & selection \\
+\code{move} & \code{m} & Transform, Move (Mv) & selection \\
+\code{offset\_curve} & \code{offset} & Curves, Offset curve (Off) & selection \\
+\code{offset\_surface} & \code{offsetsrf} & Surfaces, Offset surface (OfS) & selection \\
+\code{plane} & & Surfaces, Plane (Pln) & points \\
+\code{point} & \code{pt}, \code{po} & Draw, Point (Pt) & points \\
+\code{polygon} & \code{pol} & Draw, Polygon (Pol) & points \\
+\code{polyline} & \code{pl} & Draw, Polyline (PL) & points \\
+\code{rectangle} & \code{rec}, \code{rect} & Draw, Rectangle (Rec) & points \\
+\code{revolve} & \code{rev} & Surfaces, Revolve (Rev) & selection \\
+\code{rotate} & \code{ro} & Transform, Rotate (Rot) & selection \\
+\code{scale} & \code{sc} & Transform, Scale (Scl) & selection \\
+\code{sphere} & \code{sph} & Solids, Sphere (Sph) & points \\
+\code{spline} & \code{sp} & Curves, Interpolated spline (Sp) & points \\
+\code{split} & & Edit, Split (Spl) & selection \\
+\code{sweep1} & & Surfaces, Sweep 1 rail (Sw1) & selection, immediate \\
+\code{sweep2} & & Surfaces, Sweep 2 rails (Sw2) & selection, immediate \\
+\code{torus} & \code{tor} & Solids, Torus (Tor) & points \\
+\code{trim} & \code{tr} & Edit, Trim (Trm) & selection \\
+\code{union} & \code{bu} & Solids, Boolean union ($\cup$) & selection, immediate \\
+\midrule
+-- & & Edit, Delete (Del); key \keys{Del} & selection, immediate \\
+\bottomrule
+\end{referenz}
+
+The brackets contain the short label of the button in the tool column. The commands have
+no keyboard shortcuts of their own; instead, the tooltip of each tool tells you what to type
+(e.g.\ \enquote{Type: l + Enter}). The tool \gui{Delete} is not a command of the
+command line; it corresponds to \menu{Edit,Delete} and is the only one with a keyboard shortcut
+(\keys{Del}).
+
+% ============================================================================
+\section{Commands from A to Z}\label{sec:befehle-az}
+
+% Layout of an entry
+\newcommand{\befehlseintrag}[1]{\par\begingroup\setlength{\parfillskip}{0pt}\noindent\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{0.2\linewidth}X@{}}#1\end{tabularx}\par\endgroup}
+
+\subsection{angle -- Angle}\label{sec:befehl-angle}
+\befehlseintrag{%
+Name & \cmd{angle}; alias \code{ang} \\
+Tool & Analyze, \gui{Angle} \\
+Input & 1.~\code{Angle: vertex}\newline
+  2.~\code{Angle: point on the first leg}\newline
+  3.~\code{Angle: point on the second leg} \\
+Reference point & the vertex \\
+Result & message \code{Angle <w>}\si{\degree} -- spatial angle between the legs, 0 to
+  \SI{180}{\degree}. Nothing is created. \\
+Notes & A leg point that coincides with the vertex is rejected. \\}
+
+\subsection{arc -- Arc}\label{sec:befehl-arc}
+\befehlseintrag{%
+Name & \cmd{arc}; alias \code{a} \\
+Tool & Curves, \gui{Arc} \\
+Input & 1.~\code{Arc: start point}\newline
+  2.~\code{Arc: end point}\newline
+  3.~\code{Arc: point on the arc} \\
+Reference point & the last point set \\
+Result & circular arc from the start point via the third point to the end point, in any spatial orientation. \\
+Notes & Duplicate points and three points on a straight line are rejected. \\}
+
+\subsection{area -- Area / length}\label{sec:befehl-area}
+\befehlseintrag{%
+Name & \cmd{area} \\
+Tool & Analyze, \gui{Area} \\
+Selection & curves, surfaces, bodies; immediate \\
+Result & message \code{Area <A>   Length <L>}: sum of the areas of all surfaces
+  (for bodies, of all their faces) and sum of the curve lengths; only parts that are present are
+  shown. \\
+Errors & \code{Area / length: no curves or surfaces selected} \\}
+
+\subsection{array\_grid -- Grid array}\label{sec:befehl-array-grid}
+\befehlseintrag{%
+Name & \cmd{array\_grid} \\
+Tool & Transform, \gui{Grid array} \\
+Selection & any objects \\
+Input & 1.~\code{Grid array (3 $\times$ 3): base point (type two numbers to change the
+  counts)}\newline
+  2.~\code{Grid array (3 $\times$ 3): step in the first direction}\newline
+  3.~\code{Grid array (3 $\times$ 3): step in the second direction} \\
+Numbers & before the base point: alternately the count in direction~1 and direction~2 (integers
+  $\geq 1$, including the original) \\
+Reference point & the base point \\
+Result & $n_1 \times n_2 - 1$ copies in a grid; copies take over name, layer and colour. \\}
+
+\subsection{array\_linear -- Linear array}\label{sec:befehl-array-linear}
+\befehlseintrag{%
+Name & \cmd{array\_linear}; alias \code{array} \\
+Tool & Transform, \gui{Linear array} \\
+Selection & any objects \\
+Input & 1.~\code{Linear array (3 items): base point (type a number to change the count)}\newline
+  2.~\code{Linear array (3 items): step to the next item} \\
+Numbers & before the base point: total count (integer $\geq 2$, including the original) \\
+Reference point & the base point \\
+Result & $n-1$ copies, each moved one step further. \\}
+
+\subsection{array\_polar -- Polar array}\label{sec:befehl-array-polar}
+\befehlseintrag{%
+Name & \cmd{array\_polar}; alias \code{arraypolar} \\
+Tool & Transform, \gui{Polar array} \\
+Selection & any objects \\
+Input & 1.~\code{Polar array (6 items): centre (type a number to change the count; axis:
+  construction-plane normal)}\newline
+  2.~\code{Polar array (6 items): total angle in degrees (Enter: 360)} \\
+Numbers & before the centre: total count (integer $\geq 2$); afterwards: total angle in degrees
+  ($\neq 0$, magnitude $\leq 360$) \\
+Reference point & the centre \\
+Result & $n-1$ copies, distributed evenly over the total angle about the axis through the centre
+  parallel to the normal of the construction plane. For a full circle (\keys{Enter}), no
+  copy falls on the original. \\}
+
+\subsection{box -- Box}\label{sec:befehl-box}
+\befehlseintrag{%
+Name & \cmd{box}; alias \code{b} \\
+Tool & Solids, \gui{Box} \\
+Input & 1.~\code{Box: first corner of the base}\newline
+  2.~\code{Box: opposite corner of the base}\newline
+  3.~\code{Box: height (point or number)} \\
+Numbers & in step~3: signed height (positive along the normal of the
+  construction plane) \\
+Reference point & the last point set \\
+Result & cuboid as a closed body, edges parallel to the world axes. \\
+Notes & The base must have an extent in both plane directions; height 0 is
+  rejected. \\}
+
+\subsection{cap -- Cap planar holes}\label{sec:befehl-cap}
+\befehlseintrag{%
+Name & \cmd{cap} \\
+Tool & Surfaces, \gui{Cap planar holes} \\
+Selection & surfaces, bodies; immediate \\
+Result & All planar open boundary loops are closed with planar caps and everything is sewn into
+  one shell. The result replaces the object selected first; the others are
+  removed. Message \code{Capped: closed solid, volume <V>} or \code{Capped (still open)}. \\
+Errors & \code{Cap planar holes: no planar open loop to cap}, \code{\ldots: there are
+  no open edges}, \code{\ldots: select surfaces} \\}
+
+\subsection{circle -- Circle (centre, radius)}\label{sec:befehl-circle}
+\befehlseintrag{%
+Name & \cmd{circle}; aliases \code{c}, \code{ci} \\
+Tool & Curves, \gui{Circle (centre, radius)} \\
+Input & 1.~\code{Circle: centre}\newline
+  2.~\code{Circle: radius (point or number)} \\
+Numbers & in step~2: radius \\
+Reference point & the centre \\
+Result & full circle in the plane through the centre parallel to the construction plane. A
+  point determines the radius as the distance in this plane. \\}
+
+\subsection{circle3p -- Circle (3 points)}\label{sec:befehl-circle3p}
+\befehlseintrag{%
+Name & \cmd{circle3p}; alias \code{c3} \\
+Tool & Curves, \gui{Circle (3 points)} \\
+Input & \code{Circle: point 1 of 3}, \code{Circle: point 2 of 3},
+  \code{Circle: point 3 of 3} \\
+Reference point & the last point set \\
+Result & circle through the three points, in their plane. \\
+Notes & Duplicate or collinear points are rejected. \\}
+
+\subsection{cone -- Cone}\label{sec:befehl-cone}
+\befehlseintrag{%
+Name & \cmd{cone} \\
+Tool & Solids, \gui{Cone} \\
+Input & 1.~\code{Cone: centre of the base}\newline
+  2.~\code{Cone: radius (point or number)}\newline
+  3.~\code{Cone: height (point or number)} \\
+Numbers & radius; signed height \\
+Reference point & the centre of the base \\
+Result & pointed circular cone, axis along the normal of the construction plane. \\}
+
+\subsection{coons -- Coons patch}\label{sec:befehl-coons}
+\befehlseintrag{%
+Name & \cmd{coons} \\
+Tool & Surfaces, \gui{Coons patch} \\
+Selection & exactly four curves: two opposite ones, then the other two; immediate \\
+Result & surface bounded by the four curves (directions are matched). \\
+Errors & \code{Coons patch: select four boundary curves: two opposite, then the other two} \\}
+
+\subsection{copy -- Copy}\label{sec:befehl-copy}
+\befehlseintrag{%
+Name & \cmd{copy}; aliases \code{co}, \code{cp} \\
+Tool & Transform, \gui{Copy} \\
+Selection & any objects \\
+Input & 1.~\code{Copy: point to move from}\newline
+  2.~\code{Copy: point to copy to (Enter: done)} -- any number of times \\
+Reference point & the first point \\
+Result & one moved copy per target point (each one undo step). \\}
+
+\subsection{curvature -- Curvature}\label{sec:befehl-curvature}
+\befehlseintrag{%
+Name & \cmd{curvature}; alias \code{curv} \\
+Tool & Analyze, \gui{Curvature} \\
+Selection & exactly one curve, surface or body \\
+Input & \code{Curvature: point on the selected curve or surface} \\
+Result & Curve: \code{Curvature <k>   radius <1/k>} or \code{Curvature 0 (straight)}.
+  Surface: \code{k1 <..>   k2 <..>   Gaussian <..>   mean <..>} at the nearest point; for
+  bodies on the nearest face. \\
+Errors & \code{Curvature: select one curve or surface} \\}
+
+\subsection{cylinder -- Cylinder}\label{sec:befehl-cylinder}
+\befehlseintrag{%
+Name & \cmd{cylinder}; alias \code{cyl} \\
+Tool & Solids, \gui{Cylinder} \\
+Input & 1.~\code{Cylinder: centre of the base}\newline
+  2.~\code{Cylinder: radius (point or number)}\newline
+  3.~\code{Cylinder: height (point or number)} \\
+Numbers & radius; signed height \\
+Reference point & the centre of the base \\
+Result & circular cylinder as a closed body, axis along the normal of the
+  construction plane. \\}
+
+\subsection{difference -- Boolean difference}\label{sec:befehl-difference}
+\befehlseintrag{%
+Name & \cmd{difference}; alias \code{bd} \\
+Tool & Solids, \gui{Boolean difference} \\
+Selection & at least two closed bodies; the one selected \emph{first} is the base body;
+  immediate \\
+Result & base body minus all others. Replaces the input bodies; takes over name, layer,
+  colour of the base body. \\
+Errors & \code{Select the solid to cut first, then the solids to subtract};
+  \code{Boolean difference failed: Booleans need closed solids};
+  \code{\ldots: the result is empty} \\}
+
+\subsection{distance -- Distance}\label{sec:befehl-distance}
+\befehlseintrag{%
+Name & \cmd{distance}; aliases \code{dist}, \code{di} \\
+Tool & Analyze, \gui{Distance} \\
+Input & 1.~\code{Distance: first point}\newline 2.~\code{Distance: second point} \\
+Reference point & the first point \\
+Result & message \code{Distance <d>   (dx <..>, dy <..>, dz <..>)}; remains in the
+  status bar. \\}
+
+\subsection{explode -- Explode}\label{sec:befehl-explode}
+\befehlseintrag{%
+Name & \cmd{explode}; alias \code{x} \\
+Tool & Edit, \gui{Explode} \\
+Selection & bodies/shells, curves; immediate \\
+Result & shells break up into their faces, curves at their kinks into partial curves
+  (polylines into segments; circles and arcs over \SI{90}{\degree} into their partial arcs). Message
+  with the number of parts. \\
+Errors & \code{Explode: nothing to explode} \\}
+
+\subsection{extrude -- Extrude}\label{sec:befehl-extrude}
+\befehlseintrag{%
+Name & \cmd{extrude}; alias \code{ext} \\
+Tool & Surfaces, \gui{Extrude} \\
+Selection & one or more curves \\
+Input & 1.~\code{Extrude: distance along the construction-plane normal, or start of the
+  direction}\newline
+  2.~(after a point) \code{Extrude: end of the direction} \\
+Numbers & in step~1: distance ($\neq 0$) along the normal of the construction plane of the
+  view in which you are working (active view at the start, afterwards the view under the
+  cursor): Top and Perspective $+z$, Front $-y$, Left $-x$; negative in the opposite direction. In
+  step~2: length in the direction of the cursor \\
+Reference point & the start point of the direction \\
+Result & one extrusion surface per curve (open; close it with \cmd{cap}). \\
+Errors & \code{Extrude: select one or more curves}; \code{Extrude: the distance must not be 0} \\}
+
+\subsection{fillet\_curve -- Fillet curves}\label{sec:befehl-fillet-curve}
+\befehlseintrag{%
+Name & \cmd{fillet\_curve}; alias \code{fillet} \\
+Tool & Curves, \gui{Fillet curves} \\
+Selection & one or two planar curves \\
+Input & \code{Fillet: radius (two curves: fillet between them; one curve: all its corners)}
+  -- number only \\
+Result & Two curves: new fillet arc, both curves shortened. One curve: all corners
+  filleted, the curve is replaced. \\
+Errors & \code{Fillet curves: select one or two planar curves}; \code{Fillet: radius <r> too
+  large for these curves}; \code{Fillet: the radius must be positive}; \code{Fillet: the
+  curves do not meet – extend them or pick two curves that cross}; \code{Fillet: the curves
+  are tangent where they meet (nothing to round)}; \code{Fillet: the curve is not planar};
+  \code{Fillet: the curve has no corners}. The command then waits for a different
+  radius. \\}
+
+\subsection{fillet\_surface -- Fillet surfaces}\label{sec:befehl-fillet-surface}
+\befehlseintrag{%
+Name & \cmd{fillet\_surface}; alias \code{filletsrf} \\
+Tool & Surfaces, \gui{Fillet surfaces} \\
+Selection & exactly two untrimmed surfaces \\
+Input & \code{Fillet surfaces: radius} -- number only ($\neq 0$; the sign is
+  ignored) \\
+Result & fillet surface between the two surfaces; the side is determined automatically. The
+  surfaces themselves remain unchanged. \\
+Errors & \code{Fillet surfaces: select two (untrimmed) surfaces} \\}
+
+\subsection{gordon -- Gordon surface}\label{sec:befehl-gordon}
+\befehlseintrag{%
+Name & \cmd{gordon}; alias \code{network} \\
+Tool & Surfaces, \gui{Gordon surface} \\
+Selection & a curve network of at least $2 \times 2$ crossing curves, in any
+  order; immediate \\
+Result & surface through the network. The families are formed automatically (curves that
+  intersect the one selected first, and the rest) and sorted. \\
+Errors & \code{Gordon surface: select a curve network (at least 2 $\times$ 2 crossing
+  curves)}; \code{Gordon surface: the curves do not form a network} \\}
+
+\subsection{helix -- Helix}\label{sec:befehl-helix}
+\befehlseintrag{%
+Name & \cmd{helix}; aliases \code{h}, \code{he} \\
+Tool & Curves, \gui{Helix} \\
+Input & 1.~\code{Helix (5 turns): axis start (type a number to change the turns)}\newline
+  2.~\code{Helix (5 turns): axis end}\newline
+  3.~\code{Helix (5 turns): radius (point or number)} \\
+Numbers & in steps 1 and 2: number of turns ($>0$); in step 3: radius \\
+Reference point & the last point set \\
+Result & helix; height = axis length, pitch = height / turns. A radius point
+  also fixes the start point. \\
+Notes & In a view, \keys{H} is only written into the command line if
+  nothing is selected; with a selection, \keys{H} hides the selection (Hide). \\}
+
+\subsection{intersection -- Boolean intersection}\label{sec:befehl-intersection}
+\befehlseintrag{%
+Name & \cmd{intersection}; alias \code{bi} \\
+Tool & Solids, \gui{Boolean intersection} \\
+Selection & at least two closed bodies; immediate \\
+Result & common region of all bodies; replaces the input bodies. \\
+Errors & \code{Select at least two solids}; \code{Boolean intersection failed: \ldots} \\
+Notes & Not to be confused with \cmd{intersection\_check} (intersection curves). \\}
+
+\subsection{intersection\_check -- Intersect}\label{sec:befehl-intersection-check}
+\befehlseintrag{%
+Name & \cmd{intersection\_check}; alias \code{intersect} \\
+Tool & Analyze, \gui{Intersection check} \\
+Selection & at least two curves/surfaces/bodies; immediate \\
+Result & intersection points (curve--curve, curve--surface) as point objects, intersection curves
+  (surface--surface) as curves. Message \code{Intersections: <n> curve(s), <m> point(s)}.
+  Faces of the same body are not intersected. \\
+Errors & \code{Intersect: select at least two objects} \\}
+
+\subsection{join -- Join}\label{sec:befehl-join}
+\befehlseintrag{%
+Name & \cmd{join}; alias \code{j} \\
+Tool & Edit, \gui{Join} \\
+Selection & at least two curves \emph{or} at least two surfaces/bodies; immediate \\
+Result & Curves: one chained curve (any order and direction). Surfaces: one
+  sewn shell, message \code{Joined <n> faces, closed solid} or \code{\ldots, open}.
+  Replaces the object selected first. \\
+Errors & \code{Join: select either curves or surfaces}; \code{\ldots: select at least
+  two objects}; \code{\ldots: the curves do not form one chain} \\}
+
+\subsection{line -- Line}\label{sec:befehl-line}
+\befehlseintrag{%
+Name & \cmd{line}; aliases \code{l}, \code{li} \\
+Tool & Draw, \gui{Line} \\
+Input & 1.~\code{Line: start point}\newline 2.~\code{Line: end point (or length)} \\
+Numbers & in step~2: length in the direction of the cursor \\
+Reference point & the start point \\
+Result & a line segment. \\}
+
+\subsection{loft -- Loft}\label{sec:befehl-loft}
+\befehlseintrag{%
+Name & \cmd{loft} \\
+Tool & Surfaces, \gui{Loft} \\
+Selection & two or more section curves in selection order; immediate \\
+Result & smooth surface through all sections. \\
+Errors & \code{Loft: select two or more section curves (in order)}; \code{Loft: <reason>} \\}
+
+\subsection{mass\_properties -- Volume / mass properties}\label{sec:befehl-mass-properties}
+\befehlseintrag{%
+Name & \cmd{mass\_properties}; alias \code{volume} \\
+Tool & Analyze, \gui{Volume / mass properties} \\
+Selection & closed bodies (other objects are skipped); immediate \\
+Result & message \code{Volume <V>   centroid (<x>, <y>, <z>)}: total volume and
+  common centroid. \\
+Errors & \code{Volume / mass properties: select closed solids} \\}
+
+\subsection{mirror -- Mirror}\label{sec:befehl-mirror}
+\befehlseintrag{%
+Name & \cmd{mirror}; alias \code{mi} \\
+Tool & Transform, \gui{Mirror} \\
+Selection & any objects \\
+Input & 1.~\code{Mirror: start of the mirror line (copies, plane through the line and the
+  construction-plane normal)}\newline
+  2.~\code{Mirror: end of the mirror line} \\
+Reference point & the start of the mirror line \\
+Result & mirrored copies; mirror plane through the line and the normal of the
+  construction plane. \\}
+
+\subsection{move -- Move}\label{sec:befehl-move}
+\befehlseintrag{%
+Name & \cmd{move}; alias \code{m} \\
+Tool & Transform, \gui{Move} \\
+Selection & any objects \\
+Input & 1.~\code{Move: point to move from}\newline 2.~\code{Move: point to move to} \\
+Reference point & the first point \\
+Result & the objects themselves are moved; selected result drawings (rays,
+  camera of the Path Tracer) likewise (Section~\ref{sec:ergebnis-zeichnungen}). \\}
+
+\subsection{offset\_curve -- Offset curve}\label{sec:befehl-offset-curve}
+\befehlseintrag{%
+Name & \cmd{offset\_curve}; alias \code{offset} \\
+Tool & Curves, \gui{Offset curve} \\
+Selection & one or more curves \\
+Input & \code{Offset curve (distance 1): click the side (type a number to change the
+  distance)} \\
+Numbers & distance ($>0$), any number of times before the click \\
+Result & one parallel curve per curve on the clicked side, in the construction plane
+  of the view in which you clicked. \\
+Errors & \code{Offset curve: select one or more curves}; rejected inputs (the command
+  keeps waiting): \code{Offset curve: the distance must be positive (click the side)};
+  \code{\ldots: the curve does not lie in the construction plane of this view – click the side
+  in a view parallel to the curve}; \code{\ldots: the curve has corners – Explode it and
+  offset the pieces, or fillet the corners first}; \code{\ldots: distance <d> is larger than
+  the radius of curvature on that side} \\}
+
+\subsection{offset\_surface -- Offset surface}\label{sec:befehl-offset-surface}
+\befehlseintrag{%
+Name & \cmd{offset\_surface}; alias \code{offsetsrf} \\
+Tool & Surfaces, \gui{Offset surface} \\
+Selection & one or more untrimmed surfaces \\
+Input & \code{Offset surface: distance along the normal (negative: other side)} -- number
+  only ($\neq 0$) \\
+Result & one parallel surface per surface. \\
+Errors & \code{Offset surface: select (untrimmed) surfaces} \\}
+
+\subsection{plane -- Plane}\label{sec:befehl-plane}
+\befehlseintrag{%
+Name & \cmd{plane} \\
+Tool & Surfaces, \gui{Plane} \\
+Input & 1.~\code{Plane: first corner}\newline 2.~\code{Plane: opposite corner} \\
+Reference point & the first corner \\
+Result & rectangular planar surface, edges parallel to the axes of the construction plane. \\}
+
+\subsection{point -- Point}\label{sec:befehl-point}
+\befehlseintrag{%
+Name & \cmd{point}; aliases \code{pt}, \code{po} \\
+Tool & Draw, \gui{Point} \\
+Input & \code{Point: location (Enter / right-click: done)} -- any number of times \\
+Reference point & the last point set \\
+Result & one point object per input (each one undo step). \\}
+
+\subsection{polygon -- Polygon}\label{sec:befehl-polygon}
+\befehlseintrag{%
+Name & \cmd{polygon}; alias \code{pol} \\
+Tool & Draw, \gui{Polygon} \\
+Input & 1.~\code{Polygon (6 sides): centre (type a number to change the sides)}\newline
+  2.~\code{Polygon (6 sides): corner point or radius} \\
+Numbers & before the centre: number of corners (integer 3 to 1000); afterwards: circumradius (first
+  corner in the $u$ direction) \\
+Reference point & the centre \\
+Result & regular closed polygon in the construction plane. \\}
+
+\subsection{polyline -- Polyline}\label{sec:befehl-polyline}
+\befehlseintrag{%
+Name & \cmd{polyline}; alias \code{pl} \\
+Tool & Draw, \gui{Polyline} \\
+Input & 1.~\code{Polyline: start point}\newline
+  2.~\code{Polyline: next point (Enter: done, snap to the first point: close)} -- any number
+  of times \\
+Reference point & the last point \\
+Result & \keys{Enter}/right-click: open polyline (from 2 points). The start point again (from
+  3 existing points): closed polyline. While drawing, the points set can be snapped to
+  as \gui{End}, so that the start point can be hit exactly. \\}
+
+\subsection{rectangle -- Rectangle}\label{sec:befehl-rectangle}
+\befehlseintrag{%
+Name & \cmd{rectangle}; aliases \code{rec}, \code{rect} \\
+Tool & Draw, \gui{Rectangle} \\
+Input & 1.~\code{Rectangle: first corner}\newline 2.~\code{Rectangle: opposite corner} \\
+Reference point & the first corner \\
+Result & closed rectangle (one curve), edges parallel to the axes of the
+  construction plane. \\}
+
+\subsection{revolve -- Revolve}\label{sec:befehl-revolve}
+\befehlseintrag{%
+Name & \cmd{revolve}; alias \code{rev} \\
+Tool & Surfaces, \gui{Revolve} \\
+Selection & one or more curves (profile) \\
+Input & 1.~\code{Revolve: start of the axis}\newline
+  2.~\code{Revolve: end of the axis}\newline
+  3.~\code{Revolve: angle in degrees (Enter: 360)} \\
+Numbers & in step~3: angle ($\neq 0$, magnitude $\leq 360$); positive
+  anticlockwise about the axis direction \\
+Reference point & the last axis point set \\
+Result & one surface of revolution per profile curve. \\
+Errors & \code{Revolve: select one or more curves}; \code{Revolve: the end of the axis must
+  differ from its start}; \code{Revolve: the angle must be between -360 and 360 degrees and
+  not 0}; \code{Revolve: type the angle in degrees, or Enter for 360} (a point instead of the
+  angle) \\}
+
+\subsection{rotate -- Rotate}\label{sec:befehl-rotate}
+\befehlseintrag{%
+Name & \cmd{rotate}; alias \code{ro} \\
+Tool & Transform, \gui{Rotate} \\
+Selection & any objects \\
+Input & 1.~\code{Rotate: centre (axis: normal of the construction plane)}\newline
+  2.~\code{Rotate: angle in degrees or first reference point}\newline
+  3.~(after a reference point) \code{Rotate: second reference point} \\
+Numbers & in step~2: angle in degrees \\
+Reference point & the centre \\
+Result & the objects are rotated about the axis through the centre parallel to the normal of the
+  construction plane; selected result drawings likewise
+  (Section~\ref{sec:ergebnis-zeichnungen}). \\}
+
+\subsection{scale -- Scale}\label{sec:befehl-scale}
+\befehlseintrag{%
+Name & \cmd{scale}; alias \code{sc} \\
+Tool & Transform, \gui{Scale} \\
+Selection & any objects \\
+Input & 1.~\code{Scale: base point}\newline
+  2.~\code{Scale: factor or first reference point}\newline
+  3.~(after a reference point) \code{Scale: second reference point} \\
+Numbers & in step~2: factor ($>0$) \\
+Reference point & the base point \\
+Result & uniform scaling about the base point; with reference points, the factor is the
+  distance ratio (point~2 to point~1). \\}
+
+\subsection{sphere -- Sphere}\label{sec:befehl-sphere}
+\befehlseintrag{%
+Name & \cmd{sphere}; alias \code{sph} \\
+Tool & Solids, \gui{Sphere} \\
+Input & 1.~\code{Sphere: centre}\newline 2.~\code{Sphere: radius (point or number)} \\
+Reference point & the centre \\
+Result & sphere as a closed body. \\}
+
+\subsection{spline -- Interpolated spline}\label{sec:befehl-spline}
+\befehlseintrag{%
+Name & \cmd{spline}; alias \code{sp} \\
+Tool & Curves, \gui{Interpolated spline} \\
+Input & 1.~\code{Spline: first point}\newline
+  2.~\code{Spline: next point (Enter: done)} -- any number of times \\
+Reference point & the last point \\
+Result & with \keys{Enter}: cubic spline curve through all points (from 2 points; with 2 or
+  3 points degree 1 or 2 respectively). \\}
+
+\subsection{split -- Split}\label{sec:befehl-split}
+\befehlseintrag{%
+Name & \cmd{split} \\
+Tool & Edit, \gui{Split} \\
+Selection & (a) exactly one curve, or (b) first a surface, then a cutting surface \\
+Input & (a) \code{Split: click the point on the curve}; (b) immediate \\
+Result & (a) two curves; (b) the partial surfaces. The original is replaced. \\
+Errors & \code{Split: select one curve, or a surface and then a cutting surface};
+  \code{Split: the surfaces do not intersect}; point at the end of the curve: \code{Split: the point is
+  at an end of the curve} (the command waits for a different point) \\}
+
+\subsection{sweep1 -- Sweep 1 rail}\label{sec:befehl-sweep1}
+\befehlseintrag{%
+Name & \cmd{sweep1} \\
+Tool & Surfaces, \gui{Sweep 1 rail} \\
+Selection & exactly two curves: profile, then rail; immediate \\
+Result & surface: profile guided along the rail. \\
+Errors & \code{Sweep 1 rail: select the profile, then the rail} \\}
+
+\subsection{sweep2 -- Sweep 2 rails}\label{sec:befehl-sweep2}
+\befehlseintrag{%
+Name & \cmd{sweep2} \\
+Tool & Surfaces, \gui{Sweep 2 rails} \\
+Selection & exactly three curves: profile, rail~1, rail~2; immediate \\
+Result & surface: profile guided along two rails. \\
+Errors & \code{Sweep 2 rails: select the profile, then rail 1 and rail 2} \\}
+
+\subsection{torus -- Torus}\label{sec:befehl-torus}
+\befehlseintrag{%
+Name & \cmd{torus}; alias \code{tor} \\
+Tool & Solids, \gui{Torus} \\
+Input & 1.~\code{Torus: centre}\newline
+  2.~\code{Torus: major radius (point or number)}\newline
+  3.~\code{Torus: tube radius (point or number)} \\
+Reference point & the centre \\
+Result & torus with its mid-plane parallel to the construction plane. \\
+Notes & The tube radius must be smaller than the major radius; a point determines it as the
+  distance from the centre circle. \\}
+
+\subsection{trim -- Trim}\label{sec:befehl-trim}
+\befehlseintrag{%
+Name & \cmd{trim}; alias \code{tr} \\
+Tool & Edit, \gui{Trim} \\
+Selection & first the object to be trimmed (curve or single surface), then the cutting objects
+  (curves/surfaces or a cutting surface) \\
+Input & \code{Trim: click the part of the first selected object to remove} \\
+Result & The object is split at the intersections, the clicked piece is removed, the others
+  remain. \\
+Errors & \code{Trim: select the object to trim first, then the cutting objects}; no intersection:
+  \code{Trim: the cutting objects do not cross the curve} or \code{Trim: the surfaces do not
+  intersect}; click beside the parts of a surface: \code{Trim: click on the part to remove} (in each case the
+  command waits for a new click) \\}
+
+\subsection{union -- Boolean union}\label{sec:befehl-union}
+\befehlseintrag{%
+Name & \cmd{union}; alias \code{bu} \\
+Tool & Solids, \gui{Boolean union} \\
+Selection & at least two closed bodies; immediate \\
+Result & union of all bodies; replaces the input bodies, takes over name, layer and
+  colour of the one selected first. \\
+Errors & \code{Select at least two solids}; \code{Boolean union failed: \ldots} \\}
+
+\fussy

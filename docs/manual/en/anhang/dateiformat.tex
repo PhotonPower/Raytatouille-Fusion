@@ -1,0 +1,139 @@
+\chapter{The File Format \texorpdfstring{\datei{.rttf}}{.rttf}}\label{kap:dateiformat}
+\index{File format}\index{rttf}
+
+This appendix describes what a document file contains. You do not need it for everyday
+work; it helps if you want to evaluate or generate files with your own programs, repair a
+file by hand or understand why a file is large.
+
+\section{Overview}
+
+Documents are saved with the extension \datei{.rttf} (\enquote{Raytatouille Fusion file}).
+Files with the extension \datei{.nfcad} from before version~1.0 have the same content and
+can still be opened; \menu{File,Save As...} offers to save them as \datei{.rttf}.
+Internally the format is still called \code{"nfcad"}.
+
+\begin{itemize}
+  \item \textbf{Encoding:} UTF-8 JSON, i.e.\ a text file that can be read with any
+    editor.
+  \item \textbf{Safe writing:} The file is first written completely under a temporary name
+    and then replaced in a single step. A crash while saving therefore never leaves a
+    half-written file behind.
+  \item \textbf{Units:} millimetres.
+  \item \textbf{Exact geometry:} What is stored are the degrees, knot vectors, control points
+    and weights of the NURBS -- not triangle meshes. Opening the file yields exactly the same
+    geometry.
+  \item \textbf{Version:} The current version is version~2; files of version~1 can still be
+    read. Versions newer than the program knows are rejected with a message; the open
+    document then stays unchanged.
+\end{itemize}
+
+\section{Structure}
+
+A file is a JSON object with these sections (abridged):
+
+\begin{lstlisting}
+{
+  "format": "nfcad",
+  "version": 2,
+  "units": "mm",
+  "layers":   [ { "id": 0, "name": "Default", "color": "#bec6d2", "visible": true },
+                { "id": 1, "name": "Mounts", "color": "#78a0dc", "visible": true,
+                  "locked": true } ],
+  "current_layer": 1,
+  "groups":   [ { "id": 1, "name": "objective", "parent": 0, "visible": true } ],
+  "entities": [ { "id": "1", "name": "part_0_0", "layer": 0, "visible": true,
+                  "color": "#ff0000",
+                  "group": 1,
+                  "attributes": { "rtt.role": "mirror", "sim.inactive": true },
+                  "geometry": { "type": "shell", "faces": [ ... ] } } ],
+  "plugins":  { "raytracer": { "params": { ... } } },
+  "workflow": { "model": { "format": "rtt-fusion-graph", "version": 2, ... }, ... },
+  "results":  [ { "key": "workflow:Kamerabild", "name": "Kamera", "kind": "image",
+                  "stamp": "3f1c...", "image": { ... } } ]
+}
+\end{lstlisting}
+
+\begin{referenz}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Section} & \textbf{Content} \\
+\midrule\endhead
+\param{format}, \param{version}, \param{units} & Identifier \code{"nfcad"}, format version,
+  unit \code{"mm"}. \\
+\param{layers} & The layers with number, name, colour, visibility and -- optionally, only if
+  set -- \param{locked} for a locked layer (\autoref{kap:organisieren}). \\
+\param{current\_layer} & Optional: the current layer on which new objects are created; if it
+  is missing (or unknown), it is \gui{Default} (0). Like \param{locked}, it is only
+  written if it differs from the default; older program versions ignore both. \\
+\param{groups} & The groups of the model tree; \param{parent} is the parent group,
+  0 means top level. \\
+\param{entities} & The objects: number (as a string, 64 bit), name, layer,
+  visibility, optionally an own colour (otherwise that of the layer), group, free attributes
+  and the geometry. \\
+\param{plugins} & The values of the parameter forms per plugin, keyed by plugin identifier.
+  Entries of plugins the program does not know are preserved unchanged when
+  saving. \\
+\param{workflow} & The node workflow as a model (\code{rtt-fusion-graph} version~2): blocks
+  with ports, connections, branches, groups with variants and embedded files (for example
+  glass catalogues), plus diagnostics and plan (\autoref{kap:workflow}). Older documents
+  contain a graph of sockets instead of the model (\param{graph}, version~1); it is converted
+  on opening (\autoref{sec:workflow-alte-form}). Version~1 is no longer written. \\
+\param{results} & The saved results of the display windows (see below). \\
+\bottomrule
+\end{referenz}
+
+\section{Geometry}\index{NURBS}
+
+\begin{referenz}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\param{type}} & \textbf{Fields} \\
+\midrule\endhead
+\param{point} & \param{point}: $[x, y, z]$ \\
+\param{curve} & \param{degree}, \param{knots}, \param{points} (flat list $x, y, z, \dots$),
+  \param{weights} (missing if all weights are 1) \\
+\param{surface} & \param{degree\_u}, \param{degree\_v}, \param{knots\_u}, \param{knots\_v},
+  \param{num\_u}, \param{num\_v}, \param{points} (row by row, index $i$ along $u$),
+  \param{weights} \\
+\param{trimmed\_surface} & \param{surface}, \param{outer} and \param{holes} (lists of
+  2D curves in parameter space with $z = 0$; missing for untrimmed surfaces), \param{label} \\
+\param{shell} & \param{faces}: list of trimmed surfaces. The topology (edges, vertices) is
+  rebuilt by stitching on loading. \\
+\bottomrule
+\end{referenz}
+
+\section{Attributes}\index{Attribute}
+
+Attributes are free key--value pairs (strings, numbers, Booleans) attached to an
+object. Plugins use namespaced keys, such as \param{rtt.role} for the role of a
+face in the ray tracer. The attribute \param{sim.inactive} with the value \code{true} excludes
+an object from all calculations without deleting or hiding it. Attributes can be edited
+in the \gui{Properties} dock (\autoref{kap:organisieren}).
+
+\section{Saved Results}\index{Results!saved}\index{Stamp}
+
+The section \param{results} contains the latest result of each display window that has a
+key, for example \code{workflow:<Block>} for the display blocks of the node workflow:
+images, curves, tables and bars. Each result comes with a \emph{stamp}
+(\param{stamp}) of what it was calculated from.
+
+\begin{itemize}
+  \item Numeric arrays are stored in the file as Base64 of their little-endian bytes: 32-bit
+    floating point for image values, 64-bit floating point for curves and bars, bytes for colours.
+  \item On opening they appear as the run \gui{Saved results}.
+  \item The workflow compares the stamps with what it would calculate now. An
+    unchanged display block counts as up to date (green tick), and \gui{Run workflow} does not
+    calculate it again (\enquote{(unchanged)} in the status bar).
+  \item Intermediate results (ray bundles, fields) are not saved -- they would be
+    large and can be recalculated at any time.
+  \item Programs that do not know the section skip it.
+\end{itemize}
+
+\begin{tipp}
+If a file is unexpectedly large, this is usually due to saved high-resolution images
+or embedded glass catalogues. Both are intended: this way the file can be opened on
+another computer without the catalogues and shows the results immediately.
+\end{tipp}
+
+\section{Planned Extensions}
+
+Planned for later versions are binary blocks for large control nets, stored
+B-rep topology instead of re-stitching, and units other than millimetres.

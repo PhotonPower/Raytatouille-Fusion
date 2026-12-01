@@ -1,0 +1,501 @@
+% Chapter: The hp-FEM plugin (gratings with adaptive hp finite elements)
+% Sources: python/plugins/hpfem/ (hpfem_*.py, plugin.json, README.md), CHANGELOG.md,
+% RTT-Fusion src/rtt_fusion/graph/hpfem_grating.py, adapters/hpfem.py (stage R35)
+\chapter{Gratings with hp-FEM}\label{kap:hpfem}
+\index{hp-FEM}\index{Finite elements}\index{Diffraction grating}
+
+The plugin \plugin{hp-FEM} computes diffraction gratings with finite elements. It connects \produkt{}
+with the kernel \emph{hp-FEM}: Nédélec and H1 elements of arbitrary polynomial order $p$ on a
+mesh of the unit cell, periodic (Bloch) boundaries on the left and right, absorbing layers
+(PML) at the top and bottom. Unlike the Fourier modal method of FourierGrating
+(\autoref{kap:fouriergrating}), the finite element method does not divide the cell into layers
+of constant cross-section: it computes slanted flanks, roundings, inclusions and metals with sharp
+edges directly on the mesh. In return a calculation costs more memory and time, and
+mesh and order $p$ determine the accuracy.
+
+The plugin works with the jobs of hp-FEM's job runner (\code{python -m hpfem.run},
+schema version 1, problem \code{grating}). Everything that makes up a job -- cell, materials,
+background stack, incidence, mesh and solver -- is in the \gui{Plugin} panel; a saved job
+also computes without \produkt{} using the runner. The results appear as tables, bars,
+curves and images in the result windows.
+
+This chapter guides you through the cell and its coordinates, materials and stack, incidence, mesh
+and solver, then through the calculations (checking, solving, field maps), the cell from CAD bodies and
+the grating as a block in the node workflow. Workflows, typical messages and limits conclude
+it. All parameters with default values are in the appendix, \autoref{kap:plugin-hpfem}.
+
+\section{Overview}\label{sec:hp-ueberblick}
+
+\subsection{What the plugin can do}
+
+\begin{itemize}
+  \item \textbf{Load and save jobs} (\gui{Load job}, \gui{Save job}): the JSON format of
+    hp-FEM's job runner; loading and saving again results in the same file.
+  \item \textbf{Check} (\gui{Check}): build the mesh and estimate the memory of a factorisation,
+    without solving.
+  \item \textbf{Solve} (\gui{Solve}): the efficiency of every reflected and transmitted
+    order, $\Sigma R$, $\Sigma T$, the absorption $A$ and the energy balance; for a sweep over
+    the wavelength or the angle of incidence the same quantities as curves.
+  \item \textbf{Field maps} (\gui{Field map}): $\vec E$, $\vec H$ or the Poynting vector
+    $\vec S$ on a grid over one or more periods in the image window.
+  \item \textbf{Show cell} (\gui{Show cell}): the tags of the cell as an image, without computing.
+  \item \textbf{Cell from CAD bodies} (\gui{Shapes from CAD bodies}): bodies of a unit cell drawn in the CAD
+    as polygons of the cell.
+  \item \textbf{Grating block in the node workflow}: \block{hpfem.grating} diffracts the rays of an
+    optical setup with hp-FEM.
+\end{itemize}
+
+\subsection{Requirements}\label{sec:hp-voraussetzungen}
+\index{hpfem (Python package)}
+
+The plugin is installed with the application (identifier \code{hpfem}, name \plugin{hp-FEM}). In the
+Python environment of the plugins it needs \code{numpy} and \code{hpfem} in version 0.5 or newer
+(\code{pip install hpfem}; wheels exist for Linux x86\_64, Windows x86\_64 and macOS arm64 from
+macOS~15, otherwise it is built from source). If \code{hpfem} is missing, every computing action reports:
+
+\begin{lstlisting}
+The hp-FEM plugin needs the Python package hpfem (>= 0.5) in the plugin environment
+(pip install hpfem).
+\end{lstlisting}
+
+Loading and saving jobs, editing in the panel and the two block actions
+work without the package. Three functions have further requirements:
+
+\begin{itemize}
+  \item The mesh \gui{gmsh} needs the Python package \code{gmsh}.
+  \item \gui{Shapes from CAD bodies} needs Nurbforge's Python package \code{nurbforge} from
+    version~0.7 (planar sections of closed bodies).
+  \item The plugin only offers the block \block{hpfem.grating} if \code{rtt-fusion} from
+    version~0.5 is installed (module \code{rtt\_fusion.graph.hpfem\_grating}).
+\end{itemize}
+
+\subsection{Where to find the plugin}
+
+As with every plugin: in the menu \menu{Plugins,hp-FEM}, as a group of its own in the tool column and in the
+\gui{Plugin} dock (select \gui{hp-FEM} at the top). The two actions for grating blocks are only in the
+context menu of an \block{hpfem.grating} block in the node editor (\autoref{sec:hp-block}). The
+parameters are saved with the document.
+
+\subsection{Layout of the panel}\label{sec:hp-panel}
+
+At the very top, without a frame, is the list \gui{Shapes (the last on top)}, below it the groups:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+Group & Contents \\
+\midrule
+\endhead
+\gui{File} & \gui{Job}, \gui{Save as}, \gui{Results in folder of} \\
+\gui{Structure} & \gui{Name}, \gui{Unit}, \gui{Period}, \gui{Cell bottom y}, \gui{Cell top y},
+  \gui{Background tag}, \gui{Slabs (full period)} \\
+\gui{Materials} & \gui{Materials by tag} \\
+\gui{Stack} & \gui{Incidence medium (above)}, \gui{Substrate (below)}, \gui{Background layers (top
+  down)}, \gui{Top interface y} \\
+\gui{Incidence} & \gui{Polarisation}, \gui{Wavelength}, \gui{$\theta$ / deg}, \gui{$\varphi$ / deg} \\
+\gui{Mesh} & \gui{Mesh}, \gui{Columns (structured)}, \gui{Row bands (structured, bottom up)},
+  \gui{Interface factor (gmsh)}, \gui{Mesh file (file)}, \gui{Scale to metres (file)} \\
+\gui{Solver} & \gui{Polynomial order p}, \gui{PML top}, \gui{PML bottom}, \gui{Bottom},
+  \gui{Orders up to |m|}, \gui{Diagnostics before solving} \\
+\gui{Results} & \gui{Orders from efficiency}, \gui{List evanescent orders} \\
+\gui{Field map} & \gui{Field}, \gui{Show}, \gui{Point of the sweep}, \gui{Scattered field only},
+  \gui{Periods}, \gui{x from}/\gui{x to}, \gui{Points x}, \gui{y from}/\gui{y to}, \gui{Points y},
+  \gui{Also write .npz} \\
+\gui{CAD cell} & \gui{Bodies}, \gui{Bodies drawn in}, \gui{Section at CAD y}, \gui{Points per
+  curved edge}, \gui{Shapes} \\
+\gui{Advanced} & \gui{Further keys (JSON)} \\
+\bottomrule
+\end{referenz}
+
+The default is the example of the runner: a dielectric ridge ($\varepsilon = 2.25$,
+200\,nm wide, 148\,nm high) on SiO$_2$, period 400\,nm, p-polarised at $\theta = 50°$,
+$\varphi = 30°$ at 400\,nm.
+
+% ---------------------------------------------------------------------------------------------
+\section{The cell}\label{sec:hp-zelle}
+
+\subsection{Coordinates and unit}\label{sec:hp-koordinaten}
+\index{hp-FEM!coordinates}
+
+hp-FEM computes a line grating in a two-dimensional cell:
+
+\begin{itemize}
+  \item $x$ runs along the period; the cell is \gui{Period} wide; unless specified otherwise it extends
+    from $-\Lambda/2$ to $\Lambda/2$ (a different left boundary: \code{model.x0} under
+    \gui{Advanced}).
+  \item $y$ is the normal of the stack; the light comes from $+y$, i.e.\ from above. The cell extends
+    from \gui{Cell bottom y} to \gui{Cell top y}. The PML layers lie \emph{within} these
+    bounds.
+  \item $z$ runs along the lines; in $z$ the grating is infinite and uniform.
+\end{itemize}
+
+All lengths and the wavelength are given in the \gui{Unit} of the group \gui{Structure} (nm, µm, mm
+or m).
+
+\subsection{Tags, slabs and shapes}
+\index{Tag (hp-FEM)}
+
+Every point of the cell has a \emph{tag}, an integer that determines its material via \gui{Materials by tag}.
+Which tag applies is decided in this order:
+
+\begin{enumerate}
+  \item the last shape of the list \gui{Shapes (the last on top)} that contains the point -- shapes
+    repeat periodically;
+  \item otherwise the slab from \gui{Slabs (full period)} in whose $y$ range (\gui{y0} to
+    \gui{y1}) it lies -- slabs extend over the whole period;
+  \item otherwise the \gui{Background tag}.
+\end{enumerate}
+
+Shapes come in five types: \code{rectangle} (lower left corner \gui{x}, \gui{y}, \gui{width},
+\gui{height}), \code{trapezoid} (centre \gui{x}, base \gui{y}, \gui{bottom}, \gui{top},
+\gui{height}), \code{ellipse} (centre \gui{x}, \gui{y}, semi-axes \gui{rx}, \gui{ry}),
+\code{polygon} (\gui{Points (polygon)} counter-clockwise) and \code{json} for any other
+shape of the job format. \gui{Show cell} shows the result before you compute
+(\autoref{sec:hp-showcell}).
+
+\subsection{Materials}\label{sec:hp-materialien}
+\index{hp-FEM!materials}
+
+You write a material as one line of text:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+Input & Meaning \\
+\midrule
+\endhead
+\code{SiO2}, \code{Au}, \code{air} & a material from hp-FEM's library (dispersive, evaluated for every
+  wavelength; \gui{Library materials} lists them in the log: Ag, Al, Al2O3, Au, Cr, GaAs,
+  MAPbI3, Si, SiO2, Ti, TiO2, air, vacuum, water) \\
+\code{1.5}, \code{3.88+0.02i} & refractive index $n$ or $n + \mathrm i k$, independent of the
+  wavelength \\
+\code{eps=2.25}, \code{eps=-10+1.2i} & permittivity $\varepsilon$ \\
+\code{\{...\}} & any other form of the job format as JSON \\
+\bottomrule
+\end{referenz}
+
+Library materials are only valid in their wavelength range; outside it the calculation aborts with
+a message such as \enquote{TiO2: wavelength 0.4-0.4 um outside the range of validity 0.43-1.53 um}.
+
+\subsection{The background stack}
+
+Above and below the shapes hp-FEM sees a planar layer stack: the
+\gui{Incidence medium (above)}, the \gui{Background layers (top down)} with their thicknesses, the
+\gui{Substrate (below)}; the topmost interface lies at \gui{Top interface y}. The stack
+describes the incident wave and the field without a grating; the shapes and slabs of the cell
+are the perturbation within it. It must therefore match the slabs of the cell -- in the example air over
+SiO$_2$ with the interface at $y = 0$, where the SiO$_2$ slab of the cell also ends. The
+incidence medium must be lossless.
+
+% ---------------------------------------------------------------------------------------------
+\section{Incidence, mesh and solver}\label{sec:hp-einfall}
+
+\subsection{Incidence and sweep}\label{sec:hp-sweep}
+
+At $\varphi = 0$, \gui{Polarisation} \code{s} is the field $E_z$ along the lines (TE),
+\code{p} the field $H_z$ (TM). \gui{$\theta$ / deg} is the polar angle against the normal,
+\gui{$\varphi$ / deg} the azimuth; $\varphi \neq 0$ is conical incidence.
+
+\gui{Wavelength} and \gui{$\theta$ / deg} accept a number (\code{400}), a list
+(\code{400, 410, 425}) or a range \code{start:stop:count} (\code{400:700:31}). A
+list or a range is a \emph{sweep}; you can sweep the wavelength or $\theta$,
+not both at the same time.
+
+\subsection{The mesh}\label{sec:hp-netz}
+\index{hp-FEM!mesh}
+
+\begin{description}
+  \item[\code{structured}] columns times row bands, without Gmsh: \gui{Columns (structured)} equally
+    wide columns across the period and, per band in \gui{Row bands (structured, bottom up)} from
+    \gui{y0} to \gui{y1}, \gui{rows} rows. Every element gets the tag at its centre; place
+    interfaces and edges of the shapes on mesh lines. For rectangles this is exact and
+    fast.
+  \item[\code{gmsh}] a triangular mesh whose element sizes hp-FEM chooses from the wavelength in the material
+    and the order $p$; at interfaces \gui{Interface factor (gmsh)} refines it. Right
+    for slanted and round shapes. Needs the package \code{gmsh}.
+  \item[\code{file}] a periodic Gmsh mesh (\datei{.msh}) from a file; \gui{Scale to
+    metres (file)} converts its coordinates to metres. A relative path is relative to the
+    job file.
+\end{description}
+
+\subsection{The solver}\label{sec:hp-loeser}
+
+\begin{description}
+  \item[\gui{Polynomial order p}] order of the elements; higher is more accurate and more expensive. If the
+    elements are too coarse for the wavelength in the material, the diagnostics in the log say so.
+  \item[\gui{PML top}, \gui{PML bottom}] thickness of the absorbing layers within the cell;
+    both 0: hp-FEM's recommendation.
+  \item[\gui{Bottom}] \code{pml} (open substrate), \code{pec} (metal wall, no transmitted
+    orders) or \code{modal} (modal termination, for substrates in which an order runs
+    backwards).
+  \item[\gui{Orders up to |m|}] the orders $-m \ldots m$ that are evaluated.
+  \item[\gui{Diagnostics before solving}] hp-FEM's checks (elements per wavelength, PML, position of the
+    evaluation lines) with notes in the log.
+\end{description}
+
+\begin{hinweis}
+The accuracy depends on mesh and order. Compute a point with $p$ and $p+1$ (or a
+finer mesh): if the efficiencies hardly change, the solution has converged. The energy balance
+(\code{balance}) of a lossless grating is a second indicator.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{Computing}\label{sec:hp-rechnen}
+
+\subsection{Checking: Check}\label{sec:hp-check}
+
+\gui{Check} builds the mesh and estimates the memory of a factorisation without solving. The log
+shows the mesh (cells, nodes, tags without material, materials without cells, invalid cells)
+and the estimate; if a factorisation needs more than 70\,\% of the main memory, a line
+\enquote{warning: one factorisation needs about … GiB} warns. The status bar reports the number of
+cells and points and \enquote{ready to solve} -- or what needs to be checked in the log.
+
+\subsection{Solving: Solve}\label{sec:hp-solve}
+
+\gui{Solve} computes the job. The progress bar shows point and phase (assembling,
+factorising, solving); \gui{Cancel} stops between the phases. For each point there is one line in the log.
+
+\begin{itemize}
+  \item \textbf{One point}: result set \enquote{\textit{Name}: $\lambda$ = …, $\theta$ = …°} with the table
+    \gui{Orders} (columns \code{side}, \code{m}, \code{efficiency}, \code{propagating}) and the
+    bars \gui{Efficiency per order}; the status bar shows $\Sigma R$, $\Sigma T$, $A$ and the
+    balance. \gui{List evanescent orders} includes the evanescent orders in the table.
+  \item \textbf{A sweep}: the curves $\Sigma R$, $\Sigma T$, $A$ and every order
+    (\enquote{R~1}, \enquote{T~0}, …) that reaches \gui{Orders from efficiency} somewhere, over
+    $\lambda$ or $\theta$, plus the table \gui{Points} (point, $\lambda$, $\theta$, R, T, A,
+    balance, degrees of freedom, seconds).
+\end{itemize}
+
+The runner's file \datei{results.json} ends up in the folder of \gui{Results in folder of} or
+in a temporary folder; the path is given in the log.
+
+\subsection{Field maps: Field map}\label{sec:hp-feldkarte}
+\index{hp-FEM!field map}
+
+\gui{Field map} computes one point of the sweep (\gui{Point of the sweep}, counted from 1) and
+shows a field on a grid in the \gui{Image} window:
+
+\begin{itemize}
+  \item \gui{Field}: \code{E} (incident wave with 1\,V/m), \code{H} in A/m or the
+    Poynting vector \code{S} in W/m²; with \gui{Scattered field only} only the scattered field.
+  \item \gui{Show}: $|F|^2$, the magnitudes $|F_x|$, $|F_y|$, $|F_z|$ or the real and imaginary part of a
+    component (colour map symmetric about 0). $\mathrm{Re}\,S_y < 0$ is power flowing
+    downwards.
+  \item The grid: in $x$ over \gui{Periods} periods from the left cell boundary (or from \gui{x from}
+    to \gui{x to}), in $y$ over the cell without the PML layers of the solver (or from \gui{y from}
+    to \gui{y to}); \gui{Points x}, \gui{Points y} points. Points outside the cell remain empty.
+  \item \gui{Also write .npz} saves the runner's map (\code{x}, \code{y} in metres,
+    \code{values} of shape $(n_y, n_x, 3)$).
+\end{itemize}
+
+\subsection{Viewing the cell: Show cell}\label{sec:hp-showcell}
+
+\gui{Show cell} draws the tags of the cell on the same grid as the field map, without
+computing, and writes the material of every tag to the log. Shapes that it cannot draw
+(JSON shapes of an unknown type) are named in a warning.
+
+% ---------------------------------------------------------------------------------------------
+\section{Jobs as files}\label{sec:hp-dateien}
+
+\gui{Load job} reads the file from \gui{Job} into the panel, \gui{Save job} writes the panel to
+\gui{Save as} (or, if empty, to \gui{Job}). Whatever the panel does not show -- for example
+field maps of the runner, \code{model.x0} or tolerances of the solver -- is kept under \gui{Advanced}
+as JSON and inserted again when saving. A saved job is computed with
+
+\begin{lstlisting}
+python -m hpfem.run job.json --out results
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------------------------
+\section{The cell from CAD bodies}\label{sec:hp-cad}
+\index{hp-FEM!CAD bodies}
+
+A cell with slanted flanks, roundings or holes is more conveniently drawn in the CAD than in the
+list of shapes. \gui{Shapes from CAD bodies} cuts the selected bodies across the lines
+and turns every section into polygons of the cell.
+
+\subsection{Drawing the bodies}
+
+\begin{itemize}
+  \item The lines run along CAD~$+Y$, the normal of the stack along CAD~$+Z$ (light from
+    above). The $x$ of the job is CAD~$x$, its $y$ is CAD~$z$.
+  \item Draw closed bodies (shells) of one period, long enough in $y$ for the
+    section plane to hit them.
+  \item \gui{Bodies drawn in} states what a CAD length unit is (nm, µm or mm); it is converted into
+    the \gui{Unit} of the job.
+  \item The material of a body is its attribute \code{material} (any form from
+    \autoref{sec:hp-materialien}) or, without the attribute, its name if that is a material of the panel
+    or of the library.
+\end{itemize}
+
+\subsection{Creating the shapes}
+
+Select the bodies in the model, take them over into \gui{Bodies} and start
+\gui{Shapes from CAD bodies}:
+
+\begin{itemize}
+  \item Nurbforge cuts every body exactly with the plane CAD $y$ = \gui{Section at CAD y}.
+    Straight edges of the section keep their end points, curved ones get \gui{Points per curved
+    edge} points.
+  \item Every loop becomes a counter-clockwise polygon. A loop inside another one of the same body
+    is a hole: it becomes a polygon on top with the tag that applies there
+    without the body (slab or background).
+  \item Bodies of the same material share a tag (the value is compared:
+    \code{eps=2.25} is the same as \code{eps=2.25+0i}); a new material gets the next
+    free tag in \gui{Materials by tag}.
+  \item \gui{Shapes} replaces the shapes of the panel (\code{replace shapes}) or places the bodies
+    on top (\code{add shapes}).
+\end{itemize}
+
+The log gives the extent of the bodies, bodies that miss the plane and bodies that leave the
+cell -- period, cell bounds and stack remain those of the panel. With the structured mesh
+every element gets the tag at its centre; for slanted or round bodies choose
+\gui{Mesh} \code{gmsh}.
+
+% ---------------------------------------------------------------------------------------------
+\section{The grating as a block in the workflow}\label{sec:hp-block}
+\index{hpfem.grating@\texttt{hpfem.grating} (block)}
+
+In the node workflow (\autoref{kap:workflow}) the plugin provides the block \block{hpfem.grating}: a
+periodic sample that passes on every desired diffraction order as a channel of its own -- like
+\block{fg.grating} of FourierGrating (\autoref{sec:fg-block}), but computed with hp-FEM. It has
+the connectors of a mirror (\code{in}, \code{out} \enquote{orders}); \gui{Replace with} (\autoref{sec:workflow-ersetzen})
+therefore keeps the connections. The workflow engine sends its evaluation to the process of the
+hp-FEM plugin.
+
+\subsection{The job of the block}
+
+The grating of the block is an hp-FEM job without incidence, sweep and field maps; the incidence is set
+by the rays that arrive at the block. The block holds the job itself (parameter \param{job\_data}),
+so an \datei{.rttf} document computes with it on every computer; a mesh file (\gui{Mesh}
+\code{file}), however, remains outside the document. You switch between panel and block in the
+\textbf{context menu of the block} in the node editor:
+
+\begin{description}
+  \item[\gui{Store job in block}] The job of the panel becomes that of the block. Incidence, sweep and maps
+    are dropped (the log says so), a relative mesh path becomes absolute. The status bar reports the
+    number of materials and shapes.
+  \item[\gui{Load block job into panel}] shows the job of the block in the panel for editing, checking
+    or solving; incidence and sweep remain those of the panel. \gui{Job} is cleared so that
+    \gui{Save job} does not overwrite an unrelated file.
+\end{description}
+
+The block dialog shows the most important numbers of the job as fields (also for a job that came with
+the document -- the plugin describes its blocks after every change of the workflow, when a
+document is opened and when it starts): \gui{Period} (group \gui{Grating}),
+\gui{Polynomial order p} (\gui{Solver}), the mesh (\gui{Mesh}) and, for every material given as $n$ or
+$n, k$, \gui{Tag $t$: n} or \gui{Tag $t$: n, k} (\gui{Materials}).
+
+Under \gui{Mesh}, depending on the kind of mesh: for the structured mesh \gui{Columns} and per row band
+\gui{Row band $i$: y0, y1, rows}; for Gmsh the \gui{Element size, tag $t$} of the tags for which the job
+gives sizes (without sizes hp-FEM chooses them from the wavelength and $p$), and the
+\gui{Interface factor}; for a mesh file its \gui{scale}. The block meshes with the new values at the next
+calculation -- you change the kind of mesh itself in the panel (\gui{Load block job into
+panel}, \gui{Mesh}, \gui{Store job in block}).
+
+\subsection{Position and orders}
+
+The $x$ of the job is the \param{grating\_vector} of the block, its $z$ the lines, its $y$ the
+\param{normal}. The $x = 0$ of the job lies at the \param{point} of the block, and this point is the
+top edge of the structure: the highest point of the shapes and of the stack. \param{side} selects the
+reflected or the transmitted orders, \param{orders} which ones (empty: $-1$, 0, 1).
+
+\subsection{How the block computes}
+
+Around the rays of one wavelength the block builds a table of the Jones matrices of every order
+(like \block{fg.grating}, \autoref{sec:fg-block}):
+
+\begin{itemize}
+  \item Collimated light (one direction) is computed exactly there: one hp-FEM calculation with two
+    solutions per direction.
+  \item For a cone of directions it places nodes at the spacing \gui{$\sigma$ step of the
+    table} over the range of the direction cosines $\sigma = n \sin\theta$ plus \gui{$\sigma$ margin
+    of the table}; two solutions per node. If there would be more than \gui{Most table nodes} (400),
+    the block aborts with a message before hp-FEM computes.
+  \item Tables and prepared cells are kept as long as the plugin is running; a second
+    run with the same light does not recompute.
+\end{itemize}
+
+The block computes in rays; fields and spectra that reach it are converted into rays by the workflow engine
+beforehand.
+
+% ---------------------------------------------------------------------------------------------
+\section{Step-by-step workflows}\label{sec:hp-ablaeufe}
+
+\subsection{The first calculation}
+
+\begin{enumerate}
+  \item In the \gui{Plugin} dock, select \gui{hp-FEM}. The panel shows the example of the runner.
+  \item \gui{Show cell}: the image shows the ridge (tag 3) on SiO$_2$ (tag 2) under air (tag 1).
+  \item \gui{Check}: the log shows mesh and memory estimate; the status bar reports
+    \enquote{ready to solve}.
+  \item \gui{Solve}: the table \gui{Orders} shows the efficiencies; $\Sigma R + \Sigma T$ is
+    1 up to the balance.
+\end{enumerate}
+
+\subsection{A spectrum}
+
+Set \gui{Wavelength} to \code{400:700:31} and start \gui{Solve}. The curves show
+$\Sigma R$, $\Sigma T$ and every order that reaches 1\,\%, over $\lambda$; the table
+\gui{Points} has one row per wavelength. With \gui{Cancel} you keep the points computed
+so far.
+
+\subsection{The field at the ridge}
+
+Set \gui{Point of the sweep} to a point of the spectrum, \gui{Field} \code{E},
+\gui{Show} $|F|^2$ and start \gui{Field map}. With \gui{Field} \code{S} and \gui{Show}
+\code{Re Fy} you see where the power flows.
+
+\subsection{A cell from the CAD}
+
+\begin{enumerate}
+  \item Draw a body of one period with the lines along CAD~$+Y$ -- for example a
+    cylinder with its axis in $Y$ as a round wire -- and give it the attribute
+    \code{material} (e.g.\ \code{Au}).
+  \item Select it, take it over into \gui{CAD cell} $\to$ \gui{Bodies}, set
+    \gui{Bodies drawn in} and \gui{Section at CAD y}.
+  \item \gui{Shapes from CAD bodies}, then \gui{Show cell}. Set \gui{Mesh} to \code{gmsh}
+    and compute.
+\end{enumerate}
+
+\subsection{An hp-FEM grating in the Linnik}
+
+\begin{enumerate}
+  \item In the node workflow, replace the sample mirror with an \block{hpfem.grating} block
+    (\gui{Replace with}).
+  \item Set up the grating in the panel and check it with \gui{Solve}.
+  \item \maus{Right-click} on the block $\to$ \gui{Store job in block}.
+  \item In the block dialog, set \param{side} to \code{reflected} and the desired
+    \param{orders}; \gui{Run workflow}.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------------------------
+\section{Typical messages}\label{sec:hp-fehler}
+
+\begin{description}
+  \item[\enquote{The panel does not give a valid job: …}] An input does not fit, e.g.\ a
+    polygon with fewer than three points, wavelength and $\theta$ both as a sweep, or a
+    material such as \code{eps=x}.
+  \item[\enquote{hp-FEM: …}] a message from the kernel, for example an unknown material, a
+    wavelength outside the range of validity of a library material, or PML thicknesses that
+    do not fit into the cell.
+  \item[\enquote{tags without material} in the log] A tag of the cell has no row in
+    \gui{Materials by tag}.
+  \item[\enquote{warning: one factorisation needs about … GiB}] The calculation barely fits into
+    memory: reduce the order or the mesh.
+  \item[\enquote{body … has no material}] A CAD body has neither the attribute \code{material}
+    nor a name that is a material.
+  \item[\enquote{… table nodes (2 hp-FEM solves each) are more than …}] The ray bundle at the
+    grating block is too wide for the table: increase \gui{$\sigma$ step of the table} or \gui{Most table
+    nodes}.
+\end{description}
+
+\section{Limits}\label{sec:hp-grenzen}
+
+\begin{itemize}
+  \item The plugin computes line gratings (2D cell, also conical incidence), not crossed gratings.
+  \item The panel shows jobs of the task \code{scattering}; other tasks of the runner (resonances,
+    bands, emitters, studies) only run with the runner itself.
+  \item The plugin does not check convergence in mesh and order; that is up to the calculation
+    (\autoref{sec:hp-loeser}).
+  \item The grating block computes rays of one wavelength per table; a field or spectrum is
+    converted into rays beforehand.
+\end{itemize}

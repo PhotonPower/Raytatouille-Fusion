@@ -1,0 +1,452 @@
+\chapter{Plugin Management}\label{kap:plugin-verwaltung}\index{Plugin management}
+
+This appendix describes where \produkt{} takes its plugins from, how you install and remove
+plugin packages, how signature verification works, which Python packages a plugin requires in its
+\datei{plugin.json} and how the update check works. Operating the plugins themselves is
+described in Chapter~\ref{kap:plugins}.
+
+% ---------------------------------------------------------------------------
+\section{Plugin Folders}\label{sec:verwaltung-ordner}\index{Plugin folder}
+
+A plugin is a folder that contains a file \datei{plugin.json}. The application searches
+several \emph{plugin folders}; every subfolder of a plugin folder with a
+\datei{plugin.json} is a plugin. The folders are searched in this order:
+
+\begin{enumerate}
+  \item the \textbf{folder for installed plugins} (Section~\ref{sec:verwaltung-installiert}),
+  \item the \textbf{further plugin folders} from \menu{Plugins,Settings…}
+        (\gui{Further plugin folders}),
+  \item the folders from the environment variable \code{NFCAD\_PLUGIN\_PATH} (several folders
+        separated by \code{:}, on Windows by \code{;}),
+  \item in a development build, if no other folder is set, the folders
+        \datei{python/examples} and \datei{python/plugins} of the source code,
+  \item finally the \textbf{folder of the bundled plugins}
+        (Section~\ref{sec:verwaltung-mitgeliefert}).
+\end{enumerate}
+
+Each plugin identifier (\code{id}) may be loaded only once. If the application finds an
+identifier a second time, the folder found first applies:
+
+\begin{itemize}
+  \item An installed plugin takes precedence over one of the same name in another folder.
+  \item A plugin in your own folder \emph{replaces} the bundled plugin with the same
+        identifier – without a message. This lets you use a newer version of a bundled plugin.
+  \item If an identifier occurs in two other folders, only the first is loaded, and
+        \gui{Problems:} in the settings dialog reports \code{plugin id '…' is used twice}.
+\end{itemize}
+
+\menu{Plugins,Reload plugins} searches all folders again, terminates all plugin processes and restarts
+the plugins found.
+
+\subsection{The Folder for Installed Plugins}\label{sec:verwaltung-installiert}
+
+\gui{Install plugin…} installs into the subfolder \datei{plugins} of the application's data
+folder, each plugin into a folder named after its identifier (\datei{plugins/<id>}). The
+settings dialog shows the exact path under \gui{Installed plugins (Plugins $\to$ Install
+plugin…):}. Typical locations are:
+
+\begin{referenz}{@{}lX@{}}
+\toprule
+\textbf{System} & \textbf{Folder} \\
+\midrule
+\endhead
+macOS & \datei{\textasciitilde/Library/Application Support/PhotonPower/Raytatouille Fusion/plugins} \\
+Windows & \datei{\%APPDATA\%\textbackslash PhotonPower\textbackslash Raytatouille Fusion\textbackslash plugins} \\
+Linux & \datei{\textasciitilde/.local/share/PhotonPower/Raytatouille Fusion/plugins} \\
+\bottomrule
+\end{referenz}
+
+The environment variable \code{NFCAD\_PLUGIN\_INSTALL\_DIR} sets a different folder.
+
+\subsection{Bundled Plugins}\label{sec:verwaltung-mitgeliefert}\index{Bundled plugins}
+
+The plugins \plugin{Raytracer}, \plugin{Workflow}, \plugin{FourierGrating}, \plugin{hp-FEM},
+\plugin{Path Tracer} and \plugin{Automotive Lighting} are installed with the application (Windows installer,
+macOS disk image, RPM). They are located next to the application's Python package \code{nfcad}:
+
+\begin{referenz}{@{}lX@{}}
+\toprule
+\textbf{System} & \textbf{Folder (relative to the program)} \\
+\midrule
+\endhead
+macOS & \datei{RaytatouilleFusion.app/Contents/Resources/python/plugins} \\
+Windows & \datei{<installation folder>\textbackslash python\textbackslash plugins} \\
+Linux & \datei{<prefix>/share/raytatouille-fusion/python/plugins} \\
+\bottomrule
+\end{referenz}
+
+Bundled plugins are loaded \emph{without a signature}: they come from the same installer and
+lie in the same write-protected folder as the program; a signature would attest nothing
+that the installation does not already attest. Only these fixed locations relative
+to the program count as bundled – neither a setting nor an environment variable can make another
+folder one. A development build that runs directly from the source code has no such folder.
+
+Bundled plugins cannot be removed with \gui{Uninstall plugin}; instead, remove a plugin you
+do not need from the side panels with \menu{Plugins,Show in the side panels}
+(Section~\ref{sec:plugin-seitenleisten}).
+
+% ---------------------------------------------------------------------------
+\section{Installing and Removing Plugin Packages}\label{sec:verwaltung-installieren}\index{nfplugin@\texttt{.nfplugin}}
+
+Plugins are distributed as a \emph{plugin package} with the extension \datei{.nfplugin} – a
+ZIP archive of the plugin folder with its signature file.
+
+\subsection{Installing}
+
+\begin{schritte}
+  \item Choose \menu{Plugins,Install plugin…} and select the package in the file dialog
+        (\gui{Plugin packages (*.nfplugin)}). Alternatively, pass the
+        \datei{.nfplugin} file as a file argument at startup (Appendix~\ref{kap:programme}),
+        e.g.\ by opening it with the application in the file manager.
+  \item The application terminates all plugin processes, checks the package and its signature,
+        unpacks it into the folder for installed plugins and reloads all plugins.
+  \item A message box \gui{Install plugin} confirms: \code{… installed.} or, for a version
+        that was already installed, \code{… updated from 0.1.0 to 0.2.0.}
+  \item If packages required by the plugin are missing from the Python environment, the message
+        names them with the ready-made command: \code{Missing Python packages – install them with: …}.
+\end{schritte}
+
+While a plugin job is running, no installation is possible (\gui{A plugin job is still
+running}).
+
+\paragraph{Checks during installation.} The package is rejected if
+
+\begin{itemize}
+  \item it is not a readable ZIP archive (\code{… is not a plugin package}),
+  \item it contains more than 5000 files, a file is larger than 64~MB or everything together
+        would be more than 256~MB unpacked (\code{too many files in the package},
+        \code{package too large}),
+  \item a path in the archive is absolute, contains \code{..}, has a drive letter or a
+        backslash, or is a symbolic link
+        (\code{invalid path in the package: …}),
+  \item the \datei{plugin.json} lies neither at the top level nor in the only top-level
+        folder (\code{the package has no plugin.json}),
+  \item the \datei{plugin.json} is faulty (Section~\ref{sec:verwaltung-manifest}),
+  \item the signature is missing or invalid and developer mode is off
+        (\code{… – only signed plugins can be installed (unsigned ones in developer mode)}).
+\end{itemize}
+
+In developer mode an unsigned package is installed; the message adds
+\code{Not signed (…) – it only loads in developer mode.}
+
+An installed older (or identical) version is replaced completely.
+
+\subsection{Removing}
+
+\menu{Plugins,Uninstall plugin} lists all loaded plugins with name and version. Select an
+installed plugin and confirm the question \gui{Remove the plugin …?}. The plugin's folder
+is deleted and the plugins are reloaded; the status bar reports
+\code{… removed}.
+
+Plugins from other folders (your own plugin folders, bundled plugins) appear greyed out with
+the suffix \gui{– from a plugin folder} in the list. The tooltip names the folder they
+come from. You remove such plugins by removing the folder from the list under
+\menu{Plugins,Settings…} or by deleting it.
+
+% ---------------------------------------------------------------------------
+\section{The Description File plugin.json}\label{sec:verwaltung-manifest}\index{plugin.json@\texttt{plugin.json}}
+
+Every plugin describes itself in a JSON file \datei{plugin.json}, e.g.\ the ray tracer:
+
+\begin{lstlisting}
+{
+  "id": "raytracer",
+  "name": "Raytracer",
+  "version": "0.1.0",
+  "api": 1,
+  "entry": "raytracer_plugin:RaytracerPlugin",
+  "requires": ["numpy", "raytatouille>=0.9", "rtt_fusion>=0.3.2 (rtt-fusion)",
+               "fieldtracing>=0.2 (photonpower-fieldtracing)"],
+  "description": "Raytatouille: load optical systems, trace rays, ..."
+}
+\end{lstlisting}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}X@{}}
+\toprule
+\textbf{Field} & \textbf{Meaning} \\
+\midrule
+\endhead
+\code{id} & Identifier, mandatory. Only lower-case letters, digits, \code{\_}, \code{-} and \code{.},
+  starting with a letter or digit, at most 64 characters. Names the folder of an
+  installed plugin and the plugin's parameters in the document. \\
+\code{name} & Display name (if not given: the identifier). \\
+\code{version} & Version, e.g.\ \code{0.1.0}; for installation and the update check. \\
+\code{api} & Version of the plugin interface; this release supports only \code{1}. Any
+  other value leads to \code{plugin API … is not supported (this version: 1)}. \\
+\code{entry} & Mandatory: Python module and class of the plugin, \code{module:Class}. \\
+\code{requires} & Required Python packages (Section~\ref{sec:verwaltung-requires}). \\
+\code{description} & Description; appears in the plugin dock and as a tooltip in the menu. \\
+\code{update\_url} & Optional: address for the update check
+  (Section~\ref{sec:verwaltung-updates}). \\
+\code{previews} & Optional: block types whose overview image the plugin draws although it does
+  not provide them itself, e.g.\ \code{["optics.*", "fusion.particle"]} for the Workflow plugin;
+  \code{*} at the end matches every type with this prefix
+  (Section~\ref{sec:verwaltung-uebersicht}). \\
+\bottomrule
+\end{referenz}
+
+If \code{id} or \code{entry} is missing, the settings dialog reports under \gui{Problems:}
+\code{plugin.json needs 'id' and 'entry'}; for an invalid identifier
+\code{plugin id '…':} \code{use lower-case letters, digits, '\_', '-', '.'}.
+
+\subsection{Python Requirements}\label{sec:verwaltung-requires}\index{Python requirements}
+
+Each entry in \code{requires} has the form
+
+\begin{lstlisting}
+importname [>= version | == version] [(pip-name)]
+\end{lstlisting}
+
+\begin{itemize}
+  \item \textbf{Import name}: the name under which Python imports the package,
+        e.g.\ \code{fieldtracing}.
+  \item \textbf{Version} (optional): \code{>=} requires at least, \code{==} exactly this
+        version. The comparison is numeric, part by part; a suffix such as \code{-rc1} counts
+        less than the version without the suffix.
+  \item \textbf{pip name} in parentheses (optional): the name of the package for \code{pip}, if it
+        differs from the import name, e.g.\ \code{fieldtracing>=0.2 (photonpower-fieldtracing)}
+        or \code{rtt\_fusion>=0.2 (rtt-fusion)}.
+\end{itemize}
+
+This information is used by \gui{Check environment} (it imports the package under the import name and
+reads its version), \gui{Create environment…} and the message after an installation (both
+install using the pip name). The displayed \code{pip} command puts packages with a version
+in quotation marks, e.g.\ \code{"photonpower-fieldtracing>=0.2"}. An entry that does not fit
+this form appears as \code{invalid requirement}. In addition, the application always requires
+\code{numpy}, because its Python package \code{nfcad} needs it for data transfer.
+
+The Python version must be 3.10 or newer.
+
+% ---------------------------------------------------------------------------
+\section{Signatures}\label{sec:verwaltung-signaturen}\index{Signature}
+
+Plugins are Python code that runs with your permissions. Therefore \produkt{} loads, apart from the
+bundled ones, only plugins signed by the publisher. There is exactly \emph{one}
+trusted publisher – the owner of the project; their public key is built into the
+application (shown in the settings dialog as \gui{Trusted publisher key: ed25519:…}). There is
+no way to add further keys at run time, neither via settings nor via
+environment variables; a new key requires a new version of the application. If no
+key is built in, the dialog shows \gui{Trusted publisher: none built in – signed plugins cannot be
+loaded …}.
+
+\subsection{What Is Signed?}
+
+\begin{itemize}
+  \item Method: Ed25519 (RFC 8032) with the Monocypher library; file checksums SHA-256.
+  \item \emph{All} files of the plugin folder including subfolders are signed –
+        except the file \datei{SIGNATURE} itself, \datei{.pyc} files, folders
+        \datei{\_\_pycache\_\_} and files or folders whose name begins with a dot.
+  \item Signed text: the line \code{nfcad-plugin-signature v1}, followed by one line
+        \textit{SHA-256}~\textit{path} per file, sorted by path (relative paths with
+        \code{/}).
+  \item The file \datei{SIGNATURE} (JSON) next to the \datei{plugin.json} contains the file list with
+        checksums, the signer's public key and the signature. The
+        \datei{plugin.json} must be among the signed files.
+\end{itemize}
+
+\subsection{What Happens on Loading?}
+
+The application copies \emph{exactly the signed files} into a private temporary folder,
+computes the checksums of the bytes written and compares them with the signature. The
+plugin then runs from this copy. Files that are added to or changed in the plugin folder after the
+check are therefore never executed. The copies are removed at the next reload.
+
+Possible results of the check (shown under \gui{Problems:} in the settings dialog or when
+installing):
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}X@{}}
+\toprule
+\textbf{Message} & \textbf{Meaning} \\
+\midrule
+\endhead
+\code{not signed} & No file \datei{SIGNATURE}. \\
+\code{signed with an unknown key (…)} & Signed, but not by the built-in publisher. \\
+\code{modified after signing: …} & A signed file has been changed. \\
+\code{signed file missing: …} & A signed file is missing. \\
+\code{plugin.json is not signed} & The description file is not among the signed
+  files. \\
+\code{SIGNATURE is malformed}, \code{cannot read SIGNATURE} & Signature file damaged or
+  larger than 4~MB. \\
+\code{invalid path in SIGNATURE: …} & A path leaves the plugin folder. \\
+\code{signature does not match} & The signature does not match the files. \\
+\bottomrule
+\end{referenz}
+
+Such a plugin is not loaded:
+\code{…: not signed – not loaded (only signed plugins; unsigned ones in developer mode)}.
+
+\begin{warnung}
+A signature proves \emph{who} wrote a plugin and that it is unchanged. It does
+not prove that it is harmless – plugins run without a sandbox with your permissions.
+\end{warnung}
+
+\subsection{Developer Mode}\label{sec:verwaltung-entwicklermodus}\index{Developer mode}
+
+Anyone writing their own plugin cannot sign it with the publisher's key. For this
+there is developer mode:
+
+\begin{itemize}
+  \item Switching on: \menu{Plugins,Settings…} $\to$ \gui{Developer mode: also load unsigned
+        plugins} or environment variable \code{NFCAD\_DEVELOPER\_MODE=1} (the
+        checkbox is then locked).
+  \item Effect: Unsigned plugins and plugins with an invalid signature are loaded –
+        directly from their folder, not from a verified copy. Changes to the code take effect after
+        \menu{Plugins,Reload plugins}.
+  \item Marking: These plugins are called \textit{name}~\gui{[unsigned]} or
+        \textit{name}~\gui{[signature invalid]} everywhere; \gui{Problems:} reports
+        \code{… – loaded because developer mode is on}. On the right of the status bar the red
+        banner \gui{DEVELOPER MODE – unsigned plugins allowed} is permanently shown.
+  \item Unsigned packages can also be installed in developer mode.
+\end{itemize}
+
+Switch developer mode off again after developing.
+
+\subsection{Signing (for Publishers)}
+
+Signing is done with the tool \code{nfcad-plugin} on the publisher's computer; the secret
+key (32 bytes, file permissions 0600) never enters the repository. After every change to the plugin
+it must be signed again. The commands are described in Appendix~\ref{sec:programme-nfcad-plugin}.
+
+\begin{lstlisting}
+nfcad-plugin keygen ~/.raytatouille-fusion/publisher.key   # once
+nfcad-plugin sign   my_plugin ~/.raytatouille-fusion/publisher.key
+nfcad-plugin verify my_plugin
+nfcad-plugin pack   my_plugin          # -> <id>-<version>.nfplugin
+\end{lstlisting}
+
+Whoever possesses the secret key can publish plugins that every installation loads.
+If it is lost, all plugins must be re-signed with a new key and a new version
+of the application with the new public key must be shipped.
+
+% ---------------------------------------------------------------------------
+\section{Python Environment of the Plugins}\label{sec:verwaltung-python}
+
+\produkt{} does not ship its own Python. All plugins run with \emph{one} interpreter, which
+you choose under \menu{Plugins,Settings…} (Section~\ref{sec:plugin-einstellungen}); it needs
+the packages of all loaded plugins. The application starts each plugin as
+
+\begin{lstlisting}
+python -m nfcad.host --server 127.0.0.1:<port> --plugin <folder>
+\end{lstlisting}
+
+with the application's package \code{nfcad} in the search path. The plugin connects via TCP on the
+local interface and identifies itself with a random key that the application passes to it in
+the environment; other programs on the computer are rejected. Large amounts of data are passed
+as temporary files, which the application reads in and deletes.
+
+If you change the interpreter, all plugin processes are terminated and restarted with the new
+interpreter.
+
+% ---------------------------------------------------------------------------
+\section{Overview Images of the Blocks (for Plugin Authors)}\label{sec:verwaltung-uebersicht}
+\index{Overview image!protocol}\index{preview\_block@\texttt{preview\_block}}
+
+The \gui{Overview} tab in the parameter dialog of a workflow block
+(Section~\ref{sec:workflow-uebersicht}) is filled by a plugin with the method
+\code{preview\_block(request)} of its plugin class. It returns a small 2D vector drawing as
+JSON; the application scales it to the tab, colours it to match the light or dark
+interface and adds the legend of the materials. The plugin needs no drawing
+library for this (no matplotlib); \code{nfcad.drawing} helps to build it:
+
+\begin{lstlisting}
+from nfcad.drawing import Drawing, answer, unsupported
+
+def preview_block(self, request):
+    node = request["node"]          # with the values in the dialog
+    if node["type"] != "my.layer":
+        return unsupported()        # the next drawer or the schematic
+    d = Drawing(node.get("name", "Layer"), unit="µm", axes=("x", "y"))
+    d.material("si", "si · n = 3.88")
+    d.polygon([(0, 0), (1, 0), (1, 0.2), (0, 0.2)], material="si")
+    d.dimension((1.1, 0), (1.1, 0.2), "0.2")
+    return answer(d)
+\end{lstlisting}
+
+\paragraph{Request.} \code{node}: the block, its \code{params} already with the values in the dialog
+that have not yet been applied; \code{type}: its catalogue entry; \code{model}: the whole model
+of the workflow (e.g.\ for the glass catalogues of the source); \code{scope}: the groups around the block;
+\code{locale}: the language of the application (e.g.\ \code{de\_DE}).
+
+\paragraph{Response.} \code{\{"ok": true, "drawing": …\}} shows the drawing;
+\code{\{"ok": false, "error": "…"\}} shows the error in red above the block's schematic;
+\code{\{"ok": false, "unsupported": true\}} passes the block on. Exceptions become errors
+(with a traceback in the \gui{Plugin log}); a response with NaN or NumPy numbers is rejected.
+The method runs in its own thread, alongside actions and block evaluations, one request
+after another; it should finish within one second at most.
+
+\paragraph{Drawing} (format \code{nfcad-drawing}, version~1):
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}X@{}}
+\toprule
+\textbf{Key} & \textbf{Meaning} \\
+\midrule
+\endhead
+\code{title} & Heading. \\
+\code{unit}, \code{axes} & Unit of all coordinates (\code{"mm"}, \code{"µm"}) and names of the
+  horizontal and vertical axis, e.g.\ \code{["z", "y"]}; \code{"axes": false} draws
+  no axes (a schematic). \\
+\code{aspect} & \code{"equal"} (default: one scale for both axes) or \code{"fit"} (each
+  axis fills the tab). \\
+\code{items} & \code{polygon} (\code{points}, at least three, filled; \code{material},
+  \code{fill} as \code{\#rrggbb}, \code{hatched}), \code{polyline} (\code{points}, at least
+  two), \code{text} (\code{at}, \code{text}, \code{align} \code{left}/\code{center}/\code{right},
+  \code{valign} \code{top}/\code{middle}/\code{bottom}), \code{dimension} (\code{from},
+  \code{to}, \code{text}: dimension arrow with value), \code{arrow} (\code{from}, \code{to}, \code{text}). \\
+\code{role} & Meaning of a line, an arrow or a text; determines colour and stroke:
+  \code{outline} (default), \code{surface}, \code{axis} (dash-dotted), \code{ray},
+  \code{light}, \code{stop}, \code{detector}, \code{dimension}, \code{guide} (dotted),
+  \code{note}, \code{error}; \code{color}, \code{width} (pixels), \code{dashed} override it. \\
+\code{materials} & Legend: \code{\{"name", "label", "fill"\}}; a material that is only named by a
+  polygon is added. Without \code{fill} the colour follows from the name (the same material looks
+  the same in every image, air almost transparent). \\
+\code{notes} & Lines below the image. \\
+\bottomrule
+\end{referenz}
+
+Coordinates are finite numbers, $y$ upwards; at most 20\,000 items and 400\,000 points.
+The application rejects a faulty drawing with a reason (in red above the schematic); unknown
+item types it skips – so a newer plugin also draws in an older application.
+\code{nfcad.drawing.check(json)} names what the application would reject (for a plugin's
+tests).
+
+\paragraph{Who is asked.} First the provider of the block type (the plugin in the catalogue entry
+or under \code{providers} of the workflow, otherwise the plugin whose \code{blocks()} contains the
+type), then every plugin whose \datei{plugin.json} names the type under \code{previews}. The
+application starts the plugin for this if necessary. If none answers with a drawing, the
+dialog shows the schematic of the block. A future kernel (e.g.\ FEM) draws the cross-section of its mesh
+in the same way: polygons per material, \code{aspect} \code{equal}, \code{unit} of the mesh.
+
+\paragraph{Messages.} Application to plugin \code{\{"type": "preview", "rid", "request"\}},
+plugin to application \code{\{"type": "previewed", "rid", "response"\}}; JSON lines like all
+other messages.
+
+% ---------------------------------------------------------------------------
+\section{Update Check}\label{sec:verwaltung-updates}\index{Update check}
+
+\menu{Help,Check for updates…} checks – only when you choose it, never by itself –
+
+\begin{itemize}
+  \item whether there is a newer version of \produkt{} (latest release on GitHub,
+        \code{PhotonPower/Raytatouille-Fusion}) and
+  \item for each loaded plugin with a field \code{update\_url} in its
+        \datei{plugin.json}, whether a newer version is offered there.
+\end{itemize}
+
+Meanwhile the status bar shows \gui{Checking for updates …}. The result appears in the
+\gui{Updates} window, one line each:
+
+\begin{itemize}
+  \item \textit{name}: \textit{new} \code{available (installed} \textit{old}\code{) – download}
+        with a link to the download page or to the package,
+  \item \textit{name}~\textit{version}~\code{is up to date},
+  \item \textit{name}~\textit{version}\code{: check failed (…)} on a network error.
+\end{itemize}
+
+The address in \code{update\_url} must deliver a JSON document of the form
+\code{\{"version": "1.2.0", "url": "<download page or .nfplugin>"\}}. The requests
+send no personal data; only \code{RaytatouilleFusion/}\textit{version} serves as identification.
+Each request has 15~seconds. You then install a downloaded package with
+\menu{Plugins,Install plugin…}; the application itself downloads nothing.
+
+The bundled plugins have no \code{update\_url}; they are updated with new versions of the
+application.

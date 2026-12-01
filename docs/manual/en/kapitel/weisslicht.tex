@@ -1,0 +1,241 @@
+\chapter{White-Light Interferometry}\label{kap:weisslicht}
+\index{White-light interferometry}\index{Low-coherence interferometry}
+
+The \plugin{White-light interferometry} plugin (Id \code{kli}) turns a low-coherence
+interferometer in the node workflow -- Linnik, Michelson or Mirau -- into a measuring instrument for
+\textbf{topographies}: it evaluates the z scan of the sample into a \textbf{height map}, shows
+correlograms and compares the height map with the topography the sample has in the model. In this way
+the digital twin answers the actual question: what systematic error does this
+instrument make on this sample.
+
+The plugin computes no optics. Rays, fields and coherence groups are computed by the blocks of the
+Raytracer (\autoref{kap:raytracer}); the scan is carried out by the \block{meta.sweep} block of the
+workflow engine (\autoref{kap:workflow}). The plugin provides evaluation blocks and actions that set
+spectrum, topography and scan in the workflow.
+
+\section{Requirements}\label{sec:wli-voraussetzungen}
+
+\begin{itemize}
+  \item An interferometer in the node workflow: a source (\block{rtt.source}), the sample as a
+    mirror block, a camera and a \block{meta.sweep} whose output \code{drive} moves the sample
+    along its normal and whose input \code{observe} is connected to the camera image. A
+    Linnik of this kind is the example \datei{wli\_linnik\_de10316415.rttf}.
+  \item In the plugins' environment, \code{numpy} and \code{rtt\_fusion} with height maps (after
+    0.6.1). With an older RTT-Fusion the actions are available, the evaluation blocks are
+    not; \gui{Plugins → Settings → Upgrade packages} fetches the new RTT-Fusion.
+\end{itemize}
+
+\section{Workflow}\label{sec:wli-ablauf}
+
+\begin{enumerate}
+  \item \textbf{Set the spectrum.} In the panel under \gui{Spectrum} choose the shape -- Gaussian (e.\,g.
+    an LED), black body (a halogen lamp) or a file with two columns (wavelength in
+    nm, relative power) -- and \gui{Set spectrum}. The action places \param{count} wavelengths
+    \emph{equally spaced in wavenumber} $\sigma = 1/\lambda$ across the band and gives each the
+    power per wavenumber $S(\lambda)\,\lambda^2$ as its weight (mean 1). This keeps the
+    correlogram clean up to its repetition after $1/(2\,\Delta\sigma)$ of scan travel
+    (\autoref{sec:wli-verfahren}); the message names this length.
+  \item \textbf{Set the topography.} Under \gui{Topography} choose a shape -- plane, tilt,
+    bump and groove (the example: Gaussian bump and a groove at a quarter of the field), step --
+    or a file (heights in nm, rows are y, spacing \param{pitch}) and \gui{Set topography}.
+    The action places the heights -- towards the light, that is with the opposite sign to the sag --
+    as \code{grid\_sag} on the surface of the sample (the block that the scan moves) and enters them into
+    every comparison block. \param{Field} 0 takes 96\,\% of the
+    aperture of the sample.
+  \item \textbf{Plan the scan.} \gui{Plan scan} sets the positions of the sweep from the spectrum of the
+    source, the \param{Illumination NA} and the height range of the sample: step size
+    $\lambda_\text{min}/$\param{Samples per fringe} (rounded down to 5\,nm; the Nyquist limit
+    is $\lambda_\text{min}/4$), range the height range plus the envelope on both sides.
+    Warnings appear if the scan becomes longer than the repetition of the correlogram.
+    \gui{Check scan} checks an existing scan in the same way.
+  \item \textbf{Add the evaluation.} \gui{Add evaluation} -- or in the context menu of the sweep
+    \gui{White-light interferometry: add evaluation} -- attaches to the sweep: \block{kli.height\_map}
+    with a display of the height map (\block{display.height\_map}) and of the fringe contrast,
+    \block{kli.correlogram} with a curve display and, if the sample has a topography,
+    \block{kli.compare} with the deviation and a profile.
+  \item \textbf{Enter the magnification.} In the \block{kli.height\_map} block enter the
+    \param{magnification} from the camera to the sample, with sign: an inverted
+    image has a negative magnification (Linnik with tube lens: $-f_\text{tube}/f_\text{objective}$,
+    e.\,g. $-100$). A mirror image through a beam splitter inverts \param{Mirror x}.
+  \item \gui{Run workflow}. The windows show height map (nm), contrast, correlogram, deviation
+    and profile; the title of the profile names the RMS and peak-to-valley of the deviation.
+\end{enumerate}
+
+\section{Evaluation methods}\label{sec:wli-verfahren}
+
+At the sample position $z$, summed over wavelengths and
+illumination directions, a pixel sees
+\[
+  I(z) = \sum w \left[ I_R + I_M + 2\sqrt{I_R I_M}\,
+         \cos\!\left( \frac{4\pi (z - z^*) \cos\theta}{\lambda} + \varphi \right) \right],
+\]
+that is fringes that are strongest at equal paths in both arms ($z = z^*$). The scan
+moves the sample along the z axis of its surface; a point with the sag $s$ reaches equal
+paths at $z^* = c - s$. The height is $h = z^* = -s + c$ (\param{sign}~\code{minus\_sag}, the
+default): the height towards the light, because for Raytatouille's mirrors the z axis points in the
+direction of the incident light -- a bump towards the objective has a negative sag.
+\code{sag} gives the sag itself. The heights are relative: the offset $c$ depends on the position
+of the reference mirror; the comparison subtracts it.
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\param{method}} & \textbf{Method} \\
+\midrule
+\endhead
+\code{envelope\_centroid} & centroid of the squared envelope over the positions in which
+  it lies above \param{threshold} of its peak. Robust, accurate to a few nm. \\
+\code{envelope\_peak} & vertex of the parabola through the logarithm of the squared envelope at
+  the peak and its neighbours (exact for a Gaussian envelope). \\
+\code{phase} & frequency domain: the phase of the Fourier transform is linear in
+  the fringe frequency $q$ across the band; the slope gives the fringe order, the phase at the centroid of the
+  spectrum the fine value. Sub-nm accurate. \\
+\code{envelope\_phase} & fringe order from the centroid of the envelope, fine value from the phase. \\
+\bottomrule
+\end{referenz}
+
+The fringe frequency comes from the data and already contains the factor $\cos\theta$ of the oblique
+illumination: the phase methods need no aperture correction. The phase jump $\varphi$
+on reflection, however, depends on the material -- at a transition between two materials
+the phase methods measure it as a height step, the envelope hardly at all.
+
+A pixel gets no height if
+\begin{itemize}
+  \item it is dark (below 0.1\,\% of the brightest pixel),
+  \item it lies \emph{at the edge of the light}: its background (a parabola in $z$, by least
+    squares) does not reach 80\,\% of its brightest neighbour -- the edge of the illuminated field cuts
+    into it,
+  \item its fringes lie at one end of the scan,
+  \item it is \emph{not illuminated at every position}: its background falls somewhere in the scan by
+    more than \param{edge} below its maximum (the image of the field stop blurs while
+    the sample moves out of focus),
+  \item its fringe contrast (peak of the envelope divided by the mean background) is below
+    \param{min\_contrast}, or
+  \item -- with the phase methods -- its \emph{fringe order is uncertain}: envelope and
+    phase are more than a quarter of a fringe period apart.
+\end{itemize}
+The log states how many pixels are missing for which reason.
+
+\paragraph{Checked on the example.} The Linnik \datei{wli\_linnik\_de10316415.rttf} (NA 0.95, 61
+positions over $\pm 1.5$\,µm, magnification $-100$) with bump (200\,nm) and groove (100\,nm): of the
+illuminated pixels a good 80\,\% get a height, on bump and groove 92\,\%. The deviation from
+the topography (RMS, after subtracting the mean) is 1.0\,nm with \code{phase} and
+\code{envelope\_phase}, 9\,nm with the envelope methods; no jumps of the
+fringe order. With 15 wavelengths from \gui{Set spectrum} instead of the example's 9 unweighted ones
+it is 1.3 and 10--12\,nm.
+
+\section{Scanning the reference mirror, and rigorous samples}\label{sec:wli-referenz}
+
+As in the real instrument, the scan can move the reference mirror instead of the sample: \gui{Scan the
+reference mirror} connects the output \code{drive} of the sweep to the reference mirror (the sample stays
+still) and sets \param{scanned} of the evaluation blocks to \code{reference} -- the heights change
+sign, because lengthening the reference arm by $d$ acts like raising the sample by $d$.
+\gui{Scan the sample} undoes this. The plugin finds the sample and the reference mirror
+itself (the sample: a grating block or the mirror with topography; the reference: the remaining plane
+mirror); otherwise you name them in the panel (\param{Sample block}, \param{Reference block}).
+
+This is also how a \textbf{rigorous sample} is measured: a grating block (\block{fg.grating} with
+FourierGrating, \block{hpfem.grating}) in place of the sample mirror. It has no drive and
+stays still; its Jones table is created once, and the scan costs as much as with a mirror.
+\gui{Add evaluation} then creates no comparison (the topography is the profile of the
+grating); \gui{Plan scan} takes the height range $\pm$\param{Height} from the panel.
+
+\paragraph{What a WLI measures on a grating.} If the period is smaller than the wavelength, only
+the zeroth order runs back, and the grating acts like a mirror with the reflection $r_0(\lambda)$:
+the instrument shows the height $-\Delta\varphi(q_0)/q_0$ of the phase of $r_0$ at the centroid of the spectrum
+-- depending on the polarisation. Checked on the Michelson (lamellar grating, period 0.3\,µm, $n = 2.1$,
+depth 30 and 60\,nm) against FourierGrating directly: to 0.3\,nm. Raytatouille's rays are
+polarised along $x$ (across the grooves, TM); for 60\,nm depth TM shows 35\,nm, TE 14\,nm --
+unpolarised light would need both computations. Gratings whose orders the camera resolves, and
+edges (reference case f, KLI-4) need many orders and directions of incidence -- a computation for
+the server.
+
+\section{Measurement uncertainty across the field}\label{sec:wli-unsicherheit}\index{Measurement uncertainty}
+
+The uncertainty of the heights has two parts, which the plugin computes separately and
+combines per pixel (root of the sum of the squares):
+
+\begin{itemize}
+  \item \textbf{Random contributions of the measurement} -- camera (shot noise from the
+    full-well capacity, readout noise, quantisation), scan (jitter of the positions, a
+    piezo bow of unknown size), source (fluctuation per image, drift over the scan). They change
+    only the images or the positions, not the optics: \block{kli.uncertainty} applies them in a
+    Monte Carlo procedure (GUM, Supplement~1) many times to the image stack computed once and
+    evaluates anew each time -- seconds instead of a new scan per run. Scan errors are reproduced
+    exactly: the fringe part of the stack is band-limited and is interpolated to the true positions.
+  \item \textbf{Optical tolerances} -- such as tilt of the reference mirror or defocus of the
+    reference objective. They change the optics; for each tolerance an outer sweep varies the pose of the
+    block by $\pm$\,step around the z scan, and \block{kli.sensitivity} determines from this
+    $\partial h/\partial p$ per pixel and the contribution $|\partial h/\partial p|\,u(p)$. Every
+    tolerance costs two scans.
+\end{itemize}
+
+\gui{Add uncertainty} attaches \block{kli.uncertainty} with a map of the standard uncertainty and
+a budget to the scan. \gui{Compute sensitivities} creates, for every row of the
+\gui{Tolerances} table in the panel (block, component of the pose, step, standard uncertainty; displacements
+in µm, rotations in µrad), the sweep, the sensitivity and a map of the contribution, and chains
+the contributions into \block{kli.uncertainty}; \gui{Run workflow} computes them. Calling it again
+replaces the generated blocks.
+
+The budget shows each component along the centre, the log the median, the 95\,\% value and the
+\emph{correlation length}: camera noise is independent from pixel to pixel and averages out over
+an area; scan errors affect all pixels of the same height equally -- they follow the topography
+and enter a step height in full.
+
+\paragraph{On the example.} On the Linnik (phase, magnification $-100$) with common values (12 bit, 10\,000
+e$^-$, 5 e$^-$ readout noise, jitter 1\,nm, source 0.2\,\% and 1\,\% drift)
+\block{kli.uncertainty} gives 0.44\,nm (median; camera 0.33\,nm, scan 0.24\,nm, source 0.05\,nm) --
+less than the deviation of the model from the topography (1.0\,nm RMS). With the
+envelope centroid it is about 6\,nm.
+
+\section{Blocks}\label{sec:wli-bloecke}
+
+The blocks are described in \autoref{kap:workflow-bloecke}:
+\block{kli.height\_map} (\autoref{sec:block-kli-height-map}),
+\block{kli.correlogram} (\autoref{sec:block-kli-correlogram}),
+\block{kli.compare} (\autoref{sec:block-kli-compare}), \block{kli.uncertainty}
+(\autoref{sec:block-kli-uncertainty}), \block{kli.sensitivity}
+(\autoref{sec:block-kli-sensitivity}) and the display
+\block{display.height\_map} (\autoref{sec:block-display-height-map}). With \param{Save to}
+\block{kli.height\_map} writes the height map (nm), the contrast and the whole
+image stack as \datei{.npz} after every evaluation.
+
+\section{Parameters in the panel}\label{sec:wli-parameter}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Default} & \textbf{Meaning} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{Spectrum}} \\
+\param{Spectrum} & gaussian & \code{gaussian}, \code{blackbody} or \code{file} \\
+\param{Centre}, \param{Width} & 560, 120 nm & centre and full width at half maximum (Gaussian) \\
+\param{Temperature} & 3200 K & black body \\
+\param{Spectrum file} & -- & two columns: wavelength (nm), relative power \\
+\param{Band from/to} & 0 & band of the sample points; 0: where the spectrum lies above 1\,\% of its peak \\
+\param{Wavelengths} & 15 & number of sample points, equally spaced in wavenumber \\
+\multicolumn{3}{@{}l}{\textit{Topography}} \\
+\param{Topography} & bump\_and\_groove & \code{plane}, \code{tilt}, \code{bump\_and\_groove}, \code{step}, \code{file} \\
+\param{Height}, \param{Width}, \param{Groove depth} & 200 nm, 8 µm, 100 nm & bump (height, $1/e^2$ radius) and groove; step: \param{Height} \\
+\param{Slope} & 1 nm/µm & tilt along x \\
+\param{Field}, \param{Points per edge} & 0, 121 & edge of the grid (0: 96\,\% of the aperture) and points per edge \\
+\param{Topography file}, \param{Pitch} & --, 0.5 µm & heights in nm, rows are y; spacing of the points \\
+\multicolumn{3}{@{}l}{\textit{Scan}} \\
+\param{Illumination NA} & 0.5 & numerical aperture of the illumination at the sample (for envelope and repetition) \\
+\param{Samples per fringe} & 8 & step size $= \lambda_\text{min}/$this value \\
+\multicolumn{3}{@{}l}{\textit{Tolerances}} \\
+\param{Tolerances} & Referenzspiegel rx 20/10 µrad, Objektiv\_B dz 1/0.5 µm & table for \gui{Compute sensitivities}: block, component (dx, dy, dz in µm; rx, ry, rz in µrad), step, standard uncertainty \\
+\bottomrule
+\end{referenz}
+
+\section{Limits}\label{sec:wli-grenzen}
+
+\begin{itemize}
+  \item The plugin cannot yet create the setup from an objective file (\enquote{create setup});
+    the interferometer comes, as before, from a system file or a script.
+  \item The magnification is entered by hand.
+  \item The sample is scanned. A scan via the reference mirror or the objective will follow.
+  \item The whole image stack is held in memory (61 images of $128^2$ pixels are uncritical, 500
+    of $1024^2$ about 4\,GB).
+\end{itemize}
+
+Concept, stages and reference cases: RTT-Fusion, \datei{docs/konzept-plugin-kl-interferometrie.md}.

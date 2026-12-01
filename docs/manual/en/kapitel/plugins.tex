@@ -1,0 +1,931 @@
+\chapter{Plugins}\label{kap:plugins}
+
+\produkt{} is first of all a CAD program: you draw, model, import and
+export geometry. The actual calculations – ray tracing, light transport,
+diffraction at gratings, headlamp design – reside in independent
+\emph{kernels}\index{Kernel}. A \emph{plugin}\index{Plugin} connects such a
+kernel to the application: it reads the CAD model, takes your parameters, starts the
+calculation and returns the results so that you see them directly on the model – rays as
+lines, irradiances as colour on faces, curves in a chart, images in a
+window of their own.
+
+This chapter describes everything that is the same for \emph{all} plugins: the plugin dock with
+its input fields, starting and cancelling calculations, the representation of the
+results, undoing a plugin run and setting up the
+Python environment. The individual bundled plugins have chapters of their own (overview in
+Section~\ref{sec:plugins-mitgeliefert}); the node workflow, in which several plugins
+work together, is described in Chapter~\ref{kap:workflow}. How plugins are installed, signed and
+updated is described in Appendix~\ref{kap:plugin-verwaltung}.
+
+% ---------------------------------------------------------------------------
+\section{What Is a Plugin?}\label{sec:plugins-konzept}
+
+A plugin is a folder with a description file \datei{plugin.json} and Python code.
+The application starts each loaded plugin in a \emph{Python process of its own}
+\index{Plugin process} and talks to it over a local connection. This has
+several advantages for you:
+
+\begin{itemize}
+  \item If a calculation crashes or hangs, \produkt{} remains usable; only the action
+        of the affected plugin ends with an error message.
+  \item A running calculation can always be cancelled (Section~\ref{sec:plugin-jobs}).
+  \item Each plugin uses the Python packages of your environment (e.g.\ \code{numpy},
+        \code{raytatouille}); the application itself does not ship Python
+        (Section~\ref{sec:plugin-einstellungen}).
+  \item Large amounts of data (millions of rays, images) are not copied over the connection
+        but passed as temporary files.
+\end{itemize}
+
+A plugin can add the following to the application:
+
+\begin{description}
+  \item[Actions] Commands such as \gui{Trace rays} or \gui{Camera image}. They appear as
+        buttons in the plugin dock, in the \menu{Plugins} menu under the plugin's name and as
+        tools in a group of their own in the tool column (left).
+  \item[Parameters] Input fields in the plugin dock (Section~\ref{sec:plugin-dock}). The values
+        are saved \emph{with the document}.
+  \item[Results] Rays, fields on faces, curves, images, tables and
+        bar charts (Section~\ref{sec:plugin-ergebnisse}).
+  \item[Geometry] New or modified objects in the model, e.g.\ the faces of a loaded
+        optical system. All changes of a run form a single undo step
+        (Section~\ref{sec:plugin-undo}).
+  \item[Blocks for the node workflow] Building blocks that are wired together in the
+        \gui{Node workflow} window (Chapter~\ref{kap:workflow}).
+  \item[Actions on blocks] Commands that appear only in the context menu of certain workflow blocks,
+        e.g.\ \gui{Section $\to$ group} of the ray tracer.
+\end{description}
+
+\begin{hinweis}
+A plugin runs with your user permissions. Signature verification
+(Appendix~\ref{kap:plugin-verwaltung}) ensures \emph{who} a plugin comes from and that
+it is unchanged – it is not a sandbox. Only install plugins from trustworthy
+sources.
+\end{hinweis}
+
+\subsection{Starting the Plugins}
+
+At program start and after every reload (\menu{Plugins,Reload plugins}) the application looks for
+the plugins in the plugin folders (Appendix~\ref{sec:verwaltung-ordner}) and starts each
+plugin found immediately. Only once the plugin has reported back does the application know its
+actions and parameters. Until then the plugin's submenu and the plugin dock show
+\gui{(starting …)} or \gui{starting …}. If the plugin cannot be started – usually
+a Python package is missing or the Python interpreter is set incorrectly –, they show
+\gui{(not running – see the plugin log)}, and the cause is shown in the \gui{Plugin log} dock
+(Section~\ref{sec:plugin-log}).
+
+% ---------------------------------------------------------------------------
+\section{The \enquote{Plugins} Menu}\label{sec:plugins-menue}
+
+The \menu{Plugins} menu sits in the menu bar before \menu{Help}. It contains:
+
+\begin{referenz}{@{}lX@{}}
+\toprule
+\textbf{Entry} & \textbf{Meaning} \\
+\midrule
+\endhead
+\gui{Settings…} & \gui{Plugin settings} dialog: Python interpreter, plugin folders,
+  check or create the environment, developer mode (Section~\ref{sec:plugin-einstellungen}). \\
+\gui{Install plugin…} & Install a plugin package (\datei{.nfplugin})
+  (Appendix~\ref{sec:verwaltung-installieren}). \\
+\gui{Uninstall plugin} & Submenu with all loaded plugins (name and version). Only
+  installed plugins can be removed here; plugins from a plugin folder are
+  greyed out with the suffix \gui{– from a plugin folder}, and the tooltip names the folder. \\
+\gui{Reload plugins} & Terminate and reload all plugins, e.g.\ after installing
+  a Python package. \\
+\gui{Show in the side panels} & Submenu with a tick per plugin: which plugins appear in the
+  tool column and in the plugin dock (Section~\ref{sec:plugin-seitenleisten}). \\
+\textit{Plugin name} & One submenu per plugin with its actions; the tooltip shows
+  the plugin's description. \\
+\bottomrule
+\end{referenz}
+
+If no plugins are loaded, the menu shows the greyed-out entry
+\gui{(no plugins loaded – see Settings)}.
+
+Plugins that were loaded in developer mode without a valid signature appear everywhere with
+a suffix in square brackets, e.g.\ \gui{Raytracer [unsigned]} or
+\gui{… [signature invalid]} (Appendix~\ref{sec:verwaltung-signaturen}).
+
+% ---------------------------------------------------------------------------
+\section{The Plugin Dock}\label{sec:plugin-dock}\index{Plugin dock}
+
+The \gui{Plugin} dock sits on the right as a tab next to \gui{Results} (and the
+\gui{Layers} and \gui{Model} tabs); you can show and hide it in the \menu{View} menu. It
+always shows \emph{one} plugin:
+
+\begin{enumerate}
+  \item At the top a drop-down list with all plugins shown in the side panels.
+  \item Below it the description of the selected plugin (grey).
+  \item The \emph{parameter form}: input fields, often divided into labelled groups
+        (frames). When the mouse pointer moves over a field, a tooltip explains the
+        parameter.
+  \item At the bottom the plugin's \emph{action buttons} and – if it has parameters – the flat
+        button \gui{Reset parameters}.
+\end{enumerate}
+
+\abbildung[0.95\linewidth]{raytracer.png}{Main window with the Raytracer plugin: bottom right
+the plugin dock with drop-down list, description, parameters and action buttons; in all four
+views the drawn rays and the colour map of the irradiance; on the left the
+plugin's tool group (screenshot taken in developer mode, hence \enquote{[unsigned]} and the
+red banner)}{fig:plugins-dock}
+
+If no plugin is loaded, the dock shows \gui{No plugins – see Plugins $\to$ Settings…}. If you have
+removed all plugins from the side panels, it shows
+\gui{All plugins are hidden – see Plugins $\to$ Show in the side panels}.
+
+\subsection{Parameter Values and Document}
+
+The values of the form belong to the \emph{document}: they are saved per plugin in the
+\datei{.rttf} file (section \code{plugins}, see
+Appendix~\ref{kap:dateiformat}) and restored on opening. So after
+opening, a document calculates with exactly the settings with which it was saved. Every change of a
+value marks the document as modified, but is \emph{not} an undo step.
+
+\gui{Reset parameters} resets all parameters of the plugin shown to the plugin's
+default values. Some actions set parameters themselves, e.g.\ when a plugin loads a
+configuration file; the form then shows the new values immediately.
+
+If the dock is narrow, each input field moves below its label so that nothing
+is cut off.
+
+\subsection{The Field Types}\label{sec:plugin-parameter}\index{Parameter form}
+
+Which fields appear is determined by the plugin. The application knows the following field types:
+
+\begin{referenz}{@{}p{0.2\linewidth}p{0.3\linewidth}X@{}}
+\toprule
+\textbf{Type} & \textbf{Appearance} & \textbf{Operation} \\
+\midrule
+\endhead
+Number & Spin box with unit (e.g.\ \code{0.0001000 mm}) &
+  Type the value or change it with the arrows. The decimal separator is always the \emph{point}
+  (as in the command line), regardless of the system's language setting. The plugin can
+  specify limits, step size and decimal places (default: four decimal places). \\
+Integer & Spin box, possibly with unit & like number, without decimal places. \\
+Yes/No & Checkbox & click it. \\
+Choice & Drop-down list & choose one of the given entries. \\
+Text & Single-line text field & type freely. \\
+File & Text field with button \gui{…} & Type the path or choose it in the file dialog with \gui{…} (tooltip
+  \gui{Choose a file}). An empty field shows in grey
+  \gui{choose a file with …}. For output files \gui{…} opens a save dialog. \\
+File list & List with \gui{Add…} and \gui{Remove} & \gui{Add…} opens the file dialog,
+  in which you can choose \emph{several} files at once; a file that is already in the
+  list is not added twice. The list shows the file names, the tooltip
+  the full path. \gui{Remove} removes the highlighted entries (multiple selection with
+  \keys{Shift} or \keys{Ctrl}). \\
+Number list & Text field & Numbers separated by commas, decimal point, e.g.\
+  \code{486.1, 587.6, 656.3}. An invalid entry gets a red frame. \\
+Point & Three fields \code{x}, \code{y}, \code{z} and button \gui{Pick} & Type coordinates
+  (three decimal places) or click in a view with \gui{Pick}
+  (Section~\ref{sec:plugin-punkt}). \\
+Object & Name(s), buttons \gui{Use selection} and \gui{$\times$} & takes objects from
+  the current selection (Section~\ref{sec:plugin-objekt}). \\
+List of entries & List with \gui{Add}, \gui{Edit…}, \gui{Remove}, \gui{$\uparrow$},
+  \gui{$\downarrow$} & ordered entries, each a small form, e.g.\ the layers
+  of a grating (Section~\ref{sec:plugin-liste}). \\
+Table & Table with \gui{Add row} and \gui{Remove row} & edit directly in the cells
+  (Section~\ref{sec:plugin-tabelle}). \\
+JSON & Multi-line text field & arbitrary data in JSON format; invalid text gets
+  a red frame. \\
+\bottomrule
+\end{referenz}
+
+\begin{warnung}
+As long as a field is marked red (number list, table cell or JSON text invalid), a click on
+one of the plugin's action buttons does \emph{nothing}. Correct the red
+entry first. Only valid entries are applied; until then the last valid value applies.
+\end{warnung}
+
+\subsubsection{Picking a Point}\label{sec:plugin-punkt}
+
+You can take point parameters (e.g.\ an origin or target point) directly from the model:
+
+\begin{schritte}
+  \item Click \gui{Pick} next to the point parameter. The command line shows
+        \gui{Pick a point for the plugin parameter (snaps active, Esc cancels)}.
+  \item Click the desired point in any view. The object snaps
+        are active as when drawing (Chapter~\ref{kap:modellieren}): end points, midpoints,
+        centres etc.\ are snapped, \keys{Tab} switches between snap candidates.
+        Instead of clicking, you can also type the coordinates into the command line.
+  \item The fields \code{x}, \code{y}, \code{z} take over the point.
+\end{schritte}
+
+With \keys{Esc} you cancel picking; the old values remain.
+
+\subsubsection{Taking Objects from the Selection}\label{sec:plugin-objekt}
+
+Object parameters refer to objects of the model, such as a detector or the bodies of a
+grating layer. The plugin determines which object kinds are allowed (point, curve, surface,
+trimmed surface, body/shell) and whether one or several objects are meant.
+
+\begin{schritte}
+  \item Select the objects in a view or in the model tree. Sub-elements (individual
+        faces, edges, vertices of a body) do not count.
+  \item Click \gui{Use selection}. The field now shows the names of the objects taken
+        (without names: \code{\#}\textit{number}). For a parameter for a single
+        object, the first matching object of the selection is taken.
+\end{schritte}
+
+If no object of the selection matches, the status bar reports
+\gui{Select suitable objects first (…)} with the allowed kinds. \gui{$\times$} clears the
+field (display \gui{---}). If an object taken is later deleted, the field shows
+\code{\#}\textit{number}~\gui{(missing)}.
+
+\subsubsection{Lists of Entries}\label{sec:plugin-liste}
+
+Structured parameters – such as the layer stack of a grating, materials or the terms of a
+merit function – appear as a list. Each row is an entry, labelled with its number
+and an identifying field, e.g.\ \code{1. homogeneous}.
+
+\begin{itemize}
+  \item \gui{Add} opens the \gui{Edit entry} dialog with the default values of a new
+        entry; \gui{OK} appends it at the end.
+  \item \gui{Edit…} (or a double-click on the entry) opens the highlighted entry in
+        the same dialog. The dialog is again a form with all field types – lists
+        and tables within lists are possible too.
+  \item \gui{Remove} deletes the highlighted entry.
+  \item \gui{$\uparrow$} and \gui{$\downarrow$} move it by one position.
+\end{itemize}
+
+The dialog can only be closed with \gui{OK} when no field in it is marked red.
+
+\subsubsection{Tables}\label{sec:plugin-tabelle}
+
+You edit table parameters (e.g.\ the lamellae of a grating layer or the elements of a
+diffuser) directly in the cells. The column headers name the quantity and unit.
+\gui{Add row} appends a row with default values, \gui{Remove row} deletes the row with
+the cursor. A cell that does not contain a (whole) number in a number column, or no
+allowed value in a choice column, gets a red background and blocks the actions.
+
+% ---------------------------------------------------------------------------
+\section{Actions and Jobs}\label{sec:plugin-jobs}\index{Job}
+
+An \emph{action} is a command of a plugin. You start it in three equivalent
+ways:
+
+\begin{itemize}
+  \item with the button in the plugin dock,
+  \item in the menu \menu{Plugins,\textit{Plugin},\textit{Action}},
+  \item with the tool in the plugin's group in the tool column (the tooltip names
+        the action).
+\end{itemize}
+
+The action receives the current parameter values and the current selection. While it is running,
+it is called a \emph{job}:
+
+\begin{itemize}
+  \item The status bar shows a progress bar and the \gui{Cancel} button on the right, and on the left
+        the text \textit{Plugin}\code{:} \textit{Action}~\code{…} followed by the messages that
+        the plugin sends during the calculation.
+  \item The action buttons in the plugin dock are locked (\gui{Reset parameters} remains
+        usable).
+  \item Only \emph{one} plugin job runs at a time. If you start a second one, the
+        status bar reports \gui{A plugin job is still running}.
+  \item The application remains usable: you can rotate, zoom, show and hide
+        results. If an action changes the model continuously (e.g.\ an optimisation), you see
+        the changes immediately.
+\end{itemize}
+
+\subsection{Cancelling}\label{sec:plugin-abbrechen}\index{Cancelling}
+
+You cancel a job with \gui{Cancel} in the status bar or with \keys{Esc}. The
+\keys{Esc} key (\menu{Edit,Select None / Cancel}) acts in this order: if a
+drawing command is running, it is cancelled; otherwise, if a plugin job is running, that job; otherwise the
+selection is cleared.
+
+The plugin receives the request to stop and ends its calculation at the next suitable
+point (e.g.\ after the next iteration step). If it does not respond within
+\emph{5~seconds}, the application terminates the plugin process; the log then reports
+\gui{the plugin did not stop – terminating its process}. The plugin is restarted at the next
+action.
+
+\begin{hinweis}
+A cancelled run also forms an undo step: whatever was changed on the model up to the cancellation
+is kept and can be undone with \keys{Ctrl+Z}
+(Section~\ref{sec:plugin-undo}).
+\end{hinweis}
+
+\subsection{End of a Job}
+
+After the run the status bar reports:
+
+\begin{referenz}{@{}p{0.42\linewidth}X@{}}
+\toprule
+\textbf{Message} & \textbf{Meaning} \\
+\midrule
+\endhead
+\textit{Plugin}\code{: done} or \textit{Plugin}\code{:} \textit{text} & Success; the text
+  is supplied by the plugin, e.g.\ a summary. The message disappears after eight
+  seconds. \\
+\textit{Plugin}\code{: cancelled} & The job was cancelled. \\
+\textit{Plugin}\code{ failed:} \textit{reason} & Error. The \gui{Plugin log} dock opens
+  with the details (for program errors with the Python traceback). \\
+\bottomrule
+\end{referenz}
+
+Errors that you can fix yourself – no system file chosen, a missing input,
+an unreadable file – are instead shown by the application as a message box with an
+understandable text, without a traceback.
+
+If a run has inserted objects into an \emph{empty} document (e.g.\ the first loading of an
+optical system), the application then zooms all views to the result.
+
+\subsection{The Plugin Log}\label{sec:plugin-log}\index{Plugin log}
+
+The \gui{Plugin log} dock sits at the bottom as a tab next to \gui{Plot}; initially it is
+hidden (\menu{View,Plugin log}). It collects all messages of the plugins, each line with
+the plugin identifier in square brackets, e.g.\ \code{[raytracer] …}. There you find:
+
+\begin{itemize}
+  \item detailed logs of the calculations (number of rays, methods used,
+        noise, warnings),
+  \item error messages with traceback,
+  \item start-up problems of a plugin, e.g.\ a missing Python package,
+  \item the message when a plugin process ends unexpectedly:
+        \code{plugin '}\textit{name}\code{' stopped (exit code} \textit{n}\code{)}
+        with the last output of the process.
+\end{itemize}
+
+The log keeps the last 5000 lines.
+
+% ---------------------------------------------------------------------------
+\section{Results}\label{sec:plugin-ergebnisse}\index{Result}
+
+Each run of an action can create a \emph{run}\index{Run} (a set of results),
+e.g.\ \enquote{Trace 1}, and store any number of results in it. There are six kinds:
+
+\begin{referenz}{@{}p{0.2\linewidth}p{0.17\linewidth}X@{}}
+\toprule
+\textbf{Kind} & \textbf{Type column} & \textbf{Representation} \\
+\midrule
+\endhead
+Rays / lines & \gui{Rays / lines} & Many coloured polylines in all views, e.g.\
+  rays coloured by wavelength, field or path. \\
+Field on face & \gui{Field on face} & A distribution of values (or a colour image) as a texture on
+  a face of the model, e.g.\ the irradiance on a detector. \\
+Curve & \gui{Curve} & x/y curve in the \gui{Plot} dock, e.g.\ the course of the merit function
+  of an optimisation; can grow during the calculation. \\
+Image & \gui{Image} & 2D image with physical axes in the \gui{Image} window, e.g.\ a
+  camera image. \\
+Table & \gui{Table} & Table in the \gui{Table} dock, e.g.\ the diffraction efficiencies per
+  order. \\
+Bars & \gui{Bars} & Bar chart in the \gui{Plot} dock. \\
+\bottomrule
+\end{referenz}
+
+\subsection{The Results Dock}\label{sec:results-dock}\index{Results dock}
+
+The \gui{Results} dock (right, tab next to \gui{Model}) lists all runs as a tree
+with the columns \gui{Result} and \gui{Type}. A run shows in the \gui{Type} column
+the identifier of the plugin that created it; below it are its results with their kind.
+
+\begin{itemize}
+  \item \textbf{Show and hide:} The checkbox in front of a run shows or hides all
+        its results, the box in front of a result only that one. This way you can, for example,
+        hide the rays of one arm of an interferometer.
+  \item \textbf{Delete:} Right-click on a run $\to$ \gui{Delete run}.
+  \item \textbf{Save:} Right-click on a run $\to$ \gui{Save run…} or on
+        a result $\to$ \gui{Save…}; the button \gui{Save…} below the
+        tree does the same for the selected row (Section~\ref{sec:ergebnisse-speichern}).
+  \item \textbf{Convert rays to CAD curves:} Right-click on a line result
+        $\to$ \gui{Convert to CAD curves…} (Section~\ref{sec:strahlen-kurven}).
+  \item The tooltip of a line result names the number of polylines.
+\end{itemize}
+
+\begin{hinweis}
+Results are display data and do not belong to the model: they are not snapped to and
+– with one exception – not saved with the document (though they can be saved as files on request,
+Section~\ref{sec:ergebnisse-speichern}). Line results can be clicked,
+moved, rotated and deleted in the views (Section~\ref{sec:ergebnis-zeichnungen}). The
+exception when saving are the
+results of the display blocks of the node workflow; after opening they are in the run
+\gui{Saved results} (Section~\ref{sec:workflow-gespeichert}).
+\end{hinweis}
+
+\subsection{Rays in the Views}
+
+Line results are drawn \emph{on top of} the model by default, i.e.\ without
+occlusion – rays inside a lens thus remain visible. A plugin can also choose normal
+occlusion for a line result. A lost ray ends where it leaves the
+system or is vignetted. If a line result carries values (e.g.\ the
+wavelength), it is coloured via a colour map, otherwise in a single colour.
+
+\subsubsection{Rays as CAD Curves}\label{sec:strahlen-kurven}
+
+Rays are display data; to measure or construct you need real curves:
+
+\begin{schritte}
+  \item Right-click on the line result in the \gui{Results} dock $\to$
+        \gui{Convert to CAD curves…}.
+  \item The \gui{Convert to curves} dialog asks \gui{Every n-th ray (of N):}. The suggested
+        value yields about 50 curves.
+  \item After \gui{OK}, polylines named \code{Ray 0}, \code{Ray 5}, … are created –
+        at most 2000 of them. A lost ray ends at its last valid point.
+\end{schritte}
+
+The new curves are normal CAD objects (snappable, measurable, exportable) and form one
+undo step \enquote{Rays to curves}.
+
+\subsubsection{Clicking, Moving, Rotating, Hiding and Deleting Drawings}\label{sec:ergebnis-zeichnungen}
+\index{Result!selecting}
+
+The line results of a run -- such as all rays of a ray tracer run or
+the camera of the Path Tracer -- are \emph{one} element in the views that can be clicked like a
+CAD object:
+
+\begin{itemize}
+  \item \textbf{Selecting:} Click on any line (snap radius 6~pixels). The whole
+    drawing turns yellow, turquoise under the mouse pointer. \keys{Shift}+click adds,
+    \keys{Ctrl}+click (macOS: \keys{Cmd}) removes; a plain click replaces the selection
+    -- objects and drawings alike. Over a face, a drawing that lies on top of the model
+    (the normal case) wins, otherwise the front one; next to a curve or a point the nearer one.
+    Rectangle selection does not capture drawings.
+  \item \textbf{Moving and rotating:} \gui{Move} and \gui{Rotate} take selected
+    drawings along -- alone or together with objects, in one undo step. This is
+    a display transformation: the data remain as they were calculated; the drawing is saved
+    and converted into curves where it is shown. \gui{Copy},
+    \gui{Scale}, \gui{Mirror} and the arrays apply only to objects
+    (\enquote{\texttt{Scale: result drawings can only be moved and rotated}}).
+  \item \textbf{Deleting:} \keys{Del} removes the lines of the run (can be
+    undone); other results of the run, such as fields or tables, remain; an empty run
+    disappears.
+  \item \textbf{Hiding:} \gui{Hide} (\keys{H}) hides the lines of selected drawings
+    and clears their selection, \gui{Unhide} (\keys{Shift+H}) shows them again -- as with
+    objects. In the results panel the line entries are then no longer ticked; there they
+    can also be switched on again individually.
+\end{itemize}
+
+A plugin can \emph{bind} a drawing to its parameters. Moving or
+rotating then writes the new position into these parameters, in the same undo step, and the plugin dock shows
+the new values. This is how you move and rotate the camera of the Path Tracer directly in the view
+(Section~\ref{sec:pt-kamera-bewegen}).
+
+\subsubsection{Drawings That Replace Each Other}
+
+A plugin can give a line result a \emph{key}. A new line result
+with the same key then replaces the earlier one: its lines disappear, and a
+run that thereby becomes empty disappears with them. This way \gui{Show camera} of the Path
+Tracer redraws the camera after a change of the camera parameters instead of laying a second one on top.
+
+\subsection{Saving Results}\label{sec:ergebnisse-speichern}\index{Result!saving}\index{CSV}\index{PNG}
+
+Results can be saved as files -- images as PNG, numbers as CSV (comma as
+separator, point as decimal separator, UTF-8, floating-point numbers with nine significant digits,
+\code{nan} for invalid values):
+
+\begin{referenz}{@{}p{0.2\linewidth}X@{}}
+\toprule
+\textbf{Kind} & \textbf{Files} \\
+\midrule
+\endhead
+Image & PNG: one pixel per value, with the colour map (linear scale; in the Image window as
+  displayed, also logarithmic), a colour image in its colours. CSV: comment lines with
+  \code{\#} (name, unit, extent, axes), then one line per image row from $y_0$ upwards,
+  one column per $x$ -- \code{numpy.loadtxt(file, delimiter=",")} reads this as an array
+  [row, column]. \\
+Field on face & PNG with the colour map over $(u, v)$, $v$ upwards; CSV like an image, one
+  line per $v$, one column per $u$. \\
+Curve & CSV: header line with the axis labels, then \code{x,y} per line. \\
+Table & CSV: column headers, then the rows. \\
+Bars & CSV: \code{label,}\textit{y label}, then one bar per line. \\
+Rays / lines & CSV: \code{polyline,x,y,z} (and \code{value} if the points carry values),
+  one point per line; \code{nan} where a ray was lost. \\
+\bottomrule
+\end{referenz}
+
+\gui{Save…} on a result asks for the file name; for images and fields you choose
+between PNG and CSV in the file type. \gui{Save run…} asks for a folder and creates in it a
+subfolder with the name of the run, with one file per result (images and fields
+as PNG \emph{and} CSV); results of the same name are numbered consecutively (\texttt{orders (2).csv}),
+characters that file systems do not allow are replaced by \code{\_}. The status bar reports how
+many files were written where.
+
+\subsection{Fields on Faces and Colour Maps}\label{sec:felder-farbskalen}\index{Colour map}
+
+A field on a face is a grid of values over the normalised surface parameters
+$(u, v)$ of a face (for bodies, of a particular sub-face). The application colours the values
+via a \emph{colour map} and lays the result as a texture on the face. In the display mode
+\gui{Shaded} the texture is lit, in \gui{Surfaces} and \gui{Wireframe} it is shown flat.
+Instead of values, a plugin can also lay a finished colour image on the face.
+
+In each view a \emph{legend} appears at the bottom right with name, unit, colour bar and
+minimum/maximum (Figure~\ref{fig:plugins-dock}). It applies to the first visible field
+with values; if there is none, to the first visible line result coloured by values.
+Hide results in the \gui{Results} dock to see the legend of another one.
+
+The application knows five colour maps; which one is used is determined by the plugin:
+
+\begin{referenz}{@{}lX@{}}
+\toprule
+\textbf{Name} & \textbf{Gradient and typical use} \\
+\midrule
+\endhead
+\code{viridis} & dark violet $\to$ blue $\to$ green $\to$ yellow; perceptually uniform
+  brightness, general default (also for unknown names). \\
+\code{inferno} & black $\to$ violet $\to$ red $\to$ light yellow; default for fields and
+  images (intensities, irradiances). \\
+\code{plasma} & dark blue $\to$ violet $\to$ orange $\to$ yellow. \\
+\code{coolwarm} & blue $\to$ light grey $\to$ red; for signed values (deviations). \\
+\code{grey} & black $\to$ white (also \code{gray}). \\
+\bottomrule
+\end{referenz}
+
+The value range of the colour map is either specified by the plugin or extends from the smallest
+to the largest value of the data.
+
+\subsection{The Plot Dock}\label{sec:plot-dock}\index{Plot dock}
+
+The \gui{Plot} dock sits at the bottom and appears by itself with the first curve. It shows all
+visible curves in a common chart, each in its own colour, with a legend
+(names) at the top left and tick marks on both axes; below the x axis is the label
+of the first curve. Gaps in a curve (invalid values) are not connected. Curves that a
+plugin extends during the calculation (e.g.\ the merit function per iteration) grow
+live.
+
+If no curve is visible but a bar chart is, the dock shows the latest bar chart
+with title, y label and the labels below the bars. Without either it shows
+\gui{No curves (e.g. the merit function of an optimisation)}.
+
+\begin{tipp}
+To see only the curves of one run, hide the other runs in the
+\gui{Results} dock.
+\end{tipp}
+
+\subsection{The Table Dock}\label{sec:table-dock}
+
+Tables appear in the \gui{Table} dock (bottom), which opens with the first table. If there
+are several visible tables, you choose at the top in a drop-down list which one is shown; a
+newly added table is shown automatically. Numbers are right-aligned; floating-point numbers
+are written by the plugin with ten significant digits. The column widths can be changed with the
+mouse.
+
+\subsection{The Image Window}\label{sec:image-fenster}\index{Image window}
+
+Two-dimensional images – such as the camera image of the ray tracer or of the Path Tracer – are shown in the
+\gui{Image} window. It opens \emph{floating} in the middle of the main window as soon as a
+new image arrives. Like any dock, you can dock it at one side by dragging its
+title bar there; \menu{View,Image} shows and hides it.
+
+\begin{description}
+  \item[Selection] If there are several images, choose in the list at the top
+        (\enquote{\textit{run} – \textit{image}}). A new image comes to the front
+        automatically; otherwise your choice remains.
+  \item[Axes] The image has physical axes (e.g.\ in mm) with tick marks and
+        labels; the title is at the top. The pixels stay sharp-edged even when enlarged
+        (no smoothing).
+  \item[Colour bar] On the right a colour bar shows the colour map with largest and smallest value
+        and the unit below.
+  \item[log] The \gui{log} checkbox switches to a logarithmic colour map
+        (tooltip: \gui{Logarithmic colour scale (faint light next to a bright spot)}). It
+        extends from the peak value four decades downwards, at most down to the smallest positive
+        value; the colour bar is then labelled in powers of ten (\code{1e-2.0} etc.).
+  \item[Reading values] Below the image are the position of the mouse pointer and the value there,
+        e.g.\ \code{x 0.0123  y -0.0040   1.52e+03 W/mm$^2$}. Outside the image, the
+        description of the image is shown there (e.g.\ number of rays).
+  \item[Zooming and panning] The mouse wheel zooms around the mouse pointer (down to about four pixels
+        width), dragging with the left mouse button pans the section, a double-click
+        shows the whole image again.
+  \item[Saving] The \gui{Save…} button at the top right saves the image shown:
+        \gui{Image as PNG…} -- one pixel per value, with colour map and \gui{log} as
+        displayed; \gui{View with axes as PNG…} -- the window as it looks, with axes,
+        title, colour bar and the current section; \gui{Values as CSV…} -- the numerical values
+        (Section~\ref{sec:ergebnisse-speichern}).
+\end{description}
+
+\paragraph{Colour images.} A plugin can also deliver an image in colour (e.g.\ the
+camera image of the Path Tracer at several wavelengths). It is shown as it is – without
+colour map, without colour bar; \gui{log} is then greyed out. The reading below the image still shows
+the numerical value that the plugin supplied with the image.
+
+Without an image the window shows \gui{No image – e.g. Raytracer $\to$ Camera image}.
+
+\begin{hinweis}
+The images and curves of the display blocks of the node workflow do not appear in the general
+Image window or Plot dock, but in a window of their own per display block
+(Section~\ref{sec:workflow-anzeigen}).
+\end{hinweis}
+
+\subsection{Trying It Out Without a Plugin: Demo Results}
+
+To get to know the representation of results, you do not need a plugin: select a face
+or a body and call \menu{Help,Demo results on the selected object}. This
+creates a run \gui{Demo run} with rays (\gui{Rays}, coloured in nm), a
+field on the selected object (\gui{Irradiance}, W/m$^2$) and a curve (\gui{Merit} over
+\gui{iteration}). Without a selection the status bar reports \gui{Select a surface or solid first}.
+
+% ---------------------------------------------------------------------------
+\section{Undoing a Plugin Run}\label{sec:plugin-undo}\index{Undo}
+
+Everything a run changes in the \emph{model} forms \emph{one} undo step, named
+after the plugin:
+
+\begin{itemize}
+  \item newly inserted and deleted objects,
+  \item changed geometry (even if it was replaced live many times during an optimisation
+        – it is reverted to the state before the run),
+  \item changed attributes,
+  \item newly created and deleted groups of the model tree,
+  \item changes to the node workflow made by the plugin (e.g.\ \gui{Workflow from system},
+        \gui{New Raytatouille system}, \gui{Section $\to$ group} or writing an
+        optimisation back into the blocks); pure check results (diagnostics, plan) do not count.
+\end{itemize}
+
+This also applies to cancelled or failed runs. With \menu{Edit,Undo}
+(\keys{Ctrl+Z}) you undo the whole run, with \menu{Edit,Redo}
+(\keys{Ctrl+Shift+Z}) you restore it. A run that does not change the model
+(e.g.\ a pure calculation with results) creates no undo step.
+
+\begin{hinweis}
+Not undone are: results (delete them in the \gui{Results} dock) and
+changes of the parameter values in the plugin dock. Some plugins additionally remember the state
+of their own data; the ray tracer, for example, continues calculating after an undo with the system from before the
+optimisation (Chapter~\ref{kap:raytracer}).
+\end{hinweis}
+
+% ---------------------------------------------------------------------------
+\section{Plugin Settings}\label{sec:plugin-einstellungen}\index{Plugin settings}
+
+\menu{Plugins,Settings…} opens the \gui{Plugin settings} dialog. Here you determine
+which Python the plugins run with and where they are searched for.
+
+\abbildung[0.8\linewidth]{plugin-settings.png}{The \gui{Plugin settings} dialog (screenshot from
+a development environment): interpreter, environment check, plugin folders,
+developer mode and problem list}{fig:plugins-einstellungen}
+
+\begin{referenz}{@{}p{0.3\linewidth}X@{}}
+\toprule
+\textbf{Element} & \textbf{Meaning} \\
+\midrule
+\endhead
+\gui{Python interpreter:} & Path to the Python program with which all plugins run; \gui{…}
+  opens a file dialog. It must be Python 3.10 or newer. \\
+\gui{nfcad package:} & Where the application found its Python package \code{nfcad} (the
+  connection between application and plugins); \gui{not found} indicates a damaged
+  installation. \\
+\gui{Check environment} & Checks the interpreter in the field (even before \gui{OK}) and the packages
+  that the loaded plugins need; result in the text field below. \\
+\gui{Create environment…} & Creates a new virtual environment (venv) and installs all
+  required packages into it. \\
+\gui{Upgrade packages…} & Installs the latest versions of the packages the plugins
+  need from PyPI into the interpreter in the field (\code{pip install --upgrade}, after
+  confirmation). Packages installed in editable mode (\code{pip install -e}, such as a
+  development checkout) are left untouched. If the plugins run with this interpreter, they
+  are stopped for this and restarted afterwards -- on Windows their files would otherwise be
+  locked; if a plugin is currently calculating, wait until it has finished. The text field shows the
+  output of pip and at the end, per package, \enquote{old \textrightarrow{} new} or
+  \enquote{(unchanged)}. Requires internet access. \\
+\gui{Installed plugins (…):} & The folder into which \gui{Install plugin…} installs (display
+  only, text selectable). \\
+\gui{Further plugin folders} & Further folders; every subfolder with a
+  \datei{plugin.json} is a plugin. \gui{Add folder…} adds one, \gui{Remove}
+  removes the highlighted one. \\
+\gui{Trusted publisher key:} & The built-in public key whose signatures
+  are accepted (Appendix~\ref{sec:verwaltung-signaturen}). \\
+\gui{Developer mode: also load unsigned plugins} & Developer mode
+  (Section~\ref{sec:plugin-entwicklermodus}). \\
+\gui{Problems:} & Appears only if there were problems during loading (orange): plugins not loaded or
+  unsigned, duplicate identifiers, faulty \datei{plugin.json}. \\
+\bottomrule
+\end{referenz}
+
+With \gui{OK} the application applies interpreter, folders and developer mode and reloads all
+plugins. A changed interpreter terminates the running plugin processes.
+
+\subsection{Which Python Is Used?}\label{sec:python-suche}
+
+As long as you have not entered an interpreter, the application searches in this order:
+
+\begin{enumerate}
+  \item the content of the environment variable \code{NFCAD\_PYTHON}
+        (Appendix~\ref{kap:programme}),
+  \item in a development build, the \datei{.venv} of the source folder,
+  \item on Windows \code{python}, \code{py} and \code{python3} in the search path – the placeholders
+        of the Microsoft Store (folder \datei{WindowsApps}) are skipped because they only open the
+        Store; on macOS and Linux \code{python3} and \code{python},
+  \item finally simply \code{python3}.
+\end{enumerate}
+
+An interpreter entered in the dialog always takes precedence.
+
+\subsection{Checking the Environment}\label{sec:umgebung-pruefen}
+
+\gui{Check environment} starts the interpreter in the field and tries to import every package
+that the loaded plugins require in their \datei{plugin.json} (plus always
+\code{numpy}). The result looks something like this:
+
+\begin{lstlisting}[escapeinside={(*}{*)}]
+Python 3.11.15  ok
+(*\checkmark*) numpy  2.4.6
+(*\checkmark*) raytatouille>=0.9  <Version>
+(*$\times$*) fouriergrating>=0.18  ModuleNotFoundError: No module named 'fouriergrating'
+
+Install the missing packages with:
+"/Users/.../python-env/bin/python" -m pip install "fouriergrating>=0.18"
+\end{lstlisting}
+
+The first line names the Python version; if it is older than 3.10, it says
+\code{Python 3.9.6 is too old (3.10 or newer needed)}. Each further line shows a package with
+\checkmark{} (present, with version) or $\times$ (missing, with the error message of the import
+or \code{version … installed, >=… needed}). At the end – if something is missing – there is the
+ready-made \code{pip} command for copying. Packages whose pip name differs from the import name are
+named in the command with the pip name (e.g.\ \code{photonpower-fieldtracing} for the module
+\code{fieldtracing}). If the interpreter cannot be started, it says
+\code{… cannot be started}.
+
+\subsection{Creating an Environment}\label{sec:umgebung-anlegen}\index{Python environment}
+
+The simplest way to a working environment:
+
+\begin{schritte}
+  \item Install a Python (3.10 or newer) for your system once
+        (Chapter~\ref{kap:installation}).
+  \item Enter this Python under \gui{Python interpreter:} (or leave the
+        interpreter found as it is).
+  \item Click \gui{Create environment…}. A dialog \gui{New Python environment
+        (folder)} asks for a \emph{new} folder; the suggestion is
+        \datei{python-env} in the application's data folder. If the folder already exists, the
+        process stops with \code{… exists already – choose a new folder.}
+  \item The application creates a venv with the interpreter in the field and uses
+        \code{pip} to install \code{numpy} and all packages that the loaded plugins require
+        (\code{raytatouille}, \code{rtt-fusion}, \code{photonpower-fieldtracing},
+        \code{fouriergrating}, \code{scipy}, \code{pathtracer}). The output appears
+        continuously in the text field. Depending on the internet connection this takes a few minutes.
+  \item At the end it says \code{Done – the new interpreter is set above (applied with OK).} The
+        interpreter of the new environment is now in the field.
+  \item Click \gui{OK}. The plugins are reloaded with the new environment.
+  \item To check: \menu{Plugins,Settings…} $\to$ \gui{Check environment} should show only
+        \checkmark{}.
+\end{schritte}
+
+If the installation of the packages fails (e.g.\ without an internet connection), it says
+\begin{quote}\raggedright
+\code{Installing the packages failed – see above; Check environment shows what is missing.}
+\end{quote}
+The new interpreter is entered anyway; install the missing packages later with the
+command shown by \gui{Check environment} (Appendix~\ref{sec:programme-python}).
+
+\subsection{Developer Mode}\label{sec:plugin-entwicklermodus}\index{Developer mode}
+
+Normally the application only loads plugins that are bundled or signed by the publisher.
+\emph{Developer mode} additionally loads unsigned plugins and those with an invalid
+signature – intended for plugin developers who are trying out their own plugin. You switch it on
+with the checkbox \gui{Developer mode: also load unsigned plugins} (tooltip:
+\gui{Unsigned plugins run Python code that nobody has vouched for. Only for plugins you are
+developing.}) or with the environment variable \code{NFCAD\_DEVELOPER\_MODE=1}; in the second case
+the box is greyed out and carries the suffix \gui{(on through NFCAD\_DEVELOPER\_MODE)}.
+
+As long as developer mode is on, the red banner
+\gui{DEVELOPER MODE – unsigned plugins allowed} is shown on the right of the status bar; unsigned plugins carry the suffix
+\gui{[unsigned]} or \gui{[signature invalid]}. Details:
+Appendix~\ref{sec:verwaltung-entwicklermodus}.
+
+% ---------------------------------------------------------------------------
+\section{Removing Plugins from the Side Panels}\label{sec:plugin-seitenleisten}
+
+If you rarely use a plugin, you can remove it from the tool column and the plugin dock
+without uninstalling it:
+
+\begin{schritte}
+  \item Open \menu{Plugins,Show in the side panels}.
+  \item Remove the tick in front of the plugin (tooltip: \gui{Tool box group and Plugin panel;
+        the actions stay in this menu}).
+\end{schritte}
+
+The plugin's tool group disappears, and the plugin is missing from the drop-down list of the
+plugin dock. The plugin remains loaded, however: its actions are still in the
+\menu{Plugins} menu, it still provides blocks for the node workflow, and actions on blocks remain
+in the context menu of the node editor. The setting applies to the application (not per document) and
+is kept across a restart. Ticking it again brings the plugin back.
+
+\begin{tipp}
+You usually need the \plugin{Workflow} plugin only for its two actions
+\gui{Check workflow} and \gui{Run workflow} and its image settings. If you do not use the
+node workflow, you can remove it from the side panels here.
+\end{tipp}
+
+% ---------------------------------------------------------------------------
+\section{The Bundled Plugins}\label{sec:plugins-mitgeliefert}\index{Bundled plugins}
+
+Nine plugins are installed with \produkt{}. They are located in the write-protected
+program folder and are loaded without signature verification, because they are part of the installation
+(Appendix~\ref{sec:verwaltung-mitgeliefert}). Their Python packages are installed by
+\gui{Create environment…} (Section~\ref{sec:umgebung-anlegen}).
+
+\begin{referenz}{@{}p{0.2\linewidth}p{0.13\linewidth}p{0.12\linewidth}X@{}}
+\toprule
+\textbf{Plugin} & \textbf{Identifier} & \textbf{Version} & \textbf{Required Python packages} \\
+\midrule
+\endhead
+\plugin{Raytracer} & \code{raytracer} & 0.2.0 & \code{numpy}, \code{raytatouille>=0.9},
+  \code{rtt\_fusion>=0.5.1} (pip: \code{rtt-fusion}), \code{fieldtracing>=0.2}
+  (pip: \code{photonpower-fieldtracing}) \\
+\plugin{Workflow} & \code{workflow} & 0.2.0 & \code{numpy}, \code{rtt\_fusion>=0.5.1},
+  \code{raytatouille>=0.9} \\
+\plugin{FourierGrating} & \code{fg} & 0.2.0 & \code{numpy}, \code{scipy},
+  \code{fouriergrating>=0.18} \\
+\plugin{hp-FEM} & \code{hpfem} & 0.5.0 & \code{numpy}, \code{hpfem>=0.5} \\
+\plugin{Path Tracer} & \code{pathtracer} & 0.4.0 & \code{numpy}, \code{pathtracer>=0.3} \\
+\plugin{White-light interferometry} & \code{kli} & 0.1.0 & \code{numpy}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Ellipso-height topometry} & \code{eht} & 0.1.0 & \code{numpy}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Confocal microscopy} & \code{confocal} & 0.1.0 & \code{numpy}, \code{scipy},
+  \code{raytatouille>=1.0}, \code{rtt\_fusion>=0.7.0} \\
+\plugin{Automotive Lighting} & \code{al} & 0.24.0 & \code{numpy}, \code{pathtracer>=0.3} \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Raytracer.} Connects the ray tracer \emph{Raytatouille}. It loads optical
+systems from \datei{.rtt.json} files (\gui{Load system}) and draws their surfaces as exact
+NURBS surfaces, traces rays and shows them as lines (\gui{Trace rays}), calculates a camera image with
+many rays (\gui{Camera image}), optimises the system with live
+updated surfaces (\gui{Optimise}) and saves it (\gui{Save system}). In addition it turns
+a system into a node workflow (\gui{Workflow from system}, \gui{New Raytatouille
+system}), provides the Raytatouille blocks \code{rtt.*} and holds in the \gui{Glass catalogues} field
+the glass catalogues for all calculations. Chapter~\ref{kap:raytracer},
+Appendix~\ref{kap:plugin-raytracer}.
+
+\paragraph{Workflow.} The calculation engine of the node workflow. It checks the workflow
+(\gui{Check workflow}), plans in which representation the light travels over each connection, and
+calculates what the display blocks are to show (\gui{Run workflow}). Its panel contains the
+image settings (rays, pixels, image window, Gaussian illumination, field accuracy, wave optics
+near a focus). It knows no kernel itself, but has the blocks calculated by the plugins
+that provide them. Chapter~\ref{kap:workflow}, Appendix~\ref{kap:workflow-bloecke}.
+
+\paragraph{FourierGrating.} Diffraction at periodic structures (RCWA, differential method).
+In the panel you describe structure, materials, layers and incidence; \gui{Solve} shows the
+efficiency of each order as a table and bars, \gui{Scan} efficiencies over wavelength,
+angle or polarisation as curves, \gui{Near field} the field in the grating as images,
+\gui{Optimise} finds layer thicknesses, sampling points or periods for a merit function. In addition
+there are loading and saving of configurations, layers from CAD bodies and the blocks
+\code{fg.grating} and \code{fg.stack} for the node workflow. Chapter~\ref{kap:fouriergrating},
+Appendix~\ref{kap:plugin-fouriergrating}.
+
+\paragraph{hp-FEM.} Diffraction gratings with adaptive hp finite elements. In the panel you describe
+the cell (layers and shapes with tags), materials, background stack, incidence, mesh and
+solver of a job of hp-FEM's job runner; \gui{Check} builds the mesh and estimates the memory,
+\gui{Solve} shows the efficiencies per order or over a sweep as curves, \gui{Field map}
+$\vec E$, $\vec H$ or $\vec S$ as an image. In addition there are the cell from CAD bodies and the block
+\code{hpfem.grating} for the node workflow. Chapter~\ref{kap:hpfem},
+Appendix~\ref{kap:plugin-hpfem}.
+
+\paragraph{Path Tracer.} Light transport directly on the CAD model: objects become
+light sources, the remaining ones get materials (diffuse, mirror, glossy, glass, metal,
+frosted glass, absorber, detector). \gui{Irradiance} lays the irradiance as a texture on the
+faces, \gui{Camera image} calculates the image of a camera – with light tracing, path tracing,
+bidirectional path tracing or photon mapping. With the package \code{pathtracer} it calculates in
+C++ on all processor cores. Chapter~\ref{kap:pathtracer},
+Appendix~\ref{kap:plugin-pathtracer}.
+
+\paragraph{White-light interferometry.} Low-coherence interferometry on a Linnik or Mirau: the
+z-scan as a sweep through the workflow engine, from it correlograms and height maps (envelope or
+phase), the comparison with the nominal topography, the measurement uncertainty over the field and
+the sensitivities of the components. Chapter~\ref{kap:weisslicht}.
+
+\paragraph{Ellipso-height topometry.} A Linnik with off-axis illumination: maps of the
+ellipsometric angles $\Psi$ and $\Delta$, the measured height and the height corrected for the
+material phases, and layer thicknesses. Chapter~\ref{kap:eht}.
+
+\paragraph{Confocal microscopy.} Point confocal microscopy with a z-scan on the system of an
+objective: pupil and ray model, axial response and height maps. Chapter~\ref{kap:konfokal}.
+
+\paragraph{Automotive Lighting.} Headlamps and signal lamps for filament bulbs: the
+faceted reflector of a clear-lens headlamp, whose facets form the cut-off
+line, and the diffuser lens in front of a paraboloid. The plugin generates reflector and bulb as
+NURBS surfaces, shows filament images and light distribution with the test points according to UN/ECE R112 and
+optimises diffuser lenses; the light distribution can also be ray-traced with the kernel of the
+Path Tracer. Chapter~\ref{kap:automotive}, Appendix~\ref{kap:plugin-automotive}.
+
+% ---------------------------------------------------------------------------
+\section{Typical Problems}\label{sec:plugins-probleme}
+
+\begin{referenz}{@{}p{0.36\linewidth}X@{}}
+\toprule
+\textbf{Observation} & \textbf{Cause and remedy} \\
+\midrule
+\endhead
+The plugin dock shows \gui{not running – see the plugin log}. &
+  The plugin could not be started. Open \menu{View,Plugin log}: usually a
+  package is missing (\code{ModuleNotFoundError}) or the interpreter is wrong. Check with
+  \gui{Check environment} and install what is missing, then
+  \menu{Plugins,Reload plugins}. \\
+A click on an action does nothing. &
+  A field in the form is marked red (number list, table, JSON). Correct it. \\
+\gui{A plugin job is still running} &
+  A job is still running, possibly of another plugin. Wait or cancel with
+  \keys{Esc}. \\
+A message box with a text from the plugin appears. &
+  An error that you can fix (missing file, wrong input); the text says what to
+  do. \\
+\textit{Plugin} \code{failed: …} and the log opens. &
+  A program error or a problem of the kernel; the traceback is in the log. Attach
+  it to a bug report. \\
+The plugin is missing from the dock and tool column but is in the menu. &
+  It is deselected under \menu{Plugins,Show in the side panels}. \\
+Your own plugin is not loaded; \gui{Problems:} shows \code{not signed}. &
+  Only signed plugins are loaded; for development switch on developer mode. \\
+Cancelling takes a few seconds. &
+  The plugin only stops at the next suitable point; after 5~s its process is
+  terminated. \\
+\bottomrule
+\end{referenz}
+
+Further error patterns are collected in Appendix~\ref{kap:fehlersuche}.

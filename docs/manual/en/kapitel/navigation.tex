@@ -1,0 +1,396 @@
+\chapter{Navigating, selecting, showing and hiding}\label{kap:navigation}
+\index{Navigation}
+
+This chapter describes how to move around in the four views, how to select objects and
+sub-objects and how to hide objects temporarily. You need these skills
+in all your work; it is worth trying them out on an example model:
+to do so, open \datei{examples/demo-parts.step} (\autoref{sec:beispiele}).
+
+\section{The active view}\label{sec:aktive-ansicht}
+
+Every mouse action acts in the view in which it takes place. A click (with any
+mouse button) also makes a view the \emph{active view}: it gets a
+highlighted frame, and the status bar shows \enquote{Active view: \dots}. The following act
+on the active view:
+
+\begin{itemize}
+  \item the display modes from the toolbar and the menu \menu{View},
+  \item \gui{Zoom extents} and \gui{Zoom selected} (button, menu and key sequence),
+  \item maximising with the \keys{Space} key.
+\end{itemize}
+
+With the \keys{Shift} key held down, the toolbar buttons act on all
+four views instead.
+
+\section{Rotating, panning, zooming}\label{sec:orbit-pan-zoom}
+\index{Orbit}\index{Pan}\index{Zoom}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{5.2cm}X}
+\toprule
+\textbf{Action} & \textbf{Mouse / keys} & \textbf{Notes} \\
+\midrule
+\endhead
+Rotate (orbit) & \maus{right-drag} or \keys{Alt}+\maus{left-drag} & only in the
+  perspective view; in the other views these gestures pan. \\
+Pan & \maus{middle-drag}, \keys{Shift}+\maus{right-drag} & in
+  all views; in the parallel views also \maus{right-drag} and
+  \keys{Alt}+\maus{left-drag}. \\
+Zoom at the cursor & \maus{mouse wheel} & The point under the mouse pointer stays fixed. One notch
+  changes the scale by about \SI{15}{\percent}. \\
+Show all (zoom extents) & \keys{Z}, then \keys{E}; \maus{double-click with the middle
+  button}; button \gui{Zoom extents} & The double-click acts on the view clicked, the key and
+  button on the active one; \keys{Shift}+button on all. Shown are all visible objects and
+  the drawings that represent parameters (the camera of the Path Tracer), but not rays. \\
+Show selection (zoom selected) & \keys{Z}, then \keys{S}; button \gui{Zoom selected} & without a
+  selection like zoom extents. \\
+Maximise / restore & \keys{Space} & active view. \\
+End / repeat command & \maus{right-click without dragging} & like \keys{Enter}: ends the
+  running command; without a running command it starts the last one again. Only dragging rotates
+  or pans. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Rotating.} Rotation works like a turntable: dragging sideways rotates about the
+vertical $Z$ axis, dragging up or down tilts the viewing direction. The camera never
+tilts over the pole, so that $Z$ always points up. The centre of rotation is the centre of the view;
+so first pan the model so that the part of interest lies in the centre,
+or use \gui{Zoom selected}, which moves the selection to the centre.
+
+\paragraph{Panning.} The model follows the mouse pointer exactly, regardless of the zoom. While
+dragging, the mouse pointer shows a closed hand.
+
+\paragraph{Zooming.} The mouse wheel zooms in or out about the point under the
+mouse pointer. So point at the detail you want to enlarge and turn the
+wheel.
+
+\begin{tipp}
+If you work a lot with the mouse: \maus{middle button} for panning, \maus{right button}
+for rotating, \maus{mouse wheel} for zooming, \maus{double-click middle button} for everything. With a
+Mac trackpad the gestures of the next section are more convenient.
+\end{tipp}
+
+\subsection{Trackpad}\label{sec:trackpad}
+\index{Trackpad}
+
+On the Mac the program understands the usual trackpad gestures:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{6.0cm}X}
+\toprule
+\textbf{Gesture} & \textbf{Effect} \\
+\midrule
+\endhead
+swipe with two fingers & pan \\
+spread or pinch two fingers & zoom at the cursor \\
+\keys{Cmd} + swipe with two fingers & zoom at the cursor \\
+double-tap with two fingers & show all (zoom extents) \\
+\keys{Alt} + click and drag & rotate (perspective view) \\
+\keys{Shift} + secondary click and drag & pan \\
+\bottomrule
+\end{referenz}
+
+On Windows and Linux the behaviour of a touchpad depends on the driver: if it reports
+two-finger swiping as a gesture, it pans the view as on the Mac, otherwise it zooms
+like a mouse wheel; with \keys{Ctrl} it always zooms.
+
+\subsection{Show all: zoom extents}\label{sec:zoom-extents}
+\index{Zoom extents}
+
+\gui{Zoom extents} sets the zoom so that all visible objects fit into the view;
+hidden ones do not count. If nothing is visible, the view shows an area of
+about $\pm\SI{10}{mm}$ around the origin. After
+opening a file and after the end of a plugin calculation that filled an empty document,
+the program performs \gui{Zoom extents} in all views by itself.
+
+\gui{Zoom selected} does the same for the selection -- whole objects, but also individual faces,
+edges or vertices (\autoref{sec:teilobjekte}). For a single point or a very
+small element, the view shows a surrounding area of about \SI{2}{\percent} of the model size around
+the element. Without a selection, \gui{Zoom selected} acts like \gui{Zoom extents}.
+
+\begin{hinweis}
+The key sequences \keys{Z}, \keys{E} and \keys{Z}, \keys{S} are pressed one after the other, not
+at the same time: first release \keys{Z}, then press \keys{E} or \keys{S}.
+\end{hinweis}
+
+\subsection{Maximising a view}\label{sec:maximieren}
+\index{Maximise}
+
+The \keys{Space} key enlarges the active view to the whole area of the four views;
+a second press restores the $2 \times 2$ grid. The entry
+\gui{Maximize / restore (Space)} in the view menu does the same. So first click in the view
+you want to see large, and then press the \keys{Space} key.
+
+\subsection{The view menu}\label{sec:ansichtsmenue}
+\index{View menu}
+
+A click with the left mouse button on the header line of a view (\enquote{Front (XZ)
+$\cdot$ Shaded $\blacktriangledown$}) opens its view menu:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.8cm}X}
+\toprule
+\textbf{Entry} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Front (XZ)}, \gui{Left (YZ)}, \gui{Top (XY)}, \gui{Perspective} & Turns this
+  view into the chosen standard view, with its viewing direction, projection and
+  construction plane. The current one is ticked. The zoom is reset to the surroundings of the
+  origin; choose \gui{Zoom extents} afterwards. \\
+\gui{Perspective projection} & Switches between perspective projection (ticked) and
+  parallel projection. This way, for example, the perspective view can be shown in parallel
+  projection to compare dimensions without distortion. The header line shows the deviation from the
+  default as \enquote{(parallel)} or \enquote{(perspective)}. \\
+\gui{Zoom extents} & whole model in this view. \\
+\gui{Zoom selected} & selection in this view. \\
+\gui{Maximize / restore (Space)} & maximise this view or return to the grid. \\
+\bottomrule
+\end{referenz}
+
+\begin{hinweis}
+Rotation is possible only in a view of type \gui{Perspective} -- even when it is
+switched to parallel projection. A view \gui{Front}, \gui{Left} or \gui{Top}
+keeps its viewing direction even with perspective projection. If you need two freely rotatable
+views, set a second view to \gui{Perspective}.
+\end{hinweis}
+
+\section{The construction plane}\label{sec:konstruktionsebene}
+\index{Construction plane}
+
+Each view has a \emph{construction plane}: the plane in which points lie that you
+set with the mouse without snapping, and to which inputs such as \code{x,y} or angles refer.
+It always passes through the origin:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.6cm}X}
+\toprule
+\textbf{View} & \textbf{Plane} & \textbf{Axes of the plane (right / up)} \\
+\midrule
+\endhead
+\gui{Front} & $XZ$ & $X$ / $Z$ \\
+\gui{Left} & $YZ$ & $-Y$ / $Z$ \\
+\gui{Top} & $XY$ & $X$ / $Y$ \\
+\gui{Perspective} & $XY$ & $X$ / $Y$ \\
+\bottomrule
+\end{referenz}
+
+The construction plane is shown as a grid. Its line spacing is a power of ten
+(\dots, \SI{0.1}{mm}, \SI{1}{mm}, \SI{10}{mm}, \dots), namely the smallest at which the
+lines are still at least about 12 pixels apart; every tenth line is stronger.
+When zooming, the spacing therefore changes in steps of ten. The two axes of the plane are
+highlighted in colour in the grid (X red, Y green, Z blue).
+
+The coordinates in the status bar show the point of the construction plane under the
+mouse pointer -- in the view over which the pointer currently is. If the cursor snaps to
+a snap point, they show its spatial coordinates. Which view is used for drawing
+and how points can be brought to other heights is described in
+\autoref{kap:modellieren}.
+
+\begin{tipp}
+A point in the perspective view without snapping always lies in the plane $Z=0$. To
+draw at a different height, use snapping to existing geometry, type in the
+coordinates, or draw in the view \gui{Front} or \gui{Left}.
+\end{tipp}
+
+\section{Selecting}\label{sec:auswahl}
+\index{Selection}
+
+Most work steps act on the \emph{selection}: deleting, transforming,
+grouping, hiding, exporting, many commands and many plugin actions. Selected
+objects are shown in yellow; the dock \gui{Properties} shows their properties, and in the
+model tree their rows are highlighted.
+
+\subsection{With the mouse}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.2cm}X}
+\toprule
+\textbf{Action} & \textbf{Effect} \\
+\midrule
+\endhead
+\maus{Click} on an object & selects it; the previous selection is replaced. \\
+\maus{Click} on empty space & clears the selection. \\
+\keys{Shift}+\maus{click} & adds the object to the selection. \\
+\keys{Ctrl}+\maus{click} & removes the object from the selection. \\
+\keys{Ctrl+Shift}+\maus{click} & selects or deselects a single face, edge or
+  vertex (sub-object, \autoref{sec:teilobjekte}). \\
+\maus{left-drag} to the right & window selection: all objects lying entirely within the rectangle
+  (\autoref{sec:rechteckauswahl}). \\
+\maus{left-drag} to the left & crossing: all objects lying within the rectangle or
+  touching it. \\
+\bottomrule
+\end{referenz}
+
+On the Mac, \keys{Ctrl} stands for \keys{Cmd} (\autoref{sec:schreibweisen}).
+
+\paragraph{Pick tolerance.} Curves, edges and points are hit if the
+mouse pointer is at most 6 pixels away. If several elements lie under the pointer,
+points take precedence over curves and edges, and these over faces. In the representations
+\gui{Surfaces} and \gui{Shaded}, curves lying behind faces cannot be
+selected; switch to \gui{Wireframe} for that. In the mode \gui{Wireframe} you select a
+face by clicking one of its isolines.
+
+\paragraph{Click or rectangle?} If you move the mouse more than 4 pixels with the left button
+held down, the click becomes a selection rectangle. A slightly shaky click therefore remains
+a click.
+
+\paragraph{During a command.} If a command is waiting for a point (the mouse pointer is then
+a crosshair), a left-click sets a point and selects nothing. Therefore select
+the objects a command is to act on \emph{before} you start it.
+
+\subsection{Via menu and keyboard}
+
+\begin{itemize}
+  \item \menu{Edit,Select All} (\keys{Ctrl+A}) selects all visible objects.
+    Hidden objects remain unselected.
+  \item \menu{Edit,Select None / Cancel} (\keys{Esc}) clears the selection -- but only if
+    no command and no plugin calculation is running; otherwise \keys{Esc} first cancels that.
+  \item In the model tree (dock \gui{Model}), a click on a row selects the object, a
+    click on a group all objects in it, including those in subgroups. \keys{Shift}- and
+    \keys{Ctrl}-click extend the highlighting in the tree as in a file list
+    (\autoref{sec:modellbaum}).
+\end{itemize}
+
+\subsection{Sub-objects: faces, edges, vertices}\label{sec:teilobjekte}
+\index{Sub-object}
+
+A shell (\gui{Shell}) consists of faces that meet at edges, and vertices
+where edges end. These sub-objects can be selected individually, for example to examine the face
+of a lens, to measure an edge or to give a plugin a particular
+face.
+
+\begin{schritte}
+  \item Hold down \keys{Ctrl+Shift} and move the mouse pointer over the object.
+    Instead of the whole object, the face, edge or vertex under the
+    pointer now lights up in cyan; the status bar names it, e.\,g.\ \enquote{part\_1\_2 $\cdot$ Shell
+    $\cdot$ edge 7}.
+  \item Click. The sub-object turns yellow and is selected. A further
+    \keys{Ctrl+Shift}-click on another sub-object adds it, a
+    \keys{Ctrl+Shift}-click on a selected one removes it again.
+  \item With exactly one sub-object selected, the dock \gui{Properties} shows its
+    properties: for a face degree, control net, knots, trimming, holes and
+    area, for an edge its curve data, length and how many faces it
+    borders, for a vertex its position (\autoref{sec:eigenschaften}).
+\end{schritte}
+
+The numbers (\enquote{face 3}, \enquote{edge 7}, \enquote{vertex 2}) count the sub-objects
+within the shell starting from zero.
+
+\begin{hinweis}
+Sub-objects cannot be deleted or moved on their own; \gui{Delete} then reports
+\enquote{Faces, edges and vertices cannot be deleted on their own}. Commands that expect whole objects
+skip selected sub-objects. \gui{Zoom selected}, on the other hand, takes them into account.
+The selection rectangle always selects whole objects.
+\end{hinweis}
+
+\subsection{Rectangle selection: window and crossing}\label{sec:rechteckauswahl}
+\index{Rectangle selection}\index{Window selection}\index{Crossing}
+
+Drag a rectangle with the left mouse button. The direction decides what is
+selected:
+
+\begin{description}
+  \item[From left to right -- window.] The frame is solid and blue. Only objects
+    lying \emph{completely} within the rectangle are selected.
+  \item[From right to left -- crossing.] The frame is dashed and green. All objects
+    lying within the rectangle \emph{or} touching it are selected.
+\end{description}
+
+Whether you drag upwards or downwards does not matter. The modifier keys act as with a
+click: without a modifier the rectangle replaces the selection, with \keys{Shift} it adds, with
+\keys{Ctrl} it removes.
+
+\begin{tipp}
+To pick an inner part out of a dense assembly, drag a window (left
+to right) tightly around the part: the surrounding parts extend beyond the rectangle and are
+not selected. To quickly capture everything in an area, on the other hand, use crossing (right
+to left).
+\end{tipp}
+
+\subsection{Highlighting}\label{sec:hervorhebung}
+\index{Highlighting}
+
+\begin{itemize}
+  \item \textbf{Cyan}: the object under the mouse pointer -- it would be selected with a click.
+    With \keys{Ctrl+Shift} held down, the sub-object under the pointer. At the same time
+    the status bar gives the name and kind of the object (\enquote{Entity 12 $\cdot$ Curve} if it has no
+    name).
+  \item \textbf{Yellow}: selected objects and sub-objects. Faces are tinted
+    yellowish, edges and curves are drawn completely in yellow.
+\end{itemize}
+
+So the cyan preview shows before the click what the click will do -- pay attention to it
+with closely spaced edges before you click.
+
+\section{Showing and hiding}\label{sec:ausblenden}
+\index{Hiding}\index{Hide}\index{Isolate}
+
+Hidden objects are invisible and can be neither selected nor snapped to. They
+remain in the document, however, and are saved with it. This is handy for getting at
+inner parts of an assembly or for clearing auxiliary geometry out of the way.
+
+Visibility is switched in three places; an object is visible only if all three
+allow it:
+
+\begin{enumerate}
+  \item on the \textbf{object} itself -- with \gui{Hide}, \gui{Isolate} or the check box
+    in its row in the model tree,
+  \item on every \textbf{group} it belongs to -- check box of the group in the
+    model tree (\autoref{sec:gruppen}),
+  \item on its \textbf{layer} -- check box in the dock \gui{Layers}
+    (\autoref{sec:ebenen}).
+\end{enumerate}
+
+The commands for this are in the menu \menu{Edit}, in the toolbar and in the context menu of the
+model tree:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{1.8cm}X}
+\toprule
+\textbf{Command} & \textbf{Key} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Hide} & \keys{H} & Hides the selected objects and clears their selection. The
+  status bar reports \enquote{\textit{n} object(s) hidden -- Unhide (Shift+H) shows them
+  again}; without a selection \gui{Hide} (menu, button) reports \enquote{Hide: select objects first}.
+  The key \keys{H} in a view hides only with a selection; without a selection it is written into the
+  command line. \\
+\gui{Isolate selected} (model tree: \gui{Isolate}) & -- & Hides all \emph{other} objects
+  and shows the selected ones. All groups are switched on, so that the way to the
+  isolated objects is clear; the layers stay as they are. \\
+\gui{Unhide} & \keys{Shift+H} & Shows all objects again that were hidden individually
+  (by \gui{Hide}, \gui{Isolate} or their check box). Groups and layers keep
+  their switches. Message \enquote{\textit{n} object(s) shown again} or \enquote{Unhide: no
+  hidden objects}. \\
+\gui{Show all} & -- & Switches everything on: all objects, all groups and all layers. \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Why does Hide clear the selection?} So that nothing invisible remains selected: a
+subsequent \gui{Delete} or \gui{Move} would otherwise act on objects you cannot
+see.
+
+\paragraph{Example: getting at an inner part.}
+\begin{schritte}
+  \item Select the parts that are in the way (click, \keys{Shift}+click or
+    crossing rectangle).
+  \item Press \keys{H}. The parts disappear.
+  \item Work on the inner part.
+  \item Press \keys{Shift+H}. The parts are back.
+\end{schritte}
+
+\paragraph{Example: looking at only one part.}
+\begin{schritte}
+  \item Select the part.
+  \item \menu{Edit,Isolate selected}. Everything else disappears.
+  \item \keys{Z}, \keys{E} -- the view now shows the part large.
+  \item \keys{Shift+H} brings back the other parts.
+\end{schritte}
+
+\begin{hinweis}
+\gui{Unhide} and the check box in the model tree act on the same property of the
+object. If an object is invisible despite \gui{Unhide}, its group or its layer is
+switched off -- check the check boxes in \gui{Model} and \gui{Layers}, or choose
+\gui{Show all}.
+\end{hinweis}
+
+\begin{warnung}
+Showing and hiding is not an editing step: it cannot be undone with \gui{Undo}
+and does not mark the document as modified. The state is, however, saved with the
+next save. Hidden objects are not written when exporting without a selection
+(\autoref{sec:step-export}).
+\end{warnung}

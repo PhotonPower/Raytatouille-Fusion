@@ -1,0 +1,687 @@
+\chapter{The main window}\label{kap:hauptfenster}
+\index{Main window}
+
+This chapter introduces all areas of the main window and describes every menu entry.
+How to move around in the views and select objects is covered in
+\autoref{kap:navigation}; drawing and modelling in \autoref{kap:modellieren}.
+
+\section{Overview}\label{sec:fenster-ueberblick}
+
+\abbildung[\linewidth]{main-window-shaded.png}{The main window with the example model
+\datei{demo-parts.step} in the representation \gui{Shaded}. On the left the tool column, in the
+middle the four views, at the top the toolbar, on the right the docks \gui{Properties} and
+\gui{Model}, at the bottom the command line and the status bar.}{fig:hauptfenster}
+
+The main window (\autoref{fig:hauptfenster}) consists of these areas:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.4cm}X}
+\toprule
+\textbf{Area} & \textbf{Position} & \textbf{Purpose} \\
+\midrule
+\endhead
+Menu bar & top & \menu{File}, \menu{Edit}, \menu{View}, \menu{Plugins}, \menu{Help}
+  (\autoref{sec:menues}); on the Mac in the menu bar at the top edge of the screen. \\
+Toolbar \gui{View} & top & display modes, zoom, hiding and showing
+  (\autoref{sec:werkzeugleiste}). \\
+Tool column \gui{Tools} & left & all commands in expandable groups, plus one
+  group per plugin (\autoref{sec:werkzeugspalte}). \\
+Four views & middle & Front, Top, Left and Perspective (\autoref{sec:ansichten}). \\
+Docks & right, bottom or floating & \gui{Properties}, \gui{Layers}, \gui{Model},
+  \gui{Results}, \gui{Plugin}, \gui{Plot}, \gui{Table}, \gui{Image}, \gui{Plugin log},
+  \gui{Node workflow} (\autoref{sec:docks}). \\
+Command line & bottom & typing commands and coordinates (\autoref{sec:befehlszeile}). \\
+Status bar & very bottom & messages, cursor coordinates, active view, progress of
+  calculations, \gui{Ortho} and snap switches (\autoref{sec:statusleiste}). \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Window title.} The title gives the file name of the document (\enquote{Untitled}
+for a new one) and the program name, e.\,g.\ \enquote{optik.rttf -- Raytatouille Fusion}.
+If the document has unsaved changes, an asterisk appears after the name (on the
+Mac a dot in the red close button).
+
+\paragraph{Remembering the layout.} The program saves the size and position of the window and
+the arrangement of all docks on quitting and restores them on the next start
+(\autoref{sec:einstellungen}).
+
+\section{The dark theme}\label{sec:design}
+\index{Dark theme}
+
+\produkt{} uses a dark theme regardless of the operating system setting:
+dark grey areas, light text and a blue highlight colour. On macOS this is the
+system's native dark appearance; on Windows and Linux it is the Qt style \enquote{Fusion}
+with a dark colour palette of its own, so that menus, dialogs and labels are easy to
+read as well. The views have a dark background; the perspective view is
+slightly lighter than the three parallel views.
+
+The colours in the model have a fixed meaning:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.2cm}X}
+\toprule
+\textbf{Colour} & \textbf{Meaning} \\
+\midrule
+\endhead
+Layer colour (default light grey) & normal objects; the colour comes from the layer or from
+  the object itself (\autoref{sec:ebenen}). \\
+Yellow & selected objects and sub-objects. \\
+Cyan & the object or sub-object under the mouse pointer (selection preview). \\
+Orange & rubber band: preview of what a running command will create. \\
+Green & snap symbol at the cursor (\autoref{kap:modellieren}). \\
+Red, green, blue & the axes X, Y and Z -- in the axis triad at the bottom left of each view and
+  as axes of the construction plane in the grid. \\
+Blue frame, solid / green frame, dashed & selection rectangle as window or
+  as crossing (\autoref{sec:rechteckauswahl}). \\
+\bottomrule
+\end{referenz}
+
+\section{The tool column}\label{sec:werkzeugspalte}
+\index{Tool column}
+
+The tool column on the left edge (dock \gui{Tools}) contains all drawing, modelling and
+analysis commands as buttons, arranged in groups. On first start it takes up about one tenth
+of the window width (at least 96 pixels); its width can be changed with the mouse at the
+border to the views. The buttons then arrange themselves in as many columns as fit.
+
+\paragraph{Expanding and collapsing groups.} Each group has a header line with an arrow and
+a name. A click on it collapses ($\triangleright$) or expands
+($\triangledown$) the group. Any number of groups can be open at the same time; the program
+remembers which ones are open. Initially \gui{Draw} and \gui{Curves} as well as the groups of the
+plugins are expanded, all others collapsed.
+
+\paragraph{Tooltips.} If you hold the mouse pointer over a button, a tooltip appears with the
+full name of the command and below it the alias you can type, e.\,g.\
+\enquote{Line} and \enquote{Type: l + Enter}; the status bar shows the name as well. The
+buttons currently carry short text abbreviations instead of icons (\gui{Pt} for Point, \gui{Ln} for Line
+\dots).
+
+The alias is not a keyboard shortcut: type \code{l} in a view and press
+\keys{Enter} -- the letter ends up in the command line, and only \keys{Enter} starts the command.
+Every command has such an alias (\autoref{kap:befehle}). Only
+\gui{Delete} has a real keyboard shortcut (\keys{Del}); its tooltip gives it in parentheses.
+
+\paragraph{Starting a command.} A click on a button starts the command. The command line
+then shows which input is expected (\autoref{sec:befehlszeile}). A running command is
+replaced by a new one.
+
+The fixed groups and their commands (details on each command in
+\autoref{kap:modellieren} and \autoref{kap:befehle}):
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.2cm}X}
+\toprule
+\textbf{Group} & \textbf{Commands (button label: name; in parentheses what the tooltip
+  recommends typing)} \\
+\midrule
+\endhead
+\gui{Draw} & Pt: Point (\code{pt}), Ln: Line (\code{l}), PL: Polyline (\code{pl}), Rec:
+  Rectangle (\code{rec}), Pol: Polygon (\code{pol}) \\
+\gui{Curves} & Ci: Circle (centre, radius) (\code{c}), C3: Circle (3 points) (\code{c3}), Arc:
+  Arc (\code{a}), Hx: Helix (\code{h}), Sp: Interpolated spline (\code{sp}), Off: Offset curve
+  (\code{offset}), Fil: Fillet curves (\code{fillet}) \\
+\gui{Surfaces} & Pln: Plane (\code{plane}), Ext: Extrude (\code{ext}), Rev: Revolve
+  (\code{rev}), Lft: Loft (\code{loft}), Sw1: Sweep 1 rail (\code{sweep1}), Sw2: Sweep 2 rails
+  (\code{sweep2}), Cns: Coons patch (\code{coons}), Gor: Gordon surface (\code{gordon}), OfS:
+  Offset surface (\code{offsetsrf}), FiS: Fillet surfaces (\code{filletsrf}), ChS: Chamfer surfaces
+  (\code{chamfersrf}), Cap: Cap planar
+  holes (\code{cap}) \\
+\gui{Solids} & Box (\code{b}), Sph: Sphere (\code{sph}), Cyl: Cylinder (\code{cyl}), Con: Cone
+  (\code{cone}), Tor: Torus (\code{tor}), $\cup$: Boolean union (\code{bu}), $-$: Boolean
+  difference (\code{bd}), $\cap$: Boolean intersection (\code{bi}) \\
+\gui{Transform} & Mv: Move (\code{m}), Cp: Copy (\code{co}), Rot: Rotate (\code{ro}), Scl:
+  Scale (\code{sc}), Mir: Mirror (\code{mi}), ArL: Linear array (\code{array}), ArG: Grid
+  array (\code{array\_grid}), ArP: Polar array (\code{arraypolar}) \\
+\gui{Edit} & Trm: Trim (\code{tr}), Spl: Split (\code{split}), Jn: Join (\code{j}), Exp:
+  Explode (\code{x}), Del: Delete (keyboard shortcut \keys{Del}) \\
+\gui{Analyze} & Dst: Distance (\code{di}), Ang: Angle (\code{ang}), Crv: Curvature
+  (\code{curv}), Are: Area (\code{area}), Vol: Volume / mass properties (\code{volume}), Int:
+  Intersection check (\code{intersect}), ACe: Area centroid, GCo: Continuity (\code{gcon}), Zeb:
+  Zebra, EMp: Environment map, CAn: Curvature analysis, Dft: Draft angle analysis, AOf: Analysis
+  off, Chk: Check, SBO: Select bad objects \\
+\gui{Dimensions} & DLi: Linear (\code{dim}), DAl: Aligned, DAn: Angle, DRa: Radius, DDi:
+  Diameter, DAr: Arc length, DOr: Ordinate, Ldr: Leader, DTx: Dimension text \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Plugin groups.} Below the fixed groups there follows, for each loaded plugin, a
+group with its name whose buttons start the plugin's actions. The buttons carry the
+first three letters of the action; the tooltip gives the full name. The same actions
+are available in the plugin's submenu in the menu \menu{Plugins} and as buttons in the dock \gui{Plugin}.
+With \menu{Plugins,Show in the side panels} the group of a plugin can be hidden
+(\autoref{sec:menu-plugins}).
+
+\paragraph{Closing, moving and restoring the column.} The tool column is a dock: it
+can be dragged by its title bar to the right edge of the window or hidden with the close
+button. \menu{View,Tools} brings it back.
+
+\section{The four views}\label{sec:ansichten}
+\index{View}
+
+Four views in a $2 \times 2$ grid share the middle of the window:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.3cm}X}
+\toprule
+\textbf{View} & \textbf{Position} & \textbf{Viewing direction} & \textbf{Screen right / up;
+  projection} \\
+\midrule
+\endhead
+\gui{Front (XZ)} & top left & along $+Y$ & $X$ / $Z$; parallel \\
+\gui{Top (XY)} & top right & along $-Z$ (from above) & $X$ / $Y$; parallel \\
+\gui{Left (YZ)} & bottom left & along $+X$ (from the $-X$ side) & $-Y$ / $Z$; parallel \\
+\gui{Perspective} & bottom right & obliquely from front right above, from the direction $(+X, -Y, +Z)$ &
+  $Z$ points up; perspective \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Header line.} At the top left of each view is its title, e.\,g.\ \enquote{Top
+(XY) $\cdot$ Shaded $\blacktriangledown$}: the name of the view, the display mode and an
+arrow. If the projection differs from the default of the view, \enquote{(parallel)}
+or \enquote{(perspective)} follows. A click on the header line opens the view menu
+(\autoref{sec:ansichtsmenue}): another standard view, switching the projection, zoom and
+maximising.
+
+\paragraph{Axis triad and grid.} At the bottom left each view shows an axis triad with the
+axes X (red), Y (green) and Z (blue). In the background lies the grid of the
+construction plane, whose line spacing adapts to the zoom
+(\autoref{sec:konstruktionsebene}).
+
+\paragraph{Active view.} The view clicked last is \emph{active}; it has a
+highlighted frame, and the status bar names it (\enquote{Active view: Perspective}).
+Display mode, zoom and maximising from the toolbar and menu act on the active
+view. At start the perspective view is active.
+
+\paragraph{Size of the views.} The dividing lines between the views can be moved with the
+mouse; the vertical dividing line stays the same in both rows.
+\keys{Space} enlarges the active view to the whole area and restores the grid on the
+next press (\autoref{sec:maximieren}).
+
+\paragraph{Colour legend.} If results display values in colour -- a field on a face or
+rays coloured by a quantity --, a colour legend appears in the views with the
+name of the result, the colour map, the value range and the unit. It applies to the
+first visible result of this kind.
+
+\subsection{Display modes}\label{sec:darstellungsmodi}
+\index{Display mode}
+
+Each view has its own display mode:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.2cm}X}
+\toprule
+\textbf{Mode} & \textbf{Representation} \\
+\midrule
+\endhead
+\gui{Wireframe} & Wireframe model: curves, edges and isolines of the surfaces, no filled
+  faces. Everything is visible, including what lies behind. Faces are selected via their
+  isolines. \\
+\gui{Surfaces} & Faces in their colour without lighting, with edges. Hidden curves and
+  edges are not visible and cannot be selected. \\
+\gui{Shaded} & Lit faces (two lights at the viewer, back faces darker) with
+  edges. Best for the spatial impression. \\
+\bottomrule
+\end{referenz}
+
+\abbildung[0.9\linewidth]{main-window-wireframe.png}{The same model as in
+\autoref{fig:hauptfenster} in the representation \gui{Wireframe}: edges and isolines, no
+faces.}{fig:wireframe}
+
+Switching: click \gui{Wireframe}, \gui{Surfaces} or \gui{Shaded} in the toolbar
+or in the menu \menu{View}. This acts on the active view; clicked with the \keys{Shift} key
+held down, on all four views. The mode of the active view is shown pressed in the
+toolbar. At start all views are in the mode \gui{Shaded}; with the option
+\code{-{}-display-mode} a different start mode can be chosen (\autoref{sec:kommandozeile}).
+
+\begin{tipp}
+The display mode also affects selecting and snapping: in \gui{Surfaces} and
+\gui{Shaded}, faces hide what lies behind them. To hit a hidden edge,
+switch the view to \gui{Wireframe}.
+\end{tipp}
+
+\section{The toolbar}\label{sec:werkzeugleiste}
+\index{Toolbar}
+
+The toolbar \gui{View} below the menu bar is fixed and contains:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.6cm}X}
+\toprule
+\textbf{Button} & \textbf{Key} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Wireframe} & -- & wireframe in the active view; \keys{Shift}+click: all
+  views. \\
+\gui{Surfaces} & -- & flat faces with edges; \keys{Shift}+click: all views. \\
+\gui{Shaded} & -- & lit faces with edges; \keys{Shift}+click: all views. \\
+\gui{Zoom extents} & \keys{Z}, then \keys{E} & The whole model fills the active view;
+  \keys{Shift}+click: all views (\autoref{sec:zoom-extents}). \\
+\gui{Zoom selected} & \keys{Z}, then \keys{S} & The selected objects, faces, edges or
+  points fill the active view; without a selection like \gui{Zoom extents}. \keys{Shift}+click:
+  all views. \\
+\gui{Hide} & \keys{H} & hides the selected objects and clears their selection
+  (\autoref{sec:ausblenden}). \\
+\gui{Unhide} & \keys{Shift+H} & shows all objects hidden with \gui{Hide} or \gui{Isolate}
+  again. \\
+\bottomrule
+\end{referenz}
+
+The tooltips of the buttons give the effect and the keyboard shortcut.
+
+\section{The docks}\label{sec:docks}
+\index{Dock}
+
+Docks are sub-windows that dock at the edge of the main window. Each dock can
+
+\begin{itemize}
+  \item be dragged by its title bar to another edge,
+  \item be dragged onto another dock, so that both lie on top of each other as tabs (tabs for
+    switching then appear at the bottom of the dock),
+  \item be detached from the window (\enquote{floating}) with the button next to the close
+    button, and docked again with a double-click on the title bar,
+  \item be closed with the close button and reopened via the menu \menu{View}.
+\end{itemize}
+
+Initially the docks are arranged as follows: at the top right \gui{Properties}, below it as tabs
+\gui{Layers}, \gui{Model}, \gui{Results} and \gui{Plugin} (\gui{Model} in front). \gui{Plot},
+\gui{Table}, \gui{Plugin log} and \gui{Node workflow} are at the bottom and initially
+hidden; \gui{Image} is a floating window, also initially hidden. These docks
+appear by themselves as soon as they have something to show.
+
+\subsection{Properties}\label{sec:dock-properties}
+
+Shows the properties of the selection: for a single object its layer, material, Id, type and the
+geometric data (degree, control points, knots, length, area, volume \dots) as well as its
+attributes; for several objects, how many of which kind are selected. Layer and material
+can be chosen there directly, for all selected objects at once. With \gui{Add
+attribute...} free attributes are created. Described in detail in \autoref{sec:eigenschaften}.
+
+\subsection{Layers}
+
+The layers of the document with visibility, name and colour; \gui{New layer} creates a layer,
+\gui{Move selection here} moves the selection to the highlighted layer. Described in detail in
+\autoref{sec:ebenen}.
+
+\subsection{Model}
+
+The model tree: groups and objects with name and type, with check boxes for
+visibility. A click selects (in both directions: a selection in the view highlights the
+row), the context menu groups and hides. Described in detail in \autoref{sec:modellbaum}.
+
+\subsection{Results}\label{sec:dock-results}
+\index{Result}
+
+This is where the results of the plugin calculations appear. Each calculation creates a \emph{run} (a
+top-level row; the column \gui{Type} shows where it comes from); below it the individual
+results with their kind:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}X}
+\toprule
+\textbf{Kind (\gui{Type})} & \textbf{Display} \\
+\midrule
+\endhead
+\gui{Rays / lines} & lines in the views, e.\,g.\ rays; the tooltip gives the number
+  of polylines. \\
+\gui{Field on face} & coloured values on a face (irradiance, field), with
+  colour legend. \\
+\gui{Curve} & curve in the dock \gui{Plot}. \\
+\gui{Bars} & bar chart in the dock \gui{Plot}. \\
+\gui{Image} & image in the window \gui{Image}. \\
+\gui{Table} & table in the dock \gui{Table}. \\
+\bottomrule
+\end{referenz}
+
+The check boxes switch a whole run or individual results visible or
+invisible. The \maus{context menu} (right-click)
+\begin{itemize}
+  \item on a run: \gui{Save run…} writes all its results as PNG and
+    CSV files into a folder (\autoref{sec:ergebnisse-speichern}); \gui{Delete run}
+    removes the run with all its results;
+  \item on a result: \gui{Save…} saves it as PNG (images, fields) or CSV;
+  \item on a line result: \gui{Convert to CAD curves...} asks
+    \enquote{Every n-th ray (of \dots)} -- which fraction of the rays is to be taken over --
+    and creates the rays as curves in the document (one undo step \enquote{Rays to
+    curves}). In this way rays become geometry that can be saved, exported and used as
+    snap points.
+\end{itemize}
+The button \gui{Save…} below the tree saves the chosen row (run or result).
+
+Results are not geometry and are not saved as such. However, the program saves the latest
+results of the display blocks of the workflow with the document; after
+opening they appear in the run \enquote{Saved results} (\autoref{sec:gespeicherte-ergebnisse}).
+A new or opened document clears the dock.
+
+\subsection{Plugin}\label{sec:dock-plugin}
+
+The operating page of the plugins. At the top a drop-down list selects the plugin; below it are its
+description, its parameters in a form and the buttons of its actions. Parameters
+are saved with the document. \gui{Reset parameters} resets all parameters of the plugin
+to their default values. While an action is running, the action buttons are disabled.
+Fields marked in red contain invalid values; as long as there are any, no action starts.
+If a plugin is not running, \enquote{not running -- see the plugin log} appears instead of the buttons.
+Described in detail in \autoref{kap:plugins}.
+
+\subsection{Plot}\label{sec:dock-plot}
+
+A plot for curves and bars from the results, such as the progress of the merit function
+of an optimisation, which grows during the calculation. Axes with labels, the names of the
+curves as a legend at the top left. The dock appears at the bottom as soon as the first curve exists;
+without curves it shows \enquote{No curves (e.g.\ the merit function of an optimisation)}.
+
+\subsection{Table}
+
+Tables from the results, e.\,g.\ the efficiencies of the diffraction orders of a grating.
+If there are several, a drop-down list at the top selects the one shown; a new table is
+shown automatically. The cells are not editable; column widths can be dragged.
+The dock appears with the first table and is not listed in the menu \menu{View}; once closed,
+it reopens with the next new table.
+
+\subsection{Image}\label{sec:dock-image}
+\index{Image window}
+
+The window \gui{Image} shows images from the calculations, such as the camera image of the Raytracer
+or of the Path Tracer. It opens with the first image as a floating window in the middle of the
+main window and can be docked like any dock.
+
+\begin{itemize}
+  \item Axes in physical units, a colour map at the side.
+  \item \gui{log}: logarithmic colour map, to see weak light next to a bright spot.
+    For colour images (e.\,g.\ a true-colour image of several wavelengths) there is no
+    scale; \gui{log} is then disabled.
+  \item Below the image the value under the mouse pointer is shown (\enquote{x \dots{} y \dots{}} with
+    value and unit); without the mouse pointer a description of the image.
+  \item \maus{Mouse wheel}: zoom at the mouse pointer; \maus{dragging with the left mouse button}:
+    pan; \maus{double-click}: the whole image again.
+  \item If there are several images, a drop-down list at the top selects the one shown (\enquote{run --
+    image}). A new image automatically comes to the front.
+  \item \gui{Save…} (top right): \gui{Image as PNG…}, \gui{View with axes as PNG…},
+    \gui{Values as CSV…} (\autoref{sec:ergebnisse-speichern}).
+\end{itemize}
+
+\subsection{Plugin log}
+
+The text output of all plugins, each line with the identifier of the plugin in square brackets,
+e.\,g.\ \enquote{[raytracer] \dots}. Here you find notes from the calculations and, if something goes
+wrong, the error message with the Python call stack. The dock lies as a tab next to
+\gui{Plot} and opens by itself when a calculation ends with an error. Errors that
+you can fix yourself (wrong input, missing selection) are reported by the plugin instead
+in a message window. The log keeps the last 5000 lines.
+
+\subsection{Node workflow}
+
+The window of the node workflow: on the left the node editor with blocks and connections, on the right
+the list \gui{Branches} with the branches and below it \gui{Steps}. It appears as soon as a
+document has a workflow or a plugin creates one, and it also opens via
+\menu{View,Node workflow}. During a calculation the title reads \enquote{Node workflow --
+running}. Display blocks open windows of their own, \enquote{Display: \dots}, with a double-click,
+showing their image or plot. Operation is described in \autoref{kap:workflow}.
+
+\begin{hinweis}
+As long as the window \gui{Node workflow} has the keyboard focus, the navigation keys
+(\keys{Z}, \keys{E} etc.) act on the node editor and not on the CAD views.
+\end{hinweis}
+
+\section{The command line}\label{sec:befehlszeile}
+\index{Command line}
+
+The command line is the input field below the views. Without a running command it shows
+\enquote{Command:} in grey. It accepts four kinds of input, each completed with
+\keys{Enter}:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.0cm}X}
+\toprule
+\textbf{Input} & \textbf{Example} & \textbf{Effect} \\
+\midrule
+\endhead
+Command name or short form & \code{line}, \code{l}, \code{box} & starts the command
+  (\autoref{kap:befehle}). Unknown names are reported by the status bar: \enquote{Unknown command
+  \dots}. \\
+Point & \code{10,20,0}\newline \code{@5,0,0}\newline \code{25<30} & coordinates, absolute in the
+  construction plane, relative to the last point, or as distance and angle
+  (\autoref{kap:modellieren}). \\
+Number & \code{12.5} & length, radius, count etc., where the command expects a number; otherwise a
+  length in the direction from the last point to the cursor. \\
+Empty input & \keys{Enter} & ends the running command (e.\,g.\ a polyline); without a
+  running command the last command is repeated. A \maus{right-click} without dragging in
+  a view has the same effect. \\
+\bottomrule
+\end{referenz}
+
+While a command is running, the command line shows the prompt telling what
+it expects next, with the addition \enquote{[Ortho]} when ortho mode is switched
+on. You do not have to click the command line: if you type
+letters or digits in a view, they go directly into the command line. \keys{Esc} cancels the
+command (\enquote{\dots{} cancelled}).
+
+\begin{warnung}
+Some keys have functions in the views and therefore do \emph{not} reach
+the command line: \keys{Space} maximises the view, \keys{Z} starts the zoom shortcuts.
+If you need these characters in the command line, click into it first. \keys{H} hides the selection, but only if something is selected; without a selection
+\keys{H} is written into the command line like any other letter -- \code{h} and
+\keys{Enter} then start the helix.
+\end{warnung}
+
+If a command cannot use an input, the status bar gives the reason, such as
+\enquote{Fillet: radius 5 too large for these curves}, and the command waits for another
+input. Only if the command knows no reason of its own does \enquote{Input not accepted
+-- \textit{prompt}} appear (\autoref{sec:mod-befehlszeile}).
+
+The command line is permanently docked and can be neither closed nor moved.
+
+\section{The status bar}\label{sec:statusleiste}
+\index{Status bar}
+
+The status bar at the bottom edge contains on the left the coordinates and the active view, on the right
+the switches for ortho and snap, during a calculation its progress and, if applicable,
+the developer mode notice:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}X}
+\toprule
+\textbf{Element} & \textbf{Meaning} \\
+\midrule
+\endhead
+Coordinates & \enquote{X \dots{} Y \dots{} Z \dots}: the position of the mouse pointer in the
+  construction plane of the view under the pointer, with three decimal places; if the
+  cursor snaps to a snap point, that point's position. Dashes outside the views. \\
+Active view & \enquote{Active view: \dots} \\
+Messages & appear on the left and temporarily cover the coordinates and active
+  view: messages of the commands and plugins (\enquote{Saved optik.rttf}, \enquote{12
+  entities, 16928 triangles -- 0.91 s} after loading, progress text of a calculation);
+  when hovering over an object, its name, kind and, if applicable, sub-object, e.\,g.\
+  \enquote{part\_0\_1 $\cdot$ Shell $\cdot$ face 3}. \\
+\gui{Ortho} & ortho mode on/off (\keys{F8}): points are pulled onto the axes of the
+  construction plane through the last point. \\
+\gui{Snap} & object snap as a whole on/off (\keys{F3}). \\
+\gui{Point}, \gui{End}, \gui{Corner}, \gui{Int}, \gui{Cen}, \gui{Quad}, \gui{Mid}, \gui{Edge},
+  \gui{Near}, \gui{Grid} & the individual snap types: point, end point, face corner,
+  intersection, centre, quadrant point, midpoint, face edges, nearest curve point,
+  grid point. Pressed = active. Initially all except \gui{Grid} are active. Details in
+  \autoref{kap:modellieren}. \\
+Progress bar and \gui{Cancel} & only visible during a plugin calculation;
+  \gui{Cancel} cancels it (like \keys{Esc}). After the end the status bar reports
+  \enquote{\textit{Plugin}: done} or the result, \enquote{\dots: cancelled} or
+  \enquote{\dots{} failed: \dots}. \\
+\enquote{DEVELOPER MODE -- unsigned plugins allowed} & red bar at the far right as long as
+  developer mode is switched on, in which unsigned plugins are loaded as well
+  (\autoref{kap:plugin-verwaltung}). \\
+\bottomrule
+\end{referenz}
+
+The switch \gui{Snap} and the snap types are saved.
+
+\begin{warnung}
+The red bar \enquote{DEVELOPER MODE} means that Python code of unverified origin
+may be executed. Only leave developer mode switched on if you develop
+plugins yourself.
+\end{warnung}
+
+\section{The menus}\label{sec:menues}
+\index{Menu}
+
+The menu bar has five menus: \menu{File}, \menu{Edit}, \menu{View}, \menu{Plugins} and
+\menu{Help}. On the Mac, \gui{Quit} and \gui{About Raytatouille Fusion} are not in
+\menu{File} and \menu{Help} but -- as is usual there -- in the application menu
+\gui{Raytatouille Fusion}. The keyboard shortcuts in the following tables are those for Windows
+and Linux; for the Mac see \autoref{sec:schreibweisen}.
+
+\subsection{File}\label{sec:menu-file}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{2.4cm}X}
+\toprule
+\textbf{Entry} & \textbf{Shortcut} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{New} & \keys{Ctrl+N} & New, empty document with the layer \gui{Default}. First asks
+  whether to save unsaved changes. \\
+\gui{Open...} & \keys{Ctrl+O} & Opens a document (\datei{.rttf}, \datei{.nfcad}) or a
+  STEP file (\datei{.step}, \datei{.stp}). Both \emph{replace} the current document;
+  beforehand you are asked whether to save (\autoref{sec:oeffnen-speichern}). A plugin package
+  (\datei{.nfplugin}) is installed. \\
+\gui{Open Recent} & -- & The last ten opened or saved files;
+  \gui{Clear list} empties the list. \\
+\gui{Import STEP...} & \keys{Ctrl+I} & Reads a STEP file and \emph{adds} its content as a
+  group to the document (\autoref{sec:step-import}). \\
+\gui{Save} & \keys{Ctrl+S} & Saves the document under its name; for a new document it
+  asks for the name like \gui{Save As...}. \\
+\gui{Save As...} & \keys{Ctrl+Shift+S}\newline (no shortcut on Windows) & Saves under
+  a new name, always as \datei{.rttf}. \\
+\gui{Export STEP...} & -- & Writes the selected objects -- without a selection all visible ones --
+  as STEP (AP214); points and curves are not exported (\autoref{sec:step-export}). \\
+\gui{Export STL...} & -- & Writes the triangle meshes of the selected or all visible
+  objects as binary STL (\autoref{sec:stl-export}). \\
+\gui{Quit} & \keys{Ctrl+Q}\newline (on Windows \keys{Alt+F4}) & Quits the program; first
+  asks whether to save. On the Mac in the application menu. \\
+\bottomrule
+\end{referenz}
+
+\subsection{Edit}\label{sec:menu-edit}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.2cm}X}
+\toprule
+\textbf{Entry} & \textbf{Shortcut} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Undo} & \keys{Ctrl+Z} & Undoes the last step. The entry names the
+  step, e.\,g.\ \enquote{Undo Delete 2 object(s)}; if there is nothing to undo, it is
+  disabled (\autoref{sec:undo}). \\
+\gui{Redo} & \keys{Ctrl+Shift+Z}\newline (on Windows also \keys{Ctrl+Y}) & Restores the step
+  undone last. \\
+\gui{Delete} & \keys{Del}, \keys{Backspace} & Deletes the selected objects (one
+  undo step). Faces, edges and vertices cannot be deleted on their own
+  (\enquote{Faces, edges and vertices cannot be deleted on their own}). \\
+\gui{Select All} & \keys{Ctrl+A} & Selects all visible objects. \\
+\gui{Group...} & \keys{Ctrl+G} & Combines the selected objects into a new group;
+  asks for the name (\autoref{sec:gruppen}). \\
+\gui{Ungroup} & \keys{Ctrl+Shift+G} & Dissolves the group(s) highlighted in the model tree. \\
+\gui{Hide} & \keys{H} & Hides the selected objects and clears their selection
+  (\autoref{sec:ausblenden}). \\
+\gui{Isolate selected} & -- & Hides all objects except the selected ones. \\
+\gui{Unhide} & \keys{Shift+H} & Shows all objects hidden with \gui{Hide} or \gui{Isolate selected}
+  again; layers and groups keep their switches. \\
+\gui{Show all} & -- & Makes everything visible: objects, groups and layers. \\
+\gui{Select None / Cancel} & \keys{Esc} & Cancels the running command; if none is running, the
+  running plugin calculation; otherwise it clears the selection. \\
+\bottomrule
+\end{referenz}
+
+\subsection{View}\label{sec:menu-view}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.2cm}X}
+\toprule
+\textbf{Entry} & \textbf{Shortcut} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Wireframe}, \gui{Surfaces}, \gui{Shaded} & -- & display mode of the active view
+  (\autoref{sec:darstellungsmodi}); the current one is ticked. Chosen with \keys{Shift}: all
+  views. \\
+\gui{Zoom extents} & \keys{Z}, \keys{E} & whole model in the active view. \\
+\gui{Zoom selected} & \keys{Z}, \keys{S} & selection fills the active view. \\
+\gui{Tools} & -- & tool column on/off. \\
+\gui{Model} & -- & model tree dock on/off. \\
+\gui{Results} & -- & results dock on/off. \\
+\gui{Node workflow} & -- & node workflow window on/off. \\
+\gui{Image} & -- & image window on/off. \\
+\gui{Plot} & -- & plot on/off. \\
+\gui{Properties} & -- & properties dock on/off. \\
+\gui{Layers} & -- & layers dock on/off. \\
+\gui{Plugin log} & -- & plugin log on/off. \\
+\gui{Plugin} & -- & plugin operating page on/off. \\
+\bottomrule
+\end{referenz}
+
+The dock entries are ticked as long as the dock is open. A dock that lies as a tab
+behind another one counts as open; in that case click its tab.
+
+\subsection{Plugins}\label{sec:menu-plugins}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}X}
+\toprule
+\textbf{Entry} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Settings...} & Dialog \gui{Plugin settings}: Python interpreter, checking and creating
+  the environment, plugin folders, developer mode (\autoref{sec:python-umgebung},
+  \autoref{kap:plugin-verwaltung}). \\
+\gui{Install plugin...} & Installs a plugin package (\datei{.nfplugin}). Afterwards a
+  window reports the result and, if applicable, missing Python packages with the
+  \code{pip} command. \\
+\gui{Uninstall plugin} $\triangleright$ & Submenu with all plugins (name and version).
+  Plugins installed with \gui{Install plugin...} can be removed here after a confirmation prompt.
+  Plugins from a plugin folder -- including the bundled ones -- are disabled (\enquote{\dots{}
+  -- from a plugin folder}); the tooltip names the folder. \\
+\gui{Reload plugins} & Ends all plugin processes, rescans the plugin folders and
+  restarts the plugins -- for example after an update of a kernel. \\
+\gui{Show in the side panels} $\triangleright$ & One tick per plugin: whether its group appears in the
+  tool column and its page in the dock \gui{Plugin}. The actions remain in the menu
+  \menu{Plugins}. The choice is saved. \\
+\textit{one submenu per plugin} $\triangleright$ & The actions of the plugin, e.\,g.\ under
+  \gui{Raytracer} \enquote{Load system}, \enquote{Trace rays} \dots{} The tooltip of the
+  submenu shows the description of the plugin. If the plugin is just starting, it shows
+  \enquote{(starting \dots)}; if it is not running, \enquote{(not running -- see the plugin log)}. \\
+\textit{(no plugins loaded -- see Settings)} & appears if not a single plugin is
+  loaded. \\
+\bottomrule
+\end{referenz}
+
+Actions that belong to a particular block of the workflow are not listed here but in the
+context menu of that block in the node editor (\autoref{kap:workflow}).
+
+\begin{hinweis}
+Only one plugin calculation can run at a time. If you start a second one, the
+status bar reports \enquote{A plugin job is still running}. Exception: plugins that follow the
+workflow redraw shortly after each change in the node editor, provided they have nothing
+to do at the moment.
+\end{hinweis}
+
+\subsection{Help}\label{sec:menu-help}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.6cm}X}
+\toprule
+\textbf{Entry} & \textbf{Effect} \\
+\midrule
+\endhead
+\gui{Demo results on the selected object} & For testing purposes, creates a run \enquote{Demo
+  run} with example results on the first selected body or the first
+  selected face: rays (\enquote{Rays}) from a source above the first face, a
+  field on it (\enquote{Irradiance}) and a curve (\enquote{Merit}). Useful
+  for trying out the result display without a Python environment. Without a suitable selection
+  the status bar reports \enquote{Select a surface or solid first}. \\
+\gui{Check for updates...} & Asks for new versions of the program and the plugins
+  (\autoref{sec:updates}). \\
+\gui{About Raytatouille Fusion} & Program version, version and self-test of the NURBS kernel
+  Nurbforge, Qt version. On the Mac in the application menu. \\
+\bottomrule
+\end{referenz}
+
+\subsection{Context menus}
+
+Besides the menu bar there are context menus (right-click) in these places:
+
+\begin{itemize}
+  \item \textbf{Header line of a view} (left-click): standard view, projection, zoom,
+    maximise (\autoref{sec:ansichtsmenue}).
+  \item \textbf{Model tree}: \gui{Group selection...}, \gui{Ungroup}, \gui{Hide},
+    \gui{Isolate}, \gui{Unhide}, \gui{Show all} (\autoref{sec:modellbaum}).
+  \item \textbf{Dock Results}: \gui{Delete run}, \gui{Convert to CAD curves...}
+    (\autoref{sec:dock-results}).
+  \item \textbf{Node editor}: blocks, connections, groups and variants
+    (\autoref{kap:workflow}).
+\end{itemize}
+
+A right-click in a view does not open a menu: the right mouse button is used for rotating
+or panning. A short right-click without dragging acts like \keys{Enter}: while a command
+is running, it ends the input; if none is running, it repeats the last command.

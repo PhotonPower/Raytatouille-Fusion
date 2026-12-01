@@ -1,0 +1,708 @@
+% Appendix: reference of the Automotive Lighting plugin
+% Sources: python/plugins/automotive_lighting/al_plugin.py (parameters, actions), al_optics.py
+% (lamps), al_coil.py (bulb, coil), al_photometry.py (test points), al_optimise.py,
+% al_trace.py, al_reflector.py, al_lens.py, plugin.json, README.md
+\chapter{Reference: Automotive Lighting plugin}\label{kap:plugin-automotive}
+\index{Automotive Lighting}
+
+This appendix lists all actions, parameters, data and results of the plugin \plugin{Automotive
+Lighting}. Its use is explained in \autoref{kap:automotive}.
+
+\section{Profile}\label{sec:al-ref-steckbrief}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Property & Value \\
+\midrule
+\endhead
+Name & \plugin{Automotive Lighting} \\
+Identifier (\param{id}) & \code{al} \\
+Version & 0.22.0 \\
+Plugin API & 1 \\
+Entry point & \code{al\_plugin:AutomotiveLighting} \\
+Python packages (\param{requires}) & \code{numpy}, \code{pathtracer>=0.3} \\
+Folder & \datei{python/plugins/automotive\_lighting} (installed with the application) \\
+\bottomrule
+\end{referenz}
+
+\section{Python requirements}\label{sec:al-ref-python}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Package / prerequisite & Used for \\
+\midrule
+\endhead
+\code{numpy} & all actions \\
+\code{pathtracer} $\geq$ 0.3.0 & C++ kernel of the ray tracing (\gui{Light distribution (ray tracing)},
+  \gui{Optimise lens} with measured blur); \gui{Kernel} = \code{C++} requires it \\
+Plugin \plugin{Path Tracer} in the neighbouring folder \datei{pathtracer} & NumPy kernel of the ray tracing, when
+  \code{pathtracer} is missing or \gui{Kernel} = \code{NumPy} \\
+\bottomrule
+\end{referenz}
+
+Design, \gui{Filament images}, \gui{Light distribution}, \gui{Generate lamp}, \gui{Show strips} and
+\gui{Default zones} need only \code{numpy}.
+
+% ---------------------------------------------------------------------------------------------
+\section{Actions}\label{sec:al-ref-aktionen}
+
+In this order in the menu \menu{Plugins,Automotive Lighting}, in the panel and in the
+tool column:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.0cm}}
+\toprule
+Action & Effect & Result \\
+\midrule
+\endhead
+\gui{Filament images} & outlines of the filament images from points across the whole mirror on the
+  measuring screen, with the cut-off line & image \enquote{Filament images} in the run \enquote{Filament
+  images <lamp>} \\
+\gui{Generate reflector} & mirror as trimmed NURBS surfaces (facets and connecting faces
+  or paraboloid), patterned lens (outer side, elements, walls) and filament cylinder & group
+  \enquote{Reflector <lamp>} or \enquote{Headlamp <lamp>}; replaces the previous run \\
+\gui{Generate lamp} & the lamp of the ray tracing as NURBS surfaces: coil wire, bulb, black top,
+  shield and second coil of the H4 & group \enquote{Lamp <lamp>} with subgroups; replaces the
+  previous lamp \\
+\gui{Light distribution} & luminous intensity of the low beam (or of the signal lamp), test points, sharpness
+  of the cut-off & run \enquote{Low beam <lamp>}: image, table, two cuts \\
+\gui{Light distribution (ray tracing)} & the same by ray tracing with wire coil, bulb, shield,
+  cap, mirror and lens as surfaces (kernel of the Path Tracer) & run \enquote{Low beam <lamp> –
+  ray tracing} or \enquote{Driving beam H4 – ray tracing} \\
+\gui{Optimise lens} & chooses the element of each cell (prism and cylinder lens) for R112 with a margin
+  (patterned lens, lamp with shield) & parameter \param{elements} (and \param{lens\_sectors}); runs
+  \enquote{… – optimised lens, filament images} and \enquote{…, ray tracing} \\
+\gui{Default zones} & sets the zone table for the chosen traffic side & parameter \param{zones} \\
+\gui{Show strips} & start curve and a few characteristic strips of each facet as lines
+  (clear lens only) & run \enquote{Strips <lamp>}: lines \enquote{Start curves},
+  \enquote{Characteristic strips} \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Parameters}\label{sec:al-ref-parameter}
+
+Columns as in \autoref{sec:fg-ref-parameter}: key and label, type and default, unit
+and range (\enquote{free}: unbounded), meaning. The groups are listed in the order of the panel.
+
+\subsection{Group System}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{system}\newline\gui{System} & choice; \code{clear lens: facetted reflector} & \code{clear
+  lens: facetted reflector}, \code{patterned lens: paraboloid and lens} & clear lens: the facets form
+  the beam and the cut-off; patterned lens: paraboloid, the elements of the lens deflect and spread (groups
+  \gui{Frame}, \gui{Lamp}, \gui{Lens}) \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Lamp}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{lamp}\newline\gui{Lamp} & choice; \code{H7} & H1, H4 (low beam), H7, H8, H9, H11, HB3, HB4,
+  H3, P21W, PY21W, R10W, R5W, Custom & lamp type (data in \autoref{sec:al-ref-lampen}); Custom: the
+  fields below \\
+\param{custom\_length}\newline\gui{Custom: filament length} & number (2 digits); 4.1 & mm; 0.1 to 30 &
+  filament length \\
+\param{custom\_diameter}\newline\gui{Custom: filament diameter} & number (2 digits); 1.3 & mm; 0.05
+  to 10 & filament diameter \\
+\param{custom\_flux}\newline\gui{Custom: luminous flux} & number (0 digits); 1500 & lm; 1 to 100\,000 &
+  luminous flux \\
+\param{custom\_watts}\newline\gui{Custom: power} & number (1 digit); 55 & W; 0.1 to 1000 & power at
+  12 V; for the wire coil of the ray tracing \\
+\param{custom\_across}\newline\gui{Custom: filament across the axis} & switch; off & -- & filament
+  horizontal, across the lamp axis (like H3, signal lamps) \\
+\param{position}\newline\gui{Filament centre} & point (\gui{Pick}); (0, 0, 0) & mm & centre of the
+  filament; the light leaves the headlamp in $+X$, $+Z$ is up \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Cut-off}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{traffic}\newline\gui{Traffic} & choice; \code{right-hand} & \code{right-hand},
+  \code{left-hand} & right-hand traffic: the cut-off rises to the right \\
+\param{cutoff\_v}\newline\gui{Horizontal part at V} & number (2 digits); $-0.57$ & \si{\degree}; $-10$
+  to 5 & height of the horizontal branch; $-\ang{0.57}$ = 1\,\% below the horizon \\
+\param{cutoff\_rise}\newline\gui{Rise} & number (1 digit); 15 & \si{\degree}; 0 to 60 & slope of the
+  rising branch \\
+\param{cutoff\_kink}\newline\gui{Kink at H} & number (2 digits); 0 & \si{\degree}; $-10$ to 10 & position
+  of the kink \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Frame}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{frame\_curves}\newline\gui{Frame (curves)} & objects (several, \gui{Use selection}); empty & kind
+  \code{curve} & closed outline of the mirror, seen along X; empty: the rounded rectangle \\
+\param{frame\_width}\newline\gui{Width} & number (1 digit); 170 & mm; 10 to 1000 & width of the
+  rectangle \\
+\param{frame\_height}\newline\gui{Height} & number (1 digit); 100 & mm; 10 to 1000 & height of the
+  rectangle \\
+\param{frame\_radius}\newline\gui{Corner radius} & number (1 digit); 20 & mm; 0 to 500 & corner radius \\
+\param{frame\_y}\newline\gui{Centre to the left of the lamp axis} & number (1 digit); 0 & mm; free &
+  shift of the rectangle centre to the left \\
+\param{frame\_z}\newline\gui{Centre above the lamp axis} & number (1 digit); 0 & mm; free & shift
+  upwards \\
+\param{hole\_radius}\newline\gui{Lamp hole radius} & number (1 digit); 12 & mm; 0 to 200 & radius of the
+  lamp hole \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Reflector}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{focal}\newline\gui{Focal length} & number (2 digits); 25 & mm; 5 to 200 & focal length of the
+  base paraboloid (clear lens) or of the mirror (patterned lens); focus at the filament centre \\
+\param{strip\_width}\newline\gui{Strip width} & number (1 digit); 10 & mm; 1 to 200 & width of the
+  strips \\
+\param{facet\_length}\newline\gui{Facet length} & number (1 digit); 0 & mm; 0 to 500 & cuts each
+  strip into facets of this length (0: whole strips); each starts anew with its aims \\
+\param{zones}\newline\gui{Zones} & table; default zones (\autoref{sec:al-ref-zonen}) & columns
+  see below & sectors around the lamp axis with branch and aims \\
+\param{knot\_spacing}\newline\gui{Surface knots every} & number (2 digits); 1.5 & mm; 0.3 to 10 &
+  knot spacing of the B-splines of the facets \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Columns of the table \gui{Zones}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{from}\newline\gui{from azimuth} & number (1 digit); 0 & \si{\degree}; $-360$ to 360 & start of the
+  zone (0 left, 90 up, 180 right, seen in the direction of travel); up to the start of the next \\
+\param{branch}\newline\gui{cut-off branch} & choice; \code{horizontal} & \code{horizontal},
+  \code{rising} & branch the filament images are placed against \\
+\param{aim\_right}\newline\gui{aim, right border} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  aim H of the image of the filament centre at the right strip border \\
+\param{aim\_left}\newline\gui{aim, left border} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  aim H at the left strip border \\
+\param{below}\newline\gui{below cut-off} & number (2 digits); 0 & \si{\degree}; 0 to 10 & distance of the
+  images below the cut-off \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Lens}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{lens\_x}\newline\gui{Lens in front of the filament} & number (1 digit); 75 & mm; 1 to 1000 &
+  base plane of the inner side, on the axis \\
+\param{lens\_thickness}\newline\gui{Thickness} & number (2 digits); 3 & mm; 0.5 to 50 & thickness (along
+  X) \\
+\param{lens\_rake}\newline\gui{Rake} & number (1 digit); 0 & \si{\degree}; $-60$ to 60 & tilt backwards:
+  upper edge towards the mirror \\
+\param{lens\_sweep}\newline\gui{Sweep} & number (1 digit); 0 & \si{\degree}; $-60$ to 60 & runs back
+  to the left (negative: right) \\
+\param{lens\_radius}\newline\gui{Dome radius} & number (1 digit); 0 & mm; 0 to 100\,000 & domed
+  outwards as a sphere; 0: plane \\
+\param{wall\_draft}\newline\gui{Draft angle of the walls} & number (1 digit); 0 & \si{\degree}; 0 to
+  45 & angle of the walls between the elements against X; 0: walls along X; with draft, smoothly
+  joining faces \\
+\param{wall\_fillet}\newline\gui{Fillet radius of the walls} & number (2 digits); 0 & mm; 0 to 5 &
+  fillet at the foot and top of each wall (with draft) \\
+\param{lens\_index}\newline\gui{Refractive index} & number (3 digits); 1.49 & 1.01 to 3 & PMMA 1.49,
+  polycarbonate 1.59, glass about 1.52 \\
+\param{lens\_\allowbreak transmittance}\newline\gui{Transmittance} & number (2 digits); 0.92 & 0 to 1 &
+  transmittance (photometry; not in the ray tracing) \\
+\param{cell\_width}\newline\gui{Element width} & number (2 digits); 10 & mm; 0.5 to 500 & cell width \\
+\param{cell\_height}\newline\gui{Element height} & number (2 digits); 10 & mm; 0.5 to 500 & cell height \\
+\param{focus\_behind}\newline\gui{Mirror focus behind the filament centre} & number (2 digits); 0 & mm;
+  $-50$ to 50 & 0: filament at the focus; H4: 6.7 \\
+\param{lens\_sectors}\newline\gui{Sectors} & table; empty & columns see below & radial sections
+  of the lens; empty: one \\
+\param{elements}\newline\gui{Elements} & table; one row (see below) & columns see below & what
+  the cells do, by the position of their centre (first matching row) \\
+\param{optimise\_margin}\newline\gui{Optimise: margin} & number (1 digit); 10 & \%; 0 to 50 & margin
+  inside the limits of R112 \\
+\param{optimise\_blur}\newline\gui{Optimise: the lamp's blur} & choice; \code{measured by ray
+  tracing} & \code{measured by ray tracing}, \code{none} & measure the blur of the real lamp and
+  take it into account; check the result by ray tracing \\
+\param{optimise\_rounds}\newline\gui{Optimise: rounds} & integer; 2 & 0 to 10 & how often the lens
+  is built, checked and optimised again \\
+\param{optimise\_\allowbreak uniformity}\newline\gui{Optimise: evenness} & number (2 digits); 1 & 0 to 100 &
+  weight of the evenness below the cut-off; 0: R112 only \\
+\param{optimise\_edges}\newline\gui{Optimise: along the edges} & switch; on & -- & elements spread
+  and deflect along the edge of their light (cylinder across or turned by the rise) \\
+\param{optimise\_band}\newline\gui{Optimise: under the cut-off} & number (0 digits); 6000 & cd; 0 to
+  50\,000 & at least this on average 0.15 to $0.65^\circ$ below the cut-off, $\pm\ang{10}$ around the
+  kink; 0: not required \\
+\param{optimise\_rise}\newline\gui{Optimise: under the rise} & number (0 digits); 3000 & cd; 0 to
+  50\,000 & at least this 0.15 to $0.35^\circ$ below the rise, 1 to $5^\circ$ from the kink,
+  above it at most a tenth; 0: not required \\
+\param{optimise\_start}\newline\gui{Optimise: start with} & choice; \code{cylinder lenses
+  (6\si{\degree} across)} & \code{cylinder lenses (6\si{\degree} across)}, \code{plane glass},
+  \code{both, the better kept} & what each cell starts with \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Columns of the table \gui{Sectors}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{from}\newline\gui{from azimuth} & number (1 digit); 0 & \si{\degree}; $-360$ to 360 & start of the
+  sector; up to the start of the next \\
+\param{branch}\newline\gui{cut-off branch} & choice; \code{horizontal} & \code{horizontal},
+  \code{rising} & branch at which the light of the sector ends \\
+\bottomrule
+\end{referenz}
+
+The sectors are numbered by azimuth from 0; the column \gui{sector} of the element table refers to
+this number.
+
+\paragraph{Columns of the table \gui{Elements}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{y\_from}, \param{y\_to}\newline\gui{y from}, \gui{y to} & number (1 digit); $-500$, 500 & mm;
+  free & range in y (to the left) around the lamp axis \\
+\param{z\_from}, \param{z\_to}\newline\gui{z from}, \gui{z to} & number (1 digit); $-500$, 500 & mm;
+  free & range in z (upwards) \\
+\param{deflect\_h}\newline\gui{deflect H} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  deflection at the cell centre, horizontal (prism) \\
+\param{deflect\_v}\newline\gui{deflect V} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  deflection, vertical \\
+\param{spread\_h}\newline\gui{spread $\pm$ H} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  additional deflection at the edges, horizontal (cylinder lens); negative: crossing rays \\
+\param{spread\_v}\newline\gui{spread $\pm$ V} & number (2 digits); 0 & \si{\degree}; $-60$ to 60 &
+  the same, vertical (with both: cushion) \\
+\param{spread\_angle}\newline\gui{spread turned by} & number (1 digit); 0 & \si{\degree}; $-180$ to 180
+  & rotation of both spreads on the screen, anticlockwise \\
+\param{sector}\newline\gui{sector} & integer; $-1$ & $-1$ to 99 & sector for whose part of the cell
+  the row applies; $-1$: every part \\
+\bottomrule
+\end{referenz}
+
+The default table has one row: $y$ and $z$ from $-500$ to 500 mm, \gui{deflect H} 0,
+\gui{deflect V} $-1$, \gui{spread $\pm$ H} 15, \gui{spread $\pm$ V} 4, \gui{spread turned by} 0 (without
+\gui{sector}, i.e.\ $-1$).
+
+\subsection{Group Connecting faces}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{connect}\newline\gui{Connecting faces} & switch; on & -- & walls with draft and fillet
+  between the facets; off: bare facets with steps \\
+\param{draft}\newline\gui{Draft angle} & number (1 digit); 5 & \si{\degree}; 0.5 to 45 & angle
+  between the walls and the demoulding direction X \\
+\param{fillet}\newline\gui{Fillet radius} & number (2 digits); 0.3 & mm; 0 to 5 & fillet at the foot
+  and top of each wall \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Analysis}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{reflectance}\newline\gui{Reflectance} & number (2 digits); 0.85 & 0 to 1 & reflectance of the
+  mirror \\
+\param{reflectance\_\allowbreak connections}\newline\gui{Reflectance of the connecting faces} & number (2 digits);
+  0.85 & 0 to 1 & 0: their light does not count (covered or matt walls) \\
+\param{test\_points}\newline\gui{Test points} & choice; \code{low beam (UN R112, class B)} & see
+  \autoref{sec:al-ref-r148} & test points of the table: low beam or a signal lamp according to
+  UN R148 \\
+\param{shadows}\newline\gui{Shadows of the steps} & switch; on & -- & steps of the facetted
+  reflector stop rays or reflect them a second time (slower) \\
+\param{direct}\newline\gui{Direct light of the lamp} & switch; on & -- & light that leaves the filament
+  forwards past the mirror; with a patterned lens, through the lens \\
+\param{sampling}\newline\gui{Mirror points every} & number (2 digits); 1 & mm; 0.2 to 10 & grid of the
+  mirror points of the light distribution \\
+\param{image\_points}\newline\gui{Filament images (number)} & integer; 150 & 1 to 5000 & number of
+  filament images \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Ray tracing}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{trace\_rays}\newline\gui{Light paths} & integer; 5\,000\,000 & 10\,000 to 2\,000\,000\,000 &
+  light paths from the wire; noise falls with the square root (5 million: about 5\,\% at the brightest point) \\
+\param{trace\_depth}\newline\gui{Longest path} & integer; 20 & segments; 1 to 100 & reflections and
+  refractions per light path (through the bulb alone: two) \\
+\param{trace\_filament}\newline\gui{H4: lit coil} & choice; \code{passing beam} & \code{passing
+  beam}, \code{driving beam} & \code{driving beam}: the driving-beam coil of the H4 is lit, with the
+  driving-beam points of R112 \\
+\param{coil\_\allowbreak end\_temperature}\newline\gui{Coil: temperature at its ends} & number (0 digits); 2400 &
+  K; 1000 to 3100 & temperature of the coil ends (centre \qty{3100}{K}); 3100: uniform \\
+\param{bulb}\newline\gui{Bulb glass} & switch; on & -- & bulb as glass (Fresnel) with black top; off:
+  no glass, black top as a disc \\
+\param{bulb\_diameter}\newline\gui{Bulb: outer diameter} & number (2 digits); 0 & mm; 0 to 60 & 0:
+  typical (\autoref{sec:al-ref-kolben}) \\
+\param{bulb\_wall}\newline\gui{Bulb: wall} & number (2 digits); 0 & mm; 0 to 5 & 0: typical (quartz 1 mm,
+  signal lamps 0.6 to 0.7 mm) \\
+\param{shield\_\allowbreak reflectance}\newline\gui{H4 shield: reflectance} & number (2 digits); 0.5 & 0 to 1 &
+  shield as a mirror; 0: black \\
+\param{coil\_wire}\newline\gui{Coil: wire diameter} & number (3 digits); 0 & mm; 0 to 2 & 0: estimated from the
+  power (tungsten at \qty{3100}{K}, 13.2 V) \\
+\param{coil\_turns}\newline\gui{Coil: turns} & integer; 0 & 0 to 1000 & 0: pitch 1.5
+  wire diameters \\
+\param{trace\_kernel}\newline\gui{Kernel} & choice; \code{automatic} & \code{automatic}, \code{C++},
+  \code{NumPy} & computing kernel of the Path Tracer; \code{automatic}: C++ if \code{pathtracer} $\geq$
+  0.3.0 is installed \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Default zones}\label{sec:al-ref-zonen}
+
+\gui{Default zones} and the default value of \param{zones}; each zone extends to the start of the
+next. \gui{below cut-off} is 0 everywhere.
+
+\begin{center}
+\begin{tabular}{lrlrr}
+\toprule
+Traffic & \gui{from azimuth} & \gui{cut-off branch} & \gui{aim, right border} & \gui{aim, left border} \\
+\midrule
+right-hand & $-20$ & horizontal & 6 & $-1$ \\
+ & 20 & horizontal & 25 & $-25$ \\
+ & 145 & rising & 7 & 1 \\
+ & 185 & horizontal & 25 & $-25$ \\
+\midrule
+left-hand & $-160$ & horizontal & 25 & $-25$ \\
+ & $-5$ & rising & $-1$ & $-7$ \\
+ & 35 & horizontal & 25 & $-25$ \\
+ & 160 & horizontal & 1 & $-6$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ---------------------------------------------------------------------------------------------
+\section{Lamps}\label{sec:al-ref-lampen}
+\index{Lamp type}
+
+\subsection{Lamp data}
+
+According to UN/ECE R37 (Rev.~7), 12 V lamps: luminous flux = objective value at the test voltage (13.2 V,
+signal lamps 13.5 V), length = nominal length of the lamp data sheet (R5W, R10W: typical); diameter typical
+(R37 gives at most a maximum: H7 1.3, H8 1.2, H9 1.4, H11 1.4 mm). The power serves only to
+estimate the wire.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.3cm}rrrr>{\raggedright\arraybackslash}X}
+\toprule
+Lamp & Length / mm & Diam. / mm & $\Phi$ / lm & P / W & Remark \\
+\midrule
+\endhead
+H1 & 5.0 & 1.4 & 1550 & 55 & axial filament \\
+H4 (low beam) & 5.5 & 1.5 & 1000 & 55 & passing-beam filament above its shield (R37 sheet H4/3): light over
+  the edges into the upper \ang{195}, trough with radius 4.3 mm, closed at the back; black cap
+  $\leq \ang{40}$; mirror focus at the driving-beam filament (6.7 mm behind) \\
+H7 & 4.1 & 1.3 & 1500 & 55 & axial filament \\
+H8 & 3.7 & 1.2 & 800 & 35 & axial filament \\
+H9 & 4.8 & 1.4 & 2100 & 65 & axial filament \\
+H11 & 4.5 & 1.3 & 1350 & 55 & axial filament \\
+HB3 & 5.1 & 1.4 & 1860 & 60 & axial filament \\
+HB4 & 5.1 & 1.4 & 1095 & 51 & axial filament \\
+H3 & 5.0 & 1.4 & 1450 & 55 & transverse filament (fog lamp) \\
+P21W & 6.0 & 1.0 & 460 & 21 & transverse filament \\
+PY21W & 6.0 & 1.0 & 280 & 21 & transverse filament, amber \\
+R10W & 4.0 & 0.8 & 125 & 10 & transverse filament \\
+R5W & 4.0 & 0.7 & 50 & 5 & transverse filament \\
+Custom & \multicolumn{4}{l}{from the fields \gui{Custom: …}} & \\
+\bottomrule
+\end{referenz}
+
+\subsection{Shield and driving-beam filament of the H4}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Quantity & Value (R37 sheets H4/1 to H4/5) \\
+\midrule
+\endhead
+Start of the passing-beam filament from the reference plane & $e = \qty{28.5}{mm}$ \\
+Top edge of the filament above the plane H & $c = \qty{0.6}{mm}$ \\
+Shield edges & on the plane H and \ang{15} below it: window from $-\ang{15}$ to \ang{180} around the
+  reference axis \\
+Trough & radius 4.3 mm (from drawing H4/3, not binding), from 1.2 mm behind to 3.4 mm in front of
+  the filament, end wall at the back \\
+Cap & seen from the axis point $p = \qty{28.95}{mm}$ under at most $\alpha = \ang{40}$ \\
+Bulb diameter & 13 mm (assumed) \\
+Driving-beam filament & 4.5 mm long, ends 1.7 mm in front of the passing-beam filament, axis 0.8 mm below the plane H,
+  1650 lm, 60 W, diameter as the passing-beam filament \\
+\bottomrule
+\end{referenz}
+
+\subsection{Typical bulbs}\label{sec:al-ref-kolben}
+
+Applies for \gui{Bulb: outer diameter} and \gui{Bulb: wall} = 0. Dimensions in mm, from the filament centre; black top:
+angle $\gamma_3$ of the black top according to R37 (from the filament end nearest to the reference plane, for HB4
+from the filament centre), for the H4 the cap of the shield.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.3cm}rrrrll}
+\toprule
+Lamp & Diam. & Wall & Tip & back to & Black top & Glass ($n$) \\
+\midrule
+\endhead
+H1 & 8.5 & 1.0 & 14.0 & $-20$ & none & quartz (1.458) \\
+H4 (low beam) & 13.0 & 1.0 & 15.0 & $-25$ & cap ($\alpha \leq \ang{40}$) & quartz \\
+H7 & 9.0 & 1.0 & 14.8 & $-21$ & \ang{30} & quartz \\
+H8 & 9.0 & 1.0 & 14.0 & $-21$ & \ang{30} & quartz \\
+H9 & 9.0 & 1.0 & 14.0 & $-21$ & none & quartz \\
+H11 & 9.0 & 1.0 & 14.0 & $-21$ & \ang{30} & quartz \\
+HB3 & 10.0 & 1.0 & 14.0 & $-21$ & none & quartz \\
+HB4 & 10.0 & 1.0 & 14.0 & $-21$ & \ang{45} & quartz \\
+H3 & 10.0 & 1.0 & 12.0 & $-15$ & none & quartz \\
+P21W, PY21W & 26.5 & 0.7 & 13.2 & $-14$ & none & glass (1.52) \\
+R10W, R5W & 19.0 & 0.6 & 11.0 & $-8$ & none & glass (1.52) \\
+Custom & 10.0 & 1.0 & 14.0 & $-20$ & none & quartz \\
+\bottomrule
+\end{referenz}
+
+The wall must be thinner than a quarter of the diameter, and the filament(s) and shield must fit into the
+bulb; otherwise the ray tracing stops with a message.
+
+\subsection{Wire coil of the ray tracing}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Quantity & Value \\
+\midrule
+\endhead
+Temperature of the coil centre & \qty{3100}{K} \\
+Temperature of the ends (default) & \qty{2400}{K} \\
+Resistivity (tungsten, \qty{3100}{K}) & \qty{95.6}{\micro\ohm\centi\metre} \\
+Test voltage & 13.2 V; power rises with $(U/\qty{12}{V})^{1.6}$ \\
+Pitch without own value & 1.5 wire diameters \\
+Thermal conductivity, emissivity & \qty{0.095}{W/(mm.K)}, 0.34 \\
+Pieces per turn & 4 (quarter turns, each its own source) \\
+Examples (estimated) & H7: \qty{0.161}{mm}, 16 turns; H4: \qty{0.187}{mm}, 19 turns \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Test points}\label{sec:al-ref-pruefpunkte}
+\index{Test point}
+
+The tables are design aids; the respective regulation is authoritative.
+
+\subsection{Low beam according to UN/ECE R112 (class B)}
+
+Paragraph 6.2.4, right-hand traffic (left-hand traffic: H mirrored). Measuring window of a point:
+$\pm\ang{0.25}$ in H, $\pm\ang{0.1}$ in V.
+
+\begin{referenz}{lrrl>{\raggedright\arraybackslash}X}
+\toprule
+Point & H / \si{\degree} & V / \si{\degree} & Requirement & Remark \\
+\midrule
+\endhead
+B50L & $-3.43$ & 0.57 & $\leq 350$ cd & glare to oncoming traffic \\
+BR & 2.5 & 1.0 & $\leq 1750$ cd & \\
+75R & 1.15 & $-0.57$ & $\geq 10\,100$ cd & \\
+75L & $-3.43$ & $-0.57$ & $\leq 10\,600$ cd & \\
+50L & $-3.43$ & $-0.86$ & $\leq 13\,200$ cd & \\
+50R & 1.72 & $-0.86$ & $\geq 10\,100$ cd & \\
+50V & 0 & $-0.86$ & $\geq 5100$ cd & \\
+25L & $-9$ & $-1.72$ & $\geq 1700$ cd & \\
+25R & 9 & $-1.72$ & $\geq 1700$ cd & \\
+Zone III & & & $\leq 625$ cd & polygon with the corners ($-8$, 1), ($-8$, 4), (8, 4), (8, 2), (6, 1.5),
+  (1.5, 1.5), (0, 0), ($-4$, 0) in (H, V); highest window mean \\
+Zone IV & & & $\geq 2500$ cd & H $-5.15$ to 5.15, V $-1.72$ to $-0.86$; lowest
+  window mean \\
+Zone I & & & $\leq 2 \times I(\text{50R})$ & H $-9$ to 9, V $-4$ to $-1.72$ (foreground) \\
+\bottomrule
+\end{referenz}
+
+Columns of the result table: \code{point}, \code{H / }\si{\degree}, \code{V / }\si{\degree}, \code{I /
+cd}, \code{E at 25 m / lx} ($I/625$), \code{required}, verdict (\code{ok}, \code{not met}).
+
+Further figures in the log: sharpness $G = \log I(V) - \log I(V + \ang{0.1})$ on the line
+\ang{2.5} towards the side of oncoming traffic (largest value within \ang{2} of the nominal cut-off, where $I \geq
+2\,\%$ of the line maximum; R112: 0.13 to 0.40); glare = highest window mean more than
+\ang{0.2} above the cut-off.
+
+\subsection{Driving beam according to UN/ECE R112 (class B)}
+
+Paragraph 6.3.3, measured with the aim of the low beam (only with \gui{H4: lit coil} =
+\code{driving beam} in the ray tracing).
+
+\begin{referenz}{lrrl}
+\toprule
+Point & H / \si{\degree} & V / \si{\degree} & Requirement \\
+\midrule
+\endhead
+IM & (maximum) & & 40\,500 to 215\,000 cd \\
+HV & 0 & 0 & $\geq 0.8 \times$ IM \\
+H-5L & $-5$ & 0 & $\geq 5100$ cd \\
+H-2.5L & $-2.5$ & 0 & $\geq 20\,300$ cd \\
+H-2.5R & 2.5 & 0 & $\geq 20\,300$ cd \\
+H-5R & 5 & 0 & $\geq 5100$ cd \\
+\bottomrule
+\end{referenz}
+
+\subsection{Signal lamps according to UN R148}\label{sec:al-ref-r148}
+
+Minimum luminous intensity on the axis and maximum in any direction for a single lamp (tables
+3, 4, 6, 7, 8 of the regulation). Measuring window $\pm\ang{0.5}$.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{6.0cm}rrl}
+\toprule
+\gui{Test points} & Minimum & Maximum & Grid \\
+\midrule
+\endhead
+\code{front position lamp (A)} & 4 cd & 140 cd & standard \\
+\code{rear position lamp (R1)} & 4 cd & 17 cd & standard \\
+\code{stop lamp (S1)} & 60 cd & 260 cd & standard \\
+\code{direction indicator, front (1)} & 175 cd & 1000 cd & standard \\
+\code{direction indicator, rear (2a)} & 50 cd & 500 cd & standard \\
+\code{daytime running lamp (RL)} & 400 cd & 1200 cd & daytime running lamp \\
+\bottomrule
+\end{referenz}
+
+Required fraction of the minimum at the points (H, V in degrees; points are named e.\,g.\ \code{5\si{\degree}L
+10\si{\degree}U}):
+
+\begin{referenz}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+V & Standard grid & Daytime running lamp \\
+\midrule
+\endhead
+$+10$ & H $= \pm 5$: 20\,\% & H $= -5$, 0, 5: 20\,\% \\
+$+5$, $-5$ & H $= \pm 20$: 10\,\%; $\pm 10$: 20\,\%; 0: 70\,\% & likewise \\
+0 & H $= \pm 10$: 35\,\%; $\pm 5$: 90\,\%; 0: 100\,\% & H $= \pm 20$: 25\,\%; $\pm 10$: 70\,\%;
+  $\pm 5$: 90\,\%; 0: 100\,\% \\
+$-10$ & H $= \pm 5$: 20\,\% & -- \\
+\bottomrule
+\end{referenz}
+
+In addition the row \code{maximum}: highest window mean $\leq$ maximum. Columns of the
+result table: \code{point}, \code{H / }\si{\degree}, \code{V / }\si{\degree}, \code{I / cd},
+\code{required}, verdict.
+
+% ---------------------------------------------------------------------------------------------
+\section{Measuring screen and cuts}\label{sec:al-ref-schirm}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+Result & Range and resolution \\
+\midrule
+\endhead
+Luminous intensity, low beam & H $-40$ to $40^\circ$, V $-15$ to $10^\circ$; cells $\ang{0.25}
+  \times \ang{0.1}$ \\
+Luminous intensity, signal lamp & H $-40$ to $40^\circ$, V $-20$ to $20^\circ$; cells $\ang{0.25}
+  \times \ang{0.25}$ \\
+Filament images & H $-45$ to $45^\circ$, V $-15$ to $5^\circ$; 20 pixels per degree \\
+Vertical cut & at H $= -2.5^\circ$ (right-hand traffic) or $+2.5^\circ$, averaged over
+  $\pm\ang{0.5}$; signal lamp: H = 0 \\
+Horizontal cut & at V $= -0.86^\circ$, averaged over $\pm\ang{0.25}$; signal lamp: V = 0 \\
+Luminous intensity and illuminance & 625 cd = 1 lx at 25 m \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Generated faces and attributes}\label{sec:al-ref-flaechen}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X}
+\toprule
+Group & Face name & Attributes \\
+\midrule
+\endhead
+\enquote{Reflector <lamp>} & \enquote{Facet <z>.<s>} or \enquote{Facet <z>.<s>.<r>} & \code{al.part}
+  = \code{facet}; \code{al.zone}, \code{al.strip}, \code{al.row}, \code{al.branch} \\
+ & \enquote{Connection <z>.<s>.<r-1>|<r>} (between rows), \enquote{Connection <z>.<s-1>|<s>}
+  (between strips), \enquote{Connection zone <a>|<b>} (between zones) & \code{al.part} =
+  \code{connection} \\
+ & \enquote{Filament <lamp>} & \code{al.part} = \code{filament} \\
+\enquote{Headlamp <lamp>} & \enquote{Mirror (paraboloid)} & \code{al.part} = \code{mirror} \\
+ & \enquote{Lens outer side} & \code{lens} \\
+ & \enquote{Lens element <i>.<j>} (with sectors \enquote{…/<k>}) & \code{element} \\
+ & \enquote{Lens wall …}, \enquote{Lens walls between the rows …} & \code{wall} \\
+ & \enquote{Filament <lamp>} & \code{filament} \\
+\enquote{Lamp <lamp>} / \enquote{Coil (lit)} & \enquote{Coil <turn>.<quarter>} & \code{al.lamp} =
+  \code{coil}, \code{al.material}, \code{al.luminance} \\
+\enquote{Lamp <lamp>} / \enquote{Other coil (dark)} & \enquote{Other coil …} & \code{other coil} \\
+\enquote{Lamp <lamp>} / \enquote{Shield} & \enquote{Shield …} & \code{shield} \\
+\enquote{Lamp <lamp>} / \enquote{Bulb glass} & \enquote{Bulb glass …} & \code{bulb} \\
+\enquote{Lamp <lamp>} / \enquote{Black top} & \enquote{Black top …} & \code{cap} \\
+\bottomrule
+\end{referenz}
+
+\gui{Generate reflector} first removes all faces with \code{al.part}; \gui{Generate lamp} all with
+\code{al.lamp} (and their now empty groups). The faces are placed relative to \gui{Filament centre}.
+
+% ---------------------------------------------------------------------------------------------
+\section{Choices of Optimise lens}\label{sec:al-ref-optimieren}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Quantity & Values \\
+\midrule
+\endhead
+Deflection across & $-16$ to $16^\circ$ in steps of \ang{1} \\
+Deflection up and down & $-3$ to $0.6^\circ$ in steps of \ang{0.2} \\
+Cylinder: spread & 0 to \ang{12} \\
+Cylinder: rotation & 0, $\pm 5$, 10, 15, 20, 30, 45, 60, 90 degrees (i.e.\ $-60$ to 90) \\
+Limits & $|$deflection across$|$ + transverse part of the spread $\leq \ang{22}$; vertical part $\leq \ang{4}$;
+  element fits into the thickness \\
+Pattern of the cells & grid $\ang{0.5} \times \ang{0.1}$ \\
+Evenness & from \ang{0.4} below the line to $-5^\circ$, $|H| \leq 20^\circ$; grid $\ang{1}
+  \times \ang{0.3}$; relative to 10\,100 cd (minimum of 50R) \\
+Band below the cut-off & 0.15 to $0.65^\circ$ below the line, $\pm\ang{10}$ around the kink \\
+Rise & 0.15 to $0.35^\circ$ below the rise, 1 to $5^\circ$ from the kink \\
+Check ray tracing & at least 20 million light paths \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Runs}\label{sec:al-ref-ergebnisse}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Action & Run & Content \\
+\midrule
+\endhead
+\gui{Filament images} & \enquote{Filament images <lamp>} & image \enquote{Filament images} (unit
+  \code{images}, colour map \code{viridis}) \\
+\gui{Light distribution} & \enquote{Low beam <lamp>} & image \enquote{Luminous intensity} (cd), table
+  of the test points, curves \enquote{Vertical cut at H = …}, \enquote{Horizontal cut at V = …} \\
+\gui{Light distribution (ray tracing)} & \enquote{Low beam <lamp> – ray tracing}, \enquote{Driving beam
+  H4 – ray tracing} & as above \\
+\gui{Optimise lens} & \enquote{Low beam <lamp> – optimised lens, filament images}, \enquote{… –
+  optimised lens, ray tracing} & as above \\
+\gui{Show strips} & \enquote{Strips <lamp>} & lines \enquote{Start curves}, \enquote{Characteristic
+  strips} \\
+\bottomrule
+\end{referenz}
+
+The name of a run contains the lamp name, for example \enquote{Low beam H4 (low beam)}. The tables
+are named \enquote{R112 test points (class B, passing beam)}, \enquote{R112 test points (class B, driving
+beam)} or \enquote{R148 standard light distribution, <lamp>}.

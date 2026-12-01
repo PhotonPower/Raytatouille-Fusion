@@ -1,0 +1,686 @@
+% Appendix: reference of the FourierGrating plugin
+% Sources: python/plugins/fouriergrating/fg_plugin.py (parameters, actions), fg_config.py,
+% fg_scan.py, fg_nearfield.py, fg_estimate.py, fg_optimize.py, fg_cad.py, plugin.json;
+% block types from the package rtt-fusion (rtt_fusion/graph/grating.py, stack.py)
+\chapter{Reference: FourierGrating plugin}\label{kap:plugin-fouriergrating}
+\index{FourierGrating}
+
+This appendix lists all actions, parameters, results and files of the plugin
+\plugin{FourierGrating}. Its operation is explained in \autoref{kap:fouriergrating}.
+
+\section{Profile}\label{sec:fg-ref-steckbrief}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Property & Value \\
+\midrule
+\endhead
+Name & \plugin{FourierGrating} \\
+Identifier (\param{id}) & \code{fg} \\
+Version & 0.1.0 \\
+Plugin API & 1 \\
+Entry point & \code{fg\_plugin:FourierGratingPlugin} \\
+Python packages (\param{requires}) & \code{numpy}, \code{scipy}, \code{fouriergrating>=0.18} \\
+Folder & \datei{python/plugins/fouriergrating} (installed with the application) \\
+Block types & \block{fg.grating}, \block{fg.stack} (with \code{rtt-fusion}) \\
+\bottomrule
+\end{referenz}
+
+\section{Python requirements}\label{sec:fg-ref-python}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Package / feature & Used for \\
+\midrule
+\endhead
+\code{numpy} & all actions (scan curves, near field, CSV) \\
+\code{scipy} & \gui{Optimise} (L-BFGS-B from \code{scipy.optimize}) \\
+\code{fouriergrating} $\geq$ 0.18 & \gui{Solve}, \gui{Scan}, \gui{Near field}, \gui{Optimise},
+  \gui{Check CAD layers}; without the package each of these actions reports that it is missing \\
+CAD slicer in \code{fouriergrating} (build with \code{FG\_ENABLE\_NURBFORGE}) & \gui{Check CAD
+  layers} and the check in \gui{Layer from CAD bodies} \\
+\code{rtt\_fusion.\allowbreak graph.\allowbreak remote} (package \code{rtt-fusion} with remote blocks) & Providing and
+  evaluating the blocks \block{fg.grating} and \block{fg.stack}; the module
+  \code{rtt\_fusion.graph.stack} for \block{fg.stack} \\
+\bottomrule
+\end{referenz}
+
+Without \code{fouriergrating} the following work: \gui{Load configuration}, \gui{Save configuration},
+\gui{Estimate}, \gui{Set Littrow angle}, \gui{Layer from CAD bodies} (without check) and the two
+block actions. A grating block with a stored Jones table also computes without
+\code{fouriergrating}.
+
+% ---------------------------------------------------------------------------------------------
+\section{Actions}\label{sec:fg-ref-aktionen}
+
+The actions are in the menu \menu{Plugins,FourierGrating}, as buttons in the \gui{Plugin} panel and in the
+tool column -- in this order (alphabetical by internal name). The two
+block actions are only in the context menu of an \block{fg.grating} or \block{fg.stack} block in the
+node editor.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}}
+\toprule
+Action & Effect & Reads / writes \\
+\midrule
+\endhead
+\gui{Check CAD layers} & geometry check and band division of every \code{cad} layer by FourierGrating
+  & tables \enquote{Bands}, \enquote{Findings}; \gui{Preview SVG} \\
+\gui{Estimate} & number of calculations, matrix size, rough memory requirement (rule of thumb)
+  & status bar; warning in the log \\
+\gui{Layer from CAD bodies} & writes the selected bodies as STEP and appends a
+  \code{cad} layer at the top; checks it if possible & \gui{Bodies}, \gui{STEP file}; parameter
+  \param{layers} \\
+\gui{Load configuration} & reads a configuration (.json) into the panel & \gui{Configuration} \\
+\gui{Near field} & field at the first point of the illumination: vertical and horizontal cut &
+  images / curve; \gui{Also write .npz} \\
+\gui{Optimise} & L-BFGS-B with exact gradients: parameters within their bounds for the
+  merit function, at the first point & curve \enquote{objective L}, table \enquote{Parameters};
+  panel (with \gui{Apply the optimum to the panel}) \\
+\gui{Save configuration} & writes the configuration of the panel as .json & \gui{Save as}, otherwise
+  \gui{Configuration} \\
+\gui{Scan} & all points of the lists and ranges of $\lambda$, angles, polarisation and of a
+  sweep: efficiency per order as curves & curves; \gui{Also write CSV} (\gui{Scan}) \\
+\gui{Set Littrow angle} & $\varphi$ for the \gui{Littrow order} (reflected, back into the
+  direction of incidence) at the first wavelength and the first $\psi$ & parameter \param{phi\_deg} \\
+\gui{Solve} & efficiencies of every order at the first point of the illumination & table \enquote{Orders},
+  bars; \gui{Solve: also write CSV} \\
+\midrule
+\gui{Store panel configuration in block} (block action) & the configuration of the panel becomes that of the
+  block; file reference cleared, Jones table of a grating block discarded & block parameters
+  \param{config}, \param{fouriergrating}, \param{table}, \param{table\_data}; fields of the
+  block dialog \\
+\gui{Load block configuration into panel} (block action) & shows the configuration of the block in the
+  panel & panel; \gui{Configuration} is cleared \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Parameters}\label{sec:fg-ref-parameter}
+
+For every parameter the tables give the key (as it appears in the document and in
+\code{ctx.params}), the label in the panel, the type, the default value, unit and value range
+and the meaning. \enquote{free} means: the plugin sets no limit. The groups
+are listed in the order in which the panel shows them.
+
+Types: \emph{Number} (spin box with decimal places), \emph{Integer}, \emph{Choice} (drop-down list),
+\emph{Text} (input line), \emph{Switch}, \emph{File} (path with file dialog; \enquote{save}:
+save dialog), \emph{Bodies} (\gui{Use selection}), \emph{List} (entries with \gui{Add},
+\gui{Edit…}, \gui{Remove}, $\uparrow$, $\downarrow$), \emph{Table} (with \gui{Add row}, \gui{Remove
+row}), \emph{JSON} (text field, invalid JSON red).
+
+\subsection{No group: materials and layers}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{materials}\newline\gui{Materials} & List (entries see below); default: \code{air}
+  ($n = 1$), \code{glass} ($n = 1.5$) & -- & all materials; an entry is shown in the list by
+  its \gui{Name} \\
+\param{layers}\newline\gui{Layers (bottom to top)} & List (entries see below); default: empty &
+  -- & layer stack from bottom (substrate) to top (superstrate); an entry is shown by its
+  \gui{Type} \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Fields of a material} (dialog \gui{Edit entry} of the list \gui{Materials}):
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{name}\newline\gui{Name} & Text; \code{air} & -- & name by which superstrate, substrate and
+  layers refer to the material \\
+\param{kind}\newline\gui{Given as} & Choice; \code{n} & \code{n}, \code{json} & \code{n}: refractive index
+  $n + \mathrm{i}k$; \code{json}: any other form (permittivity, tensors, dispersive models) \\
+\param{n}\newline\gui{n} & Number (6 digits); 1.0 & free & real part of the refractive index (with \code{n}) \\
+\param{k}\newline\gui{k} & Number (6 digits); 0.0 & free & imaginary part (absorption); 0: the material
+  is written as a real number \\
+\param{json}\newline\gui{Material as JSON (json)} & JSON; empty (\code{null}) & -- & the material in
+  the form of the configuration file (with \code{json}) \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Fields of a layer} (dialog \gui{Edit entry} of the list \gui{Layers (bottom to top)}):
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{type}\newline\gui{Type} & Choice; \code{homogeneous} & \code{homogeneous},
+  \code{lamellar1d}, \code{json} & kind of layer; \code{json}: any other layer type of
+  FourierGrating, edited as JSON \\
+\param{thickness}\newline\gui{Thickness} & Number (6 digits); 0.1 & \si{\micro\metre}; $\geq 0$ & thickness
+  (homogeneous and lamellae) \\
+\param{material}\newline\gui{Material (homogeneous)} & Text; \code{air} & -- & material of a
+  homogeneous layer \\
+\param{lamellae}\newline\gui{Lamellae (lamellar1d)} & Table; empty & -- & lamellae: each from
+  \gui{from x} to the \gui{from x} of the next row, the last one up to \gui{End} \\
+\param{end}\newline\gui{End (lamellar1d)} & Number (6 digits); 0.0 & \si{\micro\metre}; free & end of the
+  last lamella; must be equal to \gui{Period x} (not checked) \\
+\param{json}\newline\gui{Layer as JSON (type json)} & JSON; empty & -- & the layer in the form of the
+  configuration file (with \code{json}) \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Columns of the table \gui{Lamellae (lamellar1d)}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{from}\newline\gui{from x} & Number (6 digits); 0.0 & \si{\micro\metre}; free & start of the
+  lamella; the first row starts at 0 \\
+\param{material}\newline\gui{material} & Text; \code{air} & -- & material of the lamella \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group File}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{config\_file}\newline\gui{Configuration} & File; empty & filter \enquote{FourierGrating
+  configuration (*.json)} & file that \gui{Load configuration} reads into the panel; target of
+  \gui{Save configuration} if \gui{Save as} is empty \\
+\param{save\_as}\newline\gui{Save as} & File (save); empty & as above & target of \gui{Save
+  configuration} \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Structure}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{dimension}\newline\gui{Dimension} & Choice; \code{1D} & \code{1D}, \code{2D} & line grating
+  (periodic in x) or crossed grating (x and z) \\
+\param{solver}\newline\gui{Solver} & Choice; \code{rcwa} & \code{rcwa}, \code{rk} & \code{rcwa}:
+  slices (Fourier modal method); \code{rk}: differential method (implicit Runge--Kutta) \\
+\param{nx}\newline\gui{Orders Nx} & Integer; 10 & 0 to 200 & Fourier orders $-N_x \dots N_x$ \\
+\param{nz}\newline\gui{Orders Nz} & Integer; 0 & 0 to 200 & Fourier orders $-N_z \dots N_z$
+  (2D) \\
+\param{period\_x}\newline\gui{Period x} & Number (6 digits); 1.0 & \si{\micro\metre}; $\geq 0$ &
+  period $\Lambda_x$ \\
+\param{period\_z}\newline\gui{Period z} & Number (6 digits); 0.0 & \si{\micro\metre}; $\geq 0$ &
+  period $\Lambda_z$ (2D: $> 0$ required) \\
+\param{superstrate}\newline\gui{Superstrate} & Text; \code{air} & material name & medium at the top, from
+  which the light is incident (lossless) \\
+\param{substrate}\newline\gui{Substrate} & Text; \code{glass} & material name & medium at the bottom \\
+\param{solve\_csv}\newline\gui{Solve: also write CSV} & File (save); empty & filter
+  \enquote{CSV (*.csv)} & \gui{Solve} additionally writes the order table here \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Incidence}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{lambda\_um}\newline\gui{$\lambda$ / \si{\micro\metre}} & Text; \code{0.6328} &
+  \si{\micro\metre}; number, list or range & vacuum wavelength: \code{0.6}, \code{0.5, 0.6} or
+  \code{0.5:0.7:21} (from:to:steps) \\
+\param{phi\_deg}\newline\gui{$\varphi$ / deg} & Text; \code{0} & degrees; as above & polar angle against
+  the normal (y axis) \\
+\param{psi\_deg}\newline\gui{$\psi$ / deg} & Text; \code{0} & degrees; as above & azimuth of the
+  plane of incidence against x \\
+\param{delta\_deg}\newline\gui{$\delta$ / deg} & Text; \code{0} & degrees; as above & polarisation:
+  0 = s (TE), 90 = p (TM) \\
+\param{littrow\_order}\newline\gui{Littrow order} & Integer; $-1$ & $-50$ to 50 & order for which
+  \gui{Set Littrow angle} sets $\varphi$ \\
+\bottomrule
+\end{referenz}
+
+An empty illumination field omits the key from the configuration.
+
+\subsection{Group Scan}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{scan\_x}\newline\gui{x axis} & Choice; \code{auto} & \code{auto}, \code{lambda\_um},
+  \code{phi\_deg}, \code{psi\_deg}, \code{delta\_deg}, \code{sweep\_value} & quantity on the x axis;
+  \code{auto}: the one with the most values (in a tie $\lambda$); the remaining varying
+  quantities produce curves of their own \\
+\param{scan\_min}\newline\gui{Orders from efficiency} & Number (4 digits); 0.01 & 0 to 1 & an
+  order gets a curve if it reaches this efficiency somewhere \\
+\param{scan\_max\_curves}\newline\gui{At most curves} & Integer; 24 & 1 to 500 & at most this
+  many curves; further ones are omitted with a warning \\
+\param{scan\_csv}\newline\gui{Also write CSV} & File (save); empty & filter \enquote{CSV
+  (*.csv)} & every order at every point, like \datei{efficiencies.csv} of FourierGrating \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Near field}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{nf\_show}\newline\gui{Show} & Choice; \code{|E|$^2$} & see \autoref{sec:fg-ref-nahfeld} &
+  displayed quantity \\
+\param{nf\_y\_from}\newline\gui{y from} & Number (6 digits); $-0.2$ & \si{\micro\metre}; free & lower
+  end of the vertical cut (0 = bottom edge of the stack) \\
+\param{nf\_y\_to}\newline\gui{y to} & Number (6 digits); 0.5 & \si{\micro\metre}; free & upper end
+  of the vertical cut \\
+\param{nf\_horizontal\_y}\newline\gui{Horizontal cut at y} & Number (6 digits); 0.1 &
+  \si{\micro\metre}; free & height of the horizontal cut \\
+\param{nf\_vertical\_z}\newline\gui{Vertical cut at z (2D)} & Number (6 digits); 0.0 &
+  \si{\micro\metre}; free & position of the vertical cut in z (2D) \\
+\param{nf\_nx}\newline\gui{Points x} & Integer; 400 & 2 to 4000 & points in x \\
+\param{nf\_ny}\newline\gui{Points y} & Integer; 300 & 2 to 4000 & points in y \\
+\param{nf\_nz}\newline\gui{Points z (2D)} & Integer; 200 & 2 to 4000 & points in z (2D) \\
+\param{nf\_periods}\newline\gui{Periods} & Integer; 2 & 1 to 20 & periods shown \\
+\param{nf\_npz}\newline\gui{Also write .npz} & File (save); empty & filter \enquote{NumPy
+  archive (*.npz)} & every quantity of both cuts with their axes \\
+\bottomrule
+\end{referenz}
+
+{\sloppy The values \param{nf\_horizontal\_y}, \param{nf\_vertical\_z}, \param{nf\_nx}, \param{nf\_ny},
+\param{nf\_nz}, \param{nf\_periods} and the range \param{nf\_y\_from} to \param{nf\_y\_to} correspond to the
+keys \code{horizontal\_y\_um}, \code{vertical\_z\_um}, \code{nx}, \code{ny}, \code{nz},
+\code{periods} and \code{y\_range\_um} of the \code{nearfield} block. They are only written if the
+loaded file had them or they differ from the default; \gui{Near field} always computes with all of them.\par}
+
+\subsection{Group Optimisation}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{opt\_goal}\newline\gui{Goal} & Choice; \code{maximise} & \code{maximise}, \code{minimise} &
+  direction of the optimisation \\
+\param{opt\_terms}\newline\gui{Objective L = $\Sigma$ weight $\cdot$ efficiency} & Table; empty &
+  columns see below & terms of the merit function $L = \sum w\,\eta(\text{side}, n, m)$ \\
+\param{opt\_params}\newline\gui{Parameters} & Table; empty & columns see below & numbers of the
+  configuration via JSON pointer, with bounds \\
+\param{opt\_iterations}\newline\gui{Iterations} & Integer; 50 & 1 to 10000 & at most this many
+  iterations of L-BFGS-B \\
+\param{opt\_apply}\newline\gui{Apply the optimum to the panel} & Switch; on & -- & writes the
+  optimum into the panel after the end \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Columns of \gui{Objective L = $\Sigma$ weight $\cdot$ efficiency}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{side}\newline\gui{side} & Choice; \code{R} & \code{R}, \code{T} & reflected or
+  transmitted order \\
+\param{n}\newline\gui{n} & Integer; $-1$ & $-1000$ to 1000 & order in x \\
+\param{m}\newline\gui{m} & Integer; 0 & $-1000$ to 1000 & order in z (1D: 0) \\
+\param{weight}\newline\gui{weight} & Number (4 digits); 1.0 & free & weight $w$; rows of the same
+  order are added \\
+\bottomrule
+\end{referenz}
+
+\paragraph{Columns of \gui{Parameters}:}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / header & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{pointer}\newline\gui{JSON pointer} & Text; \code{/layers/0/\allowbreak thickness\_um} & RFC 6901 & number
+  of the configuration, e.g.\ \code{/layers/0/breakpoints\_um/1}, \code{/period\_um/x} \\
+\param{lower}\newline\gui{lower} & Number (6 digits); 0.0 & free & lower bound \\
+\param{upper}\newline\gui{upper} & Number (6 digits); 1.0 & free & upper bound; the start value must
+  lie between the two \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group CAD layer}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{cad\_bodies}\newline\gui{Bodies} & Bodies (several); empty & kind \code{shell} & closed
+  bodies of a unit cell; material from the attribute \code{material} or the name; CAD $+Z$ is
+  the stacking direction \\
+\param{cad\_unit}\newline\gui{Bodies drawn in} & Choice; \si{\micro\metre} & \si{\micro\metre},
+  \code{mm} & unit of the drawn bodies \\
+\param{cad\_step}\newline\gui{STEP file} & File (save); empty & filter \enquote{STEP (*.step
+  *.stp)} & where the bodies are written; the layer refers to it \\
+\param{cad\_background}\newline\gui{Around the bodies} & Choice; \code{superstrate} &
+  \code{superstrate}, \code{substrate} & material between the bodies \\
+\param{cad\_slices}\newline\gui{RCWA slices per band} & Integer; 30 & 1 to 1000 & slices per band
+  of the RCWA \\
+\param{cad\_preview\_y}\newline\gui{Preview at height} & Number (6 digits); 0.0 & \si{\micro\metre};
+  free & height of the preview cut \\
+\param{cad\_preview}\newline\gui{Preview SVG} & File (save); empty & filter \enquote{SVG
+  (*.svg)} & \gui{Check CAD layers} writes the cut of the first \code{cad} layer at this
+  height \\
+\bottomrule
+\end{referenz}
+
+\subsection{Group Advanced and hidden parameters}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X}
+\toprule
+Key / label & Type / default & Unit / range & Meaning \\
+\midrule
+\endhead
+\param{advanced}\newline\gui{Further settings (JSON)} & JSON; \code{\{\}} & -- & all remaining
+  keys of the configuration (solver options, \code{sweep}, \code{output}, further keys of
+  \code{incidence}, \code{truncation}, \code{nearfield}), as in the file \\
+\param{\_order} & JSON, hidden; \code{[]} & -- & order of the keys of the loaded file
+  (preserved when saving) \\
+\param{\_present} & JSON, hidden; \code{null} & -- & which keys the loaded file had
+  (only these or changed ones are written) \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Overview image of the blocks}\label{sec:fg-ref-uebersicht}
+\index{Overview image!FourierGrating}
+
+For \block{fg.grating} and \block{fg.stack} the plugin draws the \gui{Overview} tab of the
+\gui{Parameters…} dialog (module \datei{fg\_preview.py}, pure Python;
+section~\ref{sec:workflow-uebersicht}) from the configuration of the block (\param{config}, otherwise
+the file under \param{fouriergrating}) with the values in the dialog:
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.0cm}X@{}}
+\toprule
+Part & Representation (x–y plane, µm) \\
+\midrule\endhead
+Section shown & two periods $0 \dots 2\Lambda$; without a period (layer stack) 1.5 times the
+  total thickness; with \code{rings} radially $\pm 1.3\,r_\text{max}$ \\
+Substrate, superstrate & strips below and above the stack respectively, with names (half-spaces, height not
+  to scale) \\
+\code{homogeneous} & rectangle in the material \\
+\code{lamellar1d} & one rectangle per lamella and period (\code{breakpoints\_um}, \code{materials}) \\
+\code{profile1d} & profile $g(x)$ exact (\code{sinus}, \code{triangle} with \code{apex\_x\_um},
+  \code{points}): \code{below} underneath, \code{above} on top; height \code{depth\_um} \\
+\code{profile2d} & like \code{profile1d} in the cut at $z_0$ (note) \\
+\code{polygon2d}, \code{contour2d} & background and the inclusions in the cut at the height $z$ of the
+  first inclusion (note \enquote{layer $n$: … cut at z = …}); NURBS boundaries via their
+  control polygon, holes not (\enquote{approximate}) \\
+\code{rings} & radial regions on both sides of the axis \\
+others (\code{cad}, \code{rings\_profile}, \code{json}) & hatched band with the type name \\
+Dimensioning & on the right every layer thickness from 3\,\% of the total thickness; thinner ones in the note
+  \enquote{thin layers (not dimensioned)}; at the top the period \enquote{$\Lambda$ = … µm} \\
+Incidence & arrow onto the top side at $\theta$ = \code{phi\_deg} with $\lambda$, $\psi$, TE
+  (\code{delta\_deg} 0) or TM (90); for the grating, dashed, the zeroth order of the selected
+  side (\enquote{R$_0$}, \enquote{T$_0$}) \\
+Legend & material with $n$, $n + \mathrm{i}k$, $\varepsilon$ or the name of the model
+  (\code{sellmeier}, \code{table}, …) \\
+Notes & position and normal of the block in the system; different scales for very flat or
+  tall stacks; 2D grating with period $z$ \\
+\bottomrule
+\end{referenz}
+
+A grating that only holds a Jones table appears as a sample plane with incidence and its
+orders (angles schematic). Without a configuration the tab reports \enquote{… holds no
+FourierGrating configuration (Store panel configuration in block, or name a configuration file)}.
+
+\section{Panel and configuration file}\label{sec:fg-ref-zuordnung}
+
+This is how the fields of the panel correspond to the keys of the FourierGrating configuration:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}X}
+\toprule
+Panel & Configuration \\
+\midrule
+\endhead
+\param{dimension}, \param{solver} & \code{dimension}, \code{solver} \\
+\param{nx}, \param{nz} & \code{truncation.Nx}, \code{truncation.Nz} \\
+\param{period\_x}, \param{period\_z} & \code{period\_um.x}, \code{period\_um.z} \\
+\param{superstrate}, \param{substrate} & \code{superstrate}, \code{substrate} \\
+\param{lambda\_um}, \param{phi\_deg}, \param{psi\_deg}, \param{delta\_deg} & \code{incidence.lambda\_um}
+  etc.; list \code{[...]}, range \code{\{\textquotedbl{}from\textquotedbl{}, \textquotedbl{}to\textquotedbl{}, \textquotedbl{}steps\textquotedbl{}\}} \\
+Material with \gui{Given as} = \code{n} & \code{materials.<Name>.n}: number (if $k = 0$) or
+  \code{[n, k]} \\
+Material with \gui{Given as} = \code{json} & \code{materials.<Name>}: the JSON content \\
+Layer \code{homogeneous} & \code{\{\textquotedbl{}type\textquotedbl{}: \textquotedbl{}homogeneous\textquotedbl{}, \textquotedbl{}thickness\_um\textquotedbl{}, \textquotedbl{}material\textquotedbl{}\}} \\
+Layer \code{lamellar1d} & \code{\{\textquotedbl{}type\textquotedbl{}: \textquotedbl{}lamellar1d\textquotedbl{}, \textquotedbl{}thickness\_um\textquotedbl{}, \textquotedbl{}breakpoints\_um\textquotedbl{},
+  \textquotedbl{}materials\textquotedbl{}\}}; \code{breakpoints\_um} = all \gui{from x} and \gui{End} \\
+Layer \code{json} & the JSON content \\
+Group \gui{Near field} & \code{nearfield} (see above) \\
+\param{advanced} & all remaining keys, unchanged \\
+\bottomrule
+\end{referenz}
+
+When loading, homogeneous and lamellar layers only appear as fields if they have exactly the keys
+listed above; materials only if they consist solely of \code{n} (number or pair).
+Everything else appears as a JSON entry.
+
+% ---------------------------------------------------------------------------------------------
+\section{Results}\label{sec:fg-ref-ergebnisse}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Action & Result set & Contents \\
+\midrule
+\endhead
+\gui{Solve} & \enquote{FourierGrating $\lambda$ = … \si{\micro\metre}} & table \enquote{Orders}
+  (columns \code{side}, \code{n}, \code{m}, \code{efficiency}, \code{s part}, \code{p part});
+  bars \enquote{Efficiency per order} (y axis \code{efficiency}); log: $\Sigma R$, $\Sigma T$,
+  $A$, energy balance, warnings \\
+\gui{Scan} & \enquote{FourierGrating scan over …} (axis label) & curves $\Sigma$R, $\Sigma$T and
+  per order (\code{R n} or \code{R n,m}, with the other varying quantities appended); y axis
+  \code{efficiency} \\
+\gui{Near field} & \enquote{FourierGrating near field $\lambda$ = … \si{\micro\metre}} & image or
+  curve \enquote{<quantity> – vertical cut} and \enquote{<quantity> – horizontal cut}; description: the
+  normalisation \\
+\gui{Optimise} & \enquote{FourierGrating optimisation} & curve \enquote{objective L} (x:
+  \code{evaluation}, y: \code{L}); table \enquote{Parameters} (\code{parameter}, \code{start},
+  \code{optimum}, \code{lower}, \code{upper}) \\
+\gui{Check CAD layers}, \gui{Layer from CAD bodies} & \enquote{FourierGrating CAD layers} & table
+  \enquote{Bands} (\code{layer}, \code{y from / }\si{\micro\metre}, \code{y to /
+  }\si{\micro\metre}, \code{kind}, \code{area fractions}); table \enquote{Findings}
+  (\code{layer}, \code{severity}, \code{code}, \code{message}, \code{where / }\si{\micro\metre}) \\
+\bottomrule
+\end{referenz}
+
+\subsection{Near-field quantities}\label{sec:fg-ref-nahfeld}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+\gui{Show} & FourierGrating field & Colour map & Representation \\
+\midrule
+\endhead
+\code{|E|$^2$} & \code{absE2} & \code{inferno} & value \\
+\code{|H|$^2$} & \code{absH2} & \code{inferno} & value \\
+\code{Sy (power flow)} & \code{Sy} & \code{coolwarm} & value, scale symmetric about 0 \\
+\code{|Ex|}, \code{|Ey|}, \code{|Ez|}, \code{|Hx|}, \code{|Hy|}, \code{|Hz|} & \code{Ex} \dots{}
+  \code{Hz} & \code{inferno} & magnitude \\
+\code{Re Ex}, \code{Re Ey}, \code{Re Ez}, \code{Re Hx}, \code{Re Hy}, \code{Re Hz} & \code{Ex} \dots{}
+  \code{Hz} & \code{coolwarm} & real part, scale symmetric about 0 \\
+\code{material} & \code{material} & \code{viridis} & material index \\
+\bottomrule
+\end{referenz}
+
+Normalisation: $|E_\text{inc}| = 1$, the magnetic field as $Z_0 H$.
+
+% ---------------------------------------------------------------------------------------------
+\section{Exported files}\label{sec:fg-ref-dateien}
+
+\begin{description}
+  \item[Configuration] (\gui{Save configuration}) JSON with two-space indentation, keys in
+    the order of the loaded file; format according to \datei{docs/config\_format.md} of
+    FourierGrating.
+  \item[Order table] (\gui{Solve: also write CSV}) one row per order, columns (header row) \code{side}, \code{n}, \code{m}, \code{efficiency}, \code{eff\_s}, \code{eff\_p}; numbers with full precision.
+  \item[Scan] (\gui{Also write CSV}) all columns of the FourierGrating scan result in its
+    order -- like \datei{efficiencies.csv} of FourierGrating (among others \code{lambda\_um},
+    \code{phi\_deg}, \code{psi\_deg}, \code{delta\_deg}, \code{side}, \code{n}, \code{m},
+    \code{efficiency}, \code{eff\_s}, \code{eff\_p}, for a sweep its value); complex columns
+    as \code{<Name>\_re} and \code{<Name>\_im}; one row per order and point.
+  \item[Near field] (\gui{Also write .npz}) compressed NumPy archive: every field of every cut under
+    \code{<cut>/<Name>} (complex fields unchanged), plus \code{<cut>/meta} as JSON text;
+    cuts \code{vertical} and \code{horizontal} (and the details of the illumination).
+  \item[STEP] (\gui{STEP file}) the selected bodies, each named after its object, in the
+    selected order.
+  \item[Preview] (\gui{Preview SVG}) the cut of the first \code{cad} layer at the height
+    \gui{Preview at height}.
+\end{description}
+
+\subsection{The created CAD layer}
+
+\gui{Layer from CAD bodies} appends this entry (as a layer of type \code{json}):
+
+\begin{lstlisting}
+{ "type": "cad",
+  "file": "<absolute path of the STEP file>",
+  "unit": "um",                      (or "mm")
+  "axes": { "y": "+Z", "x": "+X" },
+  "background": "superstrate",       (or "substrate")
+  "bodies": [ { "index": 0, "material": "si" }, ... ],
+  "slicing": { "rcwa_slices": 30 } }
+\end{lstlisting}
+
+% ---------------------------------------------------------------------------------------------
+\section{Formulas of the effort estimate}\label{sec:fg-ref-schaetzung}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}X}
+\toprule
+Quantity & Calculation \\
+\midrule
+\endhead
+Scan points & product of the number of values of $\lambda$, $\varphi$, $\psi$, $\delta$ (number: 1, list:
+  length, range: \code{steps}) \\
+Calculations & scan points $\times$ sweep values \\
+Fourier terms $n_f$ & $2N_x + 1$ (1D), $(2N_x + 1)(2N_z + 1)$ (2D) \\
+Matrix size & $n = 4 n_f$ \\
+Memory & $\min(\text{scan points}, \text{cores}) \times 12 \times n^2 \times 16$ bytes; for
+  \gui{Optimise} one point \\
+Warning threshold & 70\,\% of the main memory \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------------------------
+\section{Workflow blocks}\label{sec:fg-ref-bloecke}
+\index{fg.grating}\index{fg.stack}
+
+The block types come from the package \code{rtt-fusion} and are evaluated in the process of the plugin.
+The following details correspond to the installed version of the package; other versions
+may have further parameters. The representations are R (rays) and H (fields). General information on
+ports and blocks is given in \autoref{kap:workflow} and \autoref{kap:workflow-bloecke}.
+
+\subsection{Grating: fg.grating}
+
+Periodic sample (\enquote{Periodic sample (FourierGrating table): diffraction orders as channels}),
+category beam splitter. Former identifier \block{fusion.grating} (converted on loading).
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Connector & Direction, kind & Meaning \\
+\midrule
+\endhead
+\code{in} & input, light (R, H) & incident light \\
+\code{out} (\enquote{orders}) & output, light (R, H) & the orders passed on \\
+Port \code{front} & \code{in}/\code{out} & side of the sample at which light enters and exits \\
+\bottomrule
+\end{referenz}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}X}
+\toprule
+Parameter & Type / default & Meaning \\
+\midrule
+\endhead
+\param{table} & File; empty & Jones table (\code{raytatouille-result} file); \gui{Check workflow}
+  takes it into the block (\param{table\_data}) and clears the path \\
+\param{fouriergrating} & File; empty & FourierGrating configuration; the block builds its table around
+  the rays (R) or computes every plane wave of a field (H); \gui{Check workflow} takes it
+  into \param{config} \\
+\param{config} & Data; \code{\{\}} & the configuration held by the block (takes precedence over the file) \\
+\param{table\_data} & Data; \code{\{\}} & the Jones table held by the block (takes precedence over the file; has
+  priority over the configuration) \\
+\param{side} & Choice; \code{reflected} & \code{reflected} or \code{transmitted}: the
+  orders passed on (with configuration) \\
+\param{orders} & List of numbers; empty & orders passed on; empty: all in the table \\
+\param{n\_in} & Number; 1.0 & refractive index of the incidence medium (R, built table) \\
+\param{sigma\_step} (\gui{Ray path}: \gui{$\sigma$ step of the table}) & Number; 0.01 ($\geq 10^{-5}$) &
+  spacing of the nodes of the table in the direction cosines $\sigma = n \sin\theta$ (cubically
+  interpolated); smaller is more accurate and needs more calculations \\
+\param{sigma\_margin} (\gui{Ray path}: \gui{$\sigma$ margin of the table}) & Number; 0.01 ($\geq 0$) &
+  how far the table extends beyond the $\sigma$ range of the rays \\
+\param{point} & Point; (0, 0, 0) \si{\milli\metre} & position of the sample \\
+\param{normal} & Point; (0, 0, 1) & surface normal \\
+\param{grating\_vector} & Point; (1, 0, 0) & local x direction, perpendicular to the grating lines \\
+\param{field\_transfer} (\gui{Field path}) & Choice; \code{exact} & \code{exact}: FourierGrating per
+  plane wave; \code{interpolated}: from a checked sub-grid of the spectrum, much faster for wide
+  beams \\
+\param{field\_threshold} (\gui{Field path}) & Number; $10^{-10}$ & plane waves below this fraction
+  of the largest amplitude are dropped (H) \\
+\param{field\_grid\_max} (\gui{Field path}) & Integer; 1024 & at most this many grid points per
+  axis for a field (H) \\
+\bottomrule
+\end{referenz}
+
+A built table covers the wavelength of the rays $\pm$\,\qty{1.5}{\nano\metre} and their
+$\sigma$ range plus \param{sigma\_margin}, at least four nodes per axis. Rays whose
+order is evanescent or that lie outside the table or near a Rayleigh anomaly
+are dropped with a log line. All orders keep the coherence of the incident beam.
+
+If the block holds a configuration, its dialog additionally shows its numbers:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Group & Field & Pointer into the configuration \\
+\midrule
+\endhead
+\gui{Grating} & \gui{Period x} (2D also \gui{Period z}), \si{\micro\metre} & \code{/config/period\_um/x} \\
+\gui{Grating} & \gui{Fourier orders Nx ($-$N … N)} (2D also Nz) & \code{/config/truncation/Nx} \\
+\gui{Layers} & \gui{Layer $i$ (<type>): thickness}, \si{\micro\metre} & \code{/config/layers/<i-1>/thickness\_um} \\
+\gui{Layers} & \gui{Layer $i$ (<type>): lamella edges}, \si{\micro\metre} & \code{/config/layers/<i-1>/breakpoints\_um} \\
+\gui{Materials} & \gui{<Name>: n} or \gui{<Name>: n, k} & \code{/config/materials/<Name>/n} \\
+\bottomrule
+\end{referenz}
+
+\subsection{Layer stack: fg.stack}
+
+\enquote{Layer stack (FourierGrating, exact per ray): coating, filter, mirror layers}. Light that enters on
+one side leaves the stack reflected on the same side and transmitted on the
+other side. Light from behind sees the stack reversed.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X}
+\toprule
+Connector & Direction, kind & Meaning \\
+\midrule
+\endhead
+\code{front\_in} & input, light (R, H) & light onto the front (superstrate, in the direction of
+  \param{normal}) \\
+\code{front\_out} & output, light (R, H) & light leaving the front \\
+\code{back\_in} & input, light (R, H) & light onto the back (substrate) \\
+\code{back\_out} & output, light (R, H) & light leaving the back \\
+\bottomrule
+\end{referenz}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}X}
+\toprule
+Parameter & Type / default & Meaning \\
+\midrule
+\endhead
+\param{fouriergrating} & File; empty & configuration with only homogeneous layers, from the substrate (back)
+  upwards to the superstrate (front); \gui{Check workflow} takes it into \param{config} \\
+\param{config} & Data; \code{\{\}} & the configuration held by the block \\
+\param{point} & Point; (0, 0, 0) \si{\milli\metre} & position of the plane of the stack \\
+\param{normal} & Point; (0, 0, 1) & towards the front (superstrate) \\
+\param{field\_threshold} (\gui{Field path}) & Number; $10^{-10}$ & as for \block{fg.grating} \\
+\param{field\_transfer} (\gui{Field path}) & Choice; \code{exact} & as for \block{fg.grating} \\
+\param{field\_grid\_max} (\gui{Field path}) & Integer; 1024 & as for \block{fg.grating} \\
+\bottomrule
+\end{referenz}
+
+The block itself sets the illumination, truncation and period of the configuration ($N = 0$, 1D). The
+stack is a thin element: the lateral offset within the stack (at most thickness $\times
+\tan\theta$) is neglected.

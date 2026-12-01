@@ -1,9 +1,16 @@
 % Präambel des Benutzerhandbuchs – gemeinsame Pakete und Makros.
 % Übersetzen mit LuaLaTeX:  latexmk -lualatex handbuch.tex   (oder: make)
 
+% Sprache: handbuch.tex (deutsch) bindet die Präambel direkt ein; en/manual.tex definiert
+% vorher \englishmanual und erhält die englische Ausgabe (Babel, Einheiten, Kastentitel, Pfade).
 \usepackage{fontspec}
-\usepackage[ngerman]{babel}
-\usepackage[autostyle=true,german=quotes]{csquotes}
+\ifdefined\englishmanual
+  \usepackage[british]{babel}
+  \usepackage[autostyle=true]{csquotes}
+\else
+  \usepackage[ngerman]{babel}
+  \usepackage[autostyle=true,german=quotes]{csquotes}
+\fi
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage{amsmath,amssymb}
@@ -15,15 +22,29 @@
 \usepackage{xltabular}
 \usepackage{array}
 \usepackage{enumitem}
-\usepackage[locale=DE,per-mode=symbol]{siunitx}
+\ifdefined\englishmanual
+  \usepackage[locale=UK,per-mode=symbol]{siunitx}
+\else
+  \usepackage[locale=DE,per-mode=symbol]{siunitx}
+\fi
 \usepackage[os=win]{menukeys}
 \usepackage[most]{tcolorbox}
 \usepackage{listings}
 \usepackage{imakeidx}
 \usepackage[hidelinks,unicode,bookmarksnumbered]{hyperref}
 
-\graphicspath{{../images/}{bilder/}}
-\makeindex[intoc,columns=2,title=Stichwortverzeichnis]
+\ifdefined\englishmanual
+  \graphicspath{{../../images/}{../bilder/}}
+  \makeindex[intoc,columns=2,title=Index]
+  \newcommand{\txtHinweis}{Note}\newcommand{\txtTipp}{Tip}\newcommand{\txtAchtung}{Caution}
+  \newcommand{\txtBefehl}{command}
+  \providecommand{\dq}{\textquotedbl}% ngerman's straight double quote, used in code
+\else
+  \graphicspath{{../images/}{bilder/}}
+  \makeindex[intoc,columns=2,title=Stichwortverzeichnis]
+  \newcommand{\txtHinweis}{Hinweis}\newcommand{\txtTipp}{Tipp}\newcommand{\txtAchtung}{Achtung}
+  \newcommand{\txtBefehl}{Befehl}
+\fi
 
 \KOMAoptions{parskip=half}
 \setlist{itemsep=2pt,topsep=4pt}
@@ -50,7 +71,7 @@
 \newcommand{\gui}[1]{\textsf{\bfseries #1}}
 \newcommand{\maus}[1]{\textit{#1}}
 \providecommand{\cmd}{}% menukeys defines \cmd (Mac command key); not used here
-\renewcommand{\cmd}[1]{\texttt{\textbf{#1}}\index{#1@\texttt{#1} (Befehl)}}
+\renewcommand{\cmd}[1]{\texttt{\textbf{#1}}\index{#1@\texttt{#1} (\txtBefehl)}}
 \newcommand{\param}[1]{\texttt{#1}}
 \newcommand{\datei}[1]{\texttt{#1}}
 \newcommand{\code}[1]{\texttt{#1}}
@@ -61,12 +82,12 @@
 
 % ---------------------------------------------------------------- Kästen
 \newtcolorbox{hinweis}{enhanced,breakable,colback=rtgrau,colframe=rtblau,boxrule=0.5pt,
-  left=6pt,right=6pt,top=4pt,bottom=4pt,title={Hinweis},fonttitle=\sffamily\bfseries\small,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,title={\txtHinweis},fonttitle=\sffamily\bfseries\small,
   coltitle=white}
 \newtcolorbox{tipp}{enhanced,breakable,colback=rtgruen!5,colframe=rtgruen,boxrule=0.5pt,
-  left=6pt,right=6pt,top=4pt,bottom=4pt,title={Tipp},fonttitle=\sffamily\bfseries\small}
+  left=6pt,right=6pt,top=4pt,bottom=4pt,title={\txtTipp},fonttitle=\sffamily\bfseries\small}
 \newtcolorbox{warnung}{enhanced,breakable,colback=rtrot!5,colframe=rtrot,boxrule=0.5pt,
-  left=6pt,right=6pt,top=4pt,bottom=4pt,title={Achtung},fonttitle=\sffamily\bfseries\small}
+  left=6pt,right=6pt,top=4pt,bottom=4pt,title={\txtAchtung},fonttitle=\sffamily\bfseries\small}
 
 % Schritt-für-Schritt-Anleitungen
 \newlist{schritte}{enumerate}{1}
@@ -84,3 +105,11 @@
 
 % Referenztabellen: \begin{referenz}{Spaltenformat} ... \end{referenz}  (seitenübergreifend)
 \newenvironment{referenz}[1]{\small\xltabular{\linewidth}{#1}}{\endxltabular}
+
+% Englische Ausgabe: \autoref-Namen groß (Chapter 9, Section 2.5, Appendix B)
+\ifdefined\englishmanual
+  \addto\extrasbritish{\def\chapterautorefname{Chapter}\def\sectionautorefname{Section}%
+    \def\subsectionautorefname{Section}\def\subsubsectionautorefname{Section}%
+    \def\appendixautorefname{Appendix}\def\partautorefname{Part}%
+    \def\figureautorefname{Figure}\def\tableautorefname{Table}}
+\fi
