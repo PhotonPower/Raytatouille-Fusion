@@ -1,0 +1,1294 @@
+\chapter{Workflow blocks}\label{kap:workflow-bloecke}\index{Workflow block}
+
+This appendix describes all block types that the node workflow (chapter~\ref{kap:workflow})
+knows in the present version: the built-in types of the workflow engine (RTT-Fusion) and the
+types supplied by the plugins \plugin{Raytracer}, \plugin{FourierGrating}, \plugin{hp-FEM}, \plugin{Path Tracer}
+and \plugin{White-light interferometry}. The information comes
+from the block library that the workflow engine hands to the editor; in the editor you find
+the types under \gui{Add block}, ordered by category -- but only those that your
+installation can compute (section~\ref{sec:bloecke-auswertung}).
+
+\section{How to read this appendix}\label{sec:bloecke-lesehilfe}
+
+For each block the following is given:
+
+\begin{description}
+  \item[Category] the category (determines the colour of the header and the submenu of
+        \gui{Add block}): \code{source}, \code{domain}, \code{splitter}, \code{detector},
+        \code{conversion}, \code{data}, \code{analysis}, \code{meta}.
+  \item[Provider] the plugin that supplies and computes the type. \enquote{Workflow (RTT-Fusion,
+        built-in)} means: the workflow engine computes it itself.
+  \item[Description] the short description from the library (in italics; it also appears
+        as a tooltip in \gui{Add block}) and an explanation.
+  \item[Light and data] all sockets, separated into light and data, each
+        as \textit{name} (\textit{direction}, \textit{representations} or \textit{data type},
+        if applicable \textit{side}, if applicable \enquote{\textit{label in the editor}}). The direction is
+        \enquote{in} or \enquote{out}, the side \enquote{front} or \enquote{back} for
+        two-sided elements.
+  \item[Ports] how the light sockets are grouped into ports in the form with ports and connections:
+        a port bundles an input and an output at the same place.
+  \item[Parameters] name (below it, if applicable, the label in the dialog), type, default value,
+        unit or range of values, and meaning.
+\end{description}
+
+\paragraph{Overview picture.} The tab \gui{Overview} in the dialog \gui{Parameters…} draws
+\block{rtt.*} (Raytracer, section~\ref{sec:ref-rt-uebersicht}), \block{fg.grating} and
+\block{fg.stack} (FourierGrating, section~\ref{sec:fg-ref-uebersicht}) as well as \block{optics.*}
+and \block{fusion.particle} (Workflow plugin) as a drawing of their submodel; all other blocks
+show their schematic with ports, sockets and parameters there (section~\ref{sec:workflow-uebersicht}).
+
+\paragraph{Representations.} The code letters of the light sockets mean:
+\code{R} rays, \code{H} hybrid field, \code{G} grid field, \code{S} plane-wave spectrum,
+\code{T} Jones table, \code{P} radiometric without phase
+(section~\ref{sec:workflow-darstellungen}). Currently computed are R and, with
+\code{fieldtracing}, H and S. Which blocks take S \emph{natively} (gratings, stacks, condensed
+group, particles, detectors, \block{fusion.convert}) and when S pays off is explained in
+section~\ref{sec:workflow-darstellungen}; all other blocks with S at a socket receive a field or rays at
+their port.
+
+\paragraph{Data types.} \code{result} (a result: image, curves, numbers; the output
+\code{view} of a display block is also \code{result}), \code{drive} (a drive value
+of a meta block), \code{N} (refractive index profile), \code{Q} (dipole sources).
+
+\paragraph{Common sockets.} Every block of the categories \code{source}, \code{domain},
+\code{splitter} and \code{detector} additionally has the data input \code{pose} (data type
+\code{drive}): a change of pose made of six values (\code{dx}, \code{dy}, \code{dz} in mm,
+\code{rx}, \code{ry}, \code{rz} in rad) in the local system of the block, rotated about its
+reference point (\param{point} or \param{center}). It is driven by a meta block
+and is not repeated in the tables.
+
+\paragraph{Dynamic sockets.} The Raytatouille blocks \block{rtt.section},
+\block{rtt.mirror}, \block{rtt.splitter} and \block{rtt.detector} get their sockets and ports
+on import from the optical system; the tables show the basic form. Their data (elements,
+surfaces, glasses, passes) are held in internal parameters and appear in the parameter dialog as
+tabs, which the Raytracer describes.
+
+\paragraph{Types of vectors.} Parameters of type \enquote{vector} are three numbers, entered in the
+parameter dialog separated by commas (\code{0, 0, 1}); points in mm, directions
+without unit. Parameters of type \enquote{data} are internal data that the
+dialog does not show directly.
+
+\section{Overview}\label{sec:bloecke-uebersicht}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}X@{}}
+\toprule
+\textbf{Type} & \textbf{Category} & \textbf{Provider} & \textbf{Short} \\
+\midrule
+\endhead
+\block{rtt.source} & source & Raytracer & source of a system \\
+\block{optics.collimated\_source} & source & Workflow & collimated beam \\
+\block{rtt.section} & domain & Raytracer & surface sequence of a system \\
+\block{rtt.mirror} & domain & Raytracer & mirror of a system \\
+\block{rtt.part.lens} & domain & Raytracer & new lens \\
+\block{rtt.part.mirror} & domain & Raytracer & new mirror \\
+\block{rtt.part.stop} & domain & Raytracer & new stop \\
+\block{optics.plane\_mirror} & domain & Workflow & plane mirror \\
+\block{optics.interface} & domain & Workflow & plane interface \\
+\block{optics.thin\_lens} & domain & Workflow & thin lens \\
+\block{optics.aplanatic\_lens} & domain & Workflow & ideal aplanatic lens \\
+\block{fg.stack} & domain & FourierGrating & layer stack \\
+\block{fusion.particle} & domain & Workflow & particle (CliffordBem) \\
+\block{rtt.splitter} & splitter & Raytracer & beam splitter of a system \\
+\block{rtt.part.splitter} & splitter & Raytracer & new beam splitter \\
+\block{optics.beam\_splitter} & splitter & Workflow & plane beam splitter \\
+\block{optics.splitter} & splitter & Workflow & splitter with four ports \\
+\block{fg.grating} & splitter & FourierGrating & grating \\
+\block{hpfem.grating} & splitter & hp-FEM & grating (hp-FEM) \\
+\block{rtt.detector} & detector & Raytracer & detector of a system \\
+\block{rtt.part.detector} & detector & Raytracer & new detector \\
+\block{optics.detector} & detector & Workflow & plane detector \\
+\block{fusion.convert} & conversion & Workflow & conversion \\
+\block{analysis.camera\_image} & analysis & Workflow & camera image \\
+\block{biooptomd.layer} & data & Workflow & BioOptoMD data \\
+\block{pathtracer.bsdf\_file} & data & Path Tracer & BSDF from file \\
+\block{pathtracer.bsdf\_analytic} & data & Path Tracer & BSDF from model \\
+\block{pathtracer.bsdf\_mix} & data & Path Tracer & BSDF mixture \\
+\block{pathtracer.material} & data & Path Tracer & material of the Path Tracer \\
+\block{pathtracer.pattern} & data & Path Tracer & pattern of two materials \\
+\block{pathtracer.nk} & data & Path Tracer & refractive index \\
+\block{pathtracer.topography} & data & Path Tracer & rough surface \\
+\block{pathtracer.rough\_surface} & data & Path Tracer & scattering of rough surfaces (approximation) \\
+\block{pathtracer.specklebem} & data & Path Tracer & scattering of rough surfaces (SpeckleBem) \\
+\block{pathtracer.particles} & data & Path Tracer & particles (Mie, CliffordBem) \\
+\block{pathtracer.coating} & data & Path Tracer & paint (adding--doubling) \\
+\block{display.image} & analysis & Workflow & image display \\
+\block{display.plot} & analysis & Workflow & curve display \\
+\block{display.beam} & analysis & Workflow & probe \\
+\block{display.height\_map} & analysis & Workflow & display of a height map \\
+\block{kli.height\_map} & data & White-light interferometry & height map from a z-scan \\
+\block{kli.correlogram} & data & White-light interferometry & correlogram of a pixel \\
+\block{kli.compare} & data & White-light interferometry & height map against the topography \\
+\block{kli.uncertainty} & data & White-light interferometry & measurement uncertainty over the field \\
+\block{kli.sensitivity} & data & White-light interferometry & contribution of an optical tolerance \\
+\block{confocal.objective} & data & Confocal microscopy & objective and pupil \\
+\block{confocal.scan} & data & Confocal microscopy & confocal z-scan of a topography \\
+\block{confocal.height\_map} & data & Confocal microscopy & height map from the z-scan \\
+\block{meta.sweep} & meta & Workflow & parameter study \\
+\block{meta.replicates} & meta & Workflow & replicates \\
+\block{meta.optimise} & meta & Workflow & optimisation \\
+\block{group} & domain & Workflow & group \\
+\block{fusion.condensed} & domain & Workflow & condensed group \\
+\block{fusion.sum} & splitter & Workflow & junction \\
+\bottomrule
+\end{referenz}
+
+\section{Sources}\label{sec:bloecke-quellen}
+
+\subsection{\block{rtt.source}}\label{sec:block-rtt-source}\index{rtt.source@\texttt{rtt.source} (block)}
+
+\textbf{Category:} \code{source} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Field points, wavelengths, polarisation of a system (coherence groups)}
+
+The light source of a Raytatouille system: field points, wavelengths and polarisation
+(coherence groups). It is created with \gui{Workflow from system} or \gui{New Raytatouille system}
+and holds the settings of the whole system. In the parameter dialog it shows the
+system settings (wavelengths, fields, aperture, object) as fields of their own, which the Raytracer
+describes. The number of rays per field and wavelength comes from the panel of the
+Workflow plugin (\gui{Rays per field and wavelength}).
+
+\textbf{Light:} \code{out} (out, RHGSP, \enquote{light}).
+
+\textbf{Ports:} \code{out} (out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{system} \newline\small\gui{Raytatouille system} & file & empty & -- & System file (\datei{.rtt.json}) of an older workflow; new workflows hold the system in the data of the blocks. \\
+\param{fields} & text & empty & -- & Indices of the field points that are computed; empty: all. \\
+\param{wavelengths} & text & empty & -- & Indices of the wavelengths; empty: all. \\
+\param{rtt\_\allowbreak{}system} & data & -- & -- & Settings of the system (wavelengths, fields, aperture, object); in the dialog as fields of their own. \\
+\param{rtt\_\allowbreak{}tree} & data & -- & -- & Nodes of the Raytatouille model tree that no block owns. \\
+\param{rtt\_\allowbreak{}paths} & data & -- & -- & Order and keys of the paths of the system. \\
+\param{rtt\_\allowbreak{}catalogs} & data & -- & -- & Glass catalogue files (taken over from the Raytracer panel). \\
+\param{rtt\_\allowbreak{}catalog\_\allowbreak{}data} & data & -- & -- & Content of the glass catalogues, saved in the document. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.collimated\_source}}\label{sec:block-optics-collimated-source}\index{optics.collimatedsource@\texttt{optics.collimated\_source} (block)}
+
+\textbf{Category:} \code{source} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Collimated beam (plane wave per field angle and wavelength)}
+
+A collimated beam without Raytatouille: per field angle and wavelength a plane wave over
+a circular disc, sampled on a hexapolar grid. For simple interferometers
+(Michelson, Linnik without objectives) and tests.
+
+The polarisation is linear along \param{polarisation} or -- with \param{ellipticity\_deg} -- elliptical
+or circular; the rays carry it as a complex field vector through all blocks and
+conversions. Example: \param{direction} \code{0, 0, 1}, \param{polarisation} \code{1, 0, 0},
+\param{ellipticity\_deg} \code{45} gives the field $(1, \mathrm{i}, 0)/\sqrt 2$, which rotates from $x$ to
+$y$ (time dependence $e^{-\mathrm{i}\omega t}$); \code{-45} rotates the other way.
+
+\textbf{Light:} \code{out} (out, RHS).
+
+\textbf{Ports:} \code{out} (out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{center} & vector & \code{0.0, 0.0, 0.0} & mm & Centre of the beam. \\
+\param{direction} & vector & \code{0.0, 0.0, 1.0} & -- & Direction of propagation (axis) of the beam. \\
+\param{radius} & number & \code{1.0} & mm; $\geq$ 0.0 & Radius of the beam. \\
+\param{rings} & integer & \code{20} & $\geq$ 1 & Rings of the hexapolar ray grid ($1 + 3r(r+1)$ rays). \\
+\param{wavelengths\_\allowbreak{}um} & number list & \code{0.6328} & \si{\micro\metre} & Wavelengths. \\
+\param{field\_\allowbreak{}angles\_\allowbreak{}deg} & number list & \code{(0.0, 0.0)} & \si{\degree} & Field angles as pairs, e.\,g.\ \code{[0, 0], [1, 0]}. \\
+\param{irradiance} & number & \code{1.0} & W/mm$^2$ & Irradiance (with a Gaussian profile: on the axis). \\
+\param{polarisation} & vector & \code{1.0, 0.0, 0.0} & -- & Direction of the electric field; for elliptical light the major semi-axis $\hat p$. \\
+\param{ellipticity\_\allowbreak{}deg} & number & \code{0.0} & \si{\degree}; $-45$ \dots\ 45 & Ellipticity $\chi$: 0 linear, $\pm 45$ circular, $\tan\chi$ = minor/major semi-axis. The field is $\cos\chi\,\hat p + \mathrm{i}\sin\chi\,(\hat d \times \hat p)$; for $\chi > 0$ it rotates from $\hat p$ to $\hat d \times \hat p$ ($S_3 > 0$). \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{gaussian\_\allowbreak{}waist} & number & \code{0.0} & mm; $\geq$ 0.0 & 0: uniform; $> 0$: Gaussian amplitude $\exp(-\rho^2/w^2)$ with this $w$. \\
+\bottomrule
+\end{referenz}
+
+\section{Optical elements (domains)}\label{sec:bloecke-elemente}
+
+\subsection{\block{rtt.section}}\label{sec:block-rtt-section}\index{rtt.section@\texttt{rtt.section} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Sequential surfaces of a Raytatouille system (e.g. an objective)}
+
+Sequential surfaces of a Raytatouille system, e.\,g.\ an objective. Light passes through the
+block in both directions (in at the front and out at the back, or the other way round). The sockets
+are created on import from the system; the dialog shows one tab per element with radii,
+conic constants, apertures, surface positions and glasses. With \gui{Section $\to$ group} it
+becomes a group with one block per element. The data input \code{drive} shifts the
+block along the surface normal (phase shifter).
+
+\textbf{Light:} \code{front\_in} (in, RHGSTP, front, \enquote{front in}); \code{back\_out} (out, RHGSTP, back, \enquote{back out}); \code{back\_in} (in, RHGSTP, back, \enquote{back in}); \code{front\_out} (out, RHGSTP, front, \enquote{front out}).\\
+\textbf{Data:} \code{drive} (in, \code{drive}).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}); \code{back} (in \code{back\_in}, out \code{back\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{location} & text & empty & -- & Node of the Raytatouille model tree that the block represents. \\
+\param{offset} & vector & \code{0.0, 0.0, 0.0} & mm & Shift of the elements of the block. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the surface normal (set by the \code{drive} of a phase shifter). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.mirror}}\label{sec:block-rtt-mirror}\index{rtt.mirror@\texttt{rtt.mirror} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Mirror (one surface, reflecting)}
+
+A mirror of a Raytatouille system (one reflecting surface). Light comes in through the port
+\code{front} and leaves through the same port.
+
+\textbf{Light:} \code{in} (in, RHGS); \code{out} (out, RHGS).\\
+\textbf{Data:} \code{drive} (in, \code{drive}).
+
+\textbf{Ports:} \code{front} (in \code{in}, out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{surface} & text & empty & -- & Identifier of the surface in the Raytatouille system. \\
+\param{offset} & vector & \code{0.0, 0.0, 0.0} & mm & Shift of the elements of the block. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the surface normal (set by the \code{drive} of a phase shifter). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.part.lens}}\label{sec:block-rtt-part-lens}\index{rtt.part.lens@\texttt{rtt.part.lens} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Raytatouille lens (a new element)}
+
+A new Raytatouille lens from the library (not imported). Its element -- position, surfaces
+with shape and aperture, glass -- is held in the parameter \param{rtt\_new} and is edited in the parameter dialog like
+the data of an imported block. Template: lens of \code{CONST:1.5168} with the
+radii 51.68~mm and $-51.68$~mm, 4~mm thick, circular aperture with 12.5~mm radius.
+If the light leaves the block through the side through which it came, this is a reflection, otherwise
+a transmission.
+
+\textbf{Light:} \code{front\_in} (in, RHS, front); \code{front\_out} (out, RHS, front); \code{back\_in} (in, RHS, back); \code{back\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}); \code{back} (in \code{back\_in}, out \code{back\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rtt\_\allowbreak{}new} & data & -- & -- & The Raytatouille element (position, surfaces, glass); in the dialog as fields of their own. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.part.mirror}}\label{sec:block-rtt-part-mirror}\index{rtt.part.mirror@\texttt{rtt.part.mirror} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Raytatouille mirror (a new element)}
+
+A new Raytatouille mirror from the library. Template: ideal mirror, circular
+aperture with 12.5~mm radius.
+
+\textbf{Light:} \code{front\_in} (in, RHS, front); \code{front\_out} (out, RHS, front).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rtt\_\allowbreak{}new} & data & -- & -- & The Raytatouille element (position, surfaces, glass); in the dialog as fields of their own. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.part.stop}}\label{sec:block-rtt-part-stop}\index{rtt.part.stop@\texttt{rtt.part.stop} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Raytatouille stop (a new element)}
+
+A new Raytatouille stop from the library. Template: circular opening with 5~mm radius.
+\gui{New Raytatouille system} creates such a stop at $z = 0$.
+
+\textbf{Light:} \code{front\_in} (in, RHS, front); \code{front\_out} (out, RHS, front); \code{back\_in} (in, RHS, back); \code{back\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}); \code{back} (in \code{back\_in}, out \code{back\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rtt\_\allowbreak{}new} & data & -- & -- & The Raytatouille element (position, surfaces, glass); in the dialog as fields of their own. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.plane\_mirror}}\label{sec:block-optics-plane-mirror}\index{optics.planemirror@\texttt{optics.plane\_mirror} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Plane mirror}
+
+A plane mirror (analytical, without Raytatouille). The plane passes through \param{point} with the
+normal \param{normal}; between the elements the light propagates freely in air ($n = 1$).
+
+\textbf{Light:} \code{in} (in, RHS); \code{out} (out, RHS).\\
+\textbf{Data:} \code{drive} (in, \code{drive}).
+
+\textbf{Ports:} \code{front} (in \code{in}, out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{normal} & vector & \code{0.0, 0.0, -1.0} & -- & Surface normal. \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the normal. \\
+\param{reflectance\_\allowbreak{}amplitude} & number & \code{-1.0} & -- & Amplitude reflectance (default $-1$: ideal mirror with phase jump). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.interface}}\label{sec:block-optics-interface}\index{optics.interface@\texttt{optics.interface} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Plane interface of two media (Fresnel, s and p)}
+
+A plane interface between two media with Fresnel coefficients for s and p polarisation,
+which can be passed in both directions.
+
+\textbf{Light:} \code{front\_in} (in, RHS, front); \code{front\_out} (out, RHS, front); \code{back\_in} (in, RHS, back); \code{back\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}); \code{back} (in \code{back\_in}, out \code{back\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{normal} & vector & \code{0.0, 0.0, -1.0} & -- & Surface normal. \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the normal. \\
+\param{n\_\allowbreak{}front} & number & \code{1.0} & -- & Refractive index on the side the normal points to. \\
+\param{n\_\allowbreak{}back} & number & \code{1.5} & -- & Refractive index behind. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.thin\_lens}}\label{sec:block-optics-thin-lens}\index{optics.thinlens@\texttt{optics.thin\_lens} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Paraxial thin lens (matrix optics, any incidence)}
+
+A paraxial thin lens (matrix optics, any incidence).
+
+\textbf{Light:} \code{in} (in, RHS); \code{out} (out, RHS).
+
+\textbf{Ports:} \code{in} (in \code{in}); \code{out} (out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{axis} & vector & \code{0.0, 0.0, 1.0} & -- & Optical axis. \\
+\param{focal\_\allowbreak{}length} & number & \code{10.0} & mm & Focal length. \\
+\param{aperture\_\allowbreak{}radius} & number & $10^{9}$ & mm & Radius of the aperture. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.aplanatic\_lens}}\label{sec:block-optics-aplanatic-lens}\index{optics.aplanaticlens@\texttt{optics.aplanatic\_lens} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Ideal aplanatic lens (sine condition, Richards-Wolf illumination)}
+
+An ideal aplanatic lens (sine condition, illumination after Richards-Wolf), e.\,g.\ as a
+substitute for a real objective in a variant of a group.
+
+\textbf{Light:} \code{in} (in, RHS); \code{out} (out, RHS).
+
+\textbf{Ports:} \code{in} (in \code{in}); \code{out} (out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{axis} & vector & \code{0.0, 0.0, 1.0} & -- & Optical axis. \\
+\param{focal\_\allowbreak{}length} & number & \code{10.0} & mm & Focal length. \\
+\param{aperture\_\allowbreak{}radius} & number & \code{5.0} & mm & Radius of the aperture. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{fg.stack}}\label{sec:block-fg-stack}\index{fg.stack@\texttt{fg.stack} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{FourierGrating} (computed in its process)
+
+\textit{Layer stack (FourierGrating, exact per ray): coating, filter, mirror layers}
+
+A layer stack (coating, filter, mirror layers) between two media, computed exactly per ray
+with FourierGrating. The layers are held in a FourierGrating configuration
+(homogeneous layers from the substrate at the back to the superstrate at the front). \gui{Check workflow} stores
+the configuration in the block. With \gui{Store panel configuration in block} you take over the
+configuration from the FourierGrating panel (chapter~\ref{kap:fouriergrating}).
+
+\textbf{Light:} \code{front\_in} (in, RHS, front); \code{front\_out} (out, RHS, front); \code{back\_in} (in, RHS, back); \code{back\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front} (in \code{front\_in}, out \code{front\_out}); \code{back} (in \code{back\_in}, out \code{back\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{fouriergrating} & file & empty & -- & FourierGrating configuration of the stack; \gui{Check workflow} stores it in the block (\param{config}) and clears the path. \\
+\param{config} & data & -- & -- & The configuration held in the block (takes precedence over the file). \\
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the stack. \\
+\param{normal} & vector & \code{0.0, 0.0, 1.0} & -- & Normal, points to the front (towards the superstrate). \\
+\param{field\_\allowbreak{}threshold} & number & $10^{-10}$ & -- & Plane waves below this fraction of the largest amplitude are omitted (H). \\
+\param{field\_\allowbreak{}transfer} & choice & \code{exact} & \code{exact}, \code{interpolated} & \code{exact}: FourierGrating per plane wave; \code{interpolated}: from a checked sub-grid of the spectrum ($10^{-8}$), much faster for wide beams. \\
+\param{field\_\allowbreak{}grid\_\allowbreak{}max} & integer & \code{1024} & -- & At most this many grid points per axis for a field (H). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{fusion.particle}}\label{sec:block-fusion-particle}\index{fusion.particle@\texttt{fusion.particle} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in); needs the package \code{cliffordbem}
+
+\textit{Particle (CliffordBem BEM): backscattered light of a focused beam}
+
+A spherical particle as a sample, computed with the BEM solver CliffordBem: the incident
+rays (e.\,g.\ the focus of an objective) are converted into an angular spectrum, scattered at the
+particle and sent back as backscattered rays. Same sockets as a
+mirror, so that it can replace a sample mirror with \gui{Replace with}.
+
+\textbf{Light:} \code{in} (in, RHS); \code{out} (out, RHS, \enquote{backscattered}).
+
+\textbf{Ports:} \code{front} (in \code{in}, out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Centre of the particle. \\
+\param{radius\_\allowbreak{}um} & number & \code{0.25} & \si{\micro\metre}; $\geq$ 0.0 & Radius of the sphere. \\
+\param{index} & number & \code{1.5} & -- & Refractive index of the particle. \\
+\param{n\_\allowbreak{}medium} & number & \code{1.0} & -- & Refractive index of the surrounding medium. \\
+\param{refinement} & integer & \code{4} & 1 … 7 & Refinement level of the icosahedron mesh. \\
+\param{n\_\allowbreak{}theta} & integer & \code{40} & $\geq$ 4 & Nodes of the far-field quadrature in $\theta$. \\
+\param{n\_\allowbreak{}phi} & integer & \code{80} & $\geq$ 8 & Nodes of the far-field quadrature in $\varphi$. \\
+\bottomrule
+\end{referenz}
+
+\section{Beam splitters and gratings}\label{sec:bloecke-teiler}
+
+\subsection{\block{rtt.splitter}}\label{sec:block-rtt-splitter}\index{rtt.splitter@\texttt{rtt.splitter} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Beam splitter: splits into channels, combines coherently per group}
+
+A beam splitter of a Raytatouille system. Light from \code{in} is reflected (\code{r}) and
+transmitted (\code{t}); light returning on \code{r\_in} and \code{t\_in} is combined coherently per
+coherence group into \code{merged}. The data input \code{drive} shifts the splitter
+along its normal.
+
+\textbf{Light:} \code{in} (in, RHGS); \code{r} (out, RHGS, \enquote{reflected}); \code{t} (out, RHGS, \enquote{transmitted}); \code{r\_in} (in, RHGS); \code{t\_in} (in, RHGS); \code{merged} (out, RHGS, \enquote{combined}).\\
+\textbf{Data:} \code{drive} (in, \code{drive}).
+
+\textbf{Ports:} \code{in} (in \code{in}); \code{r} (in \code{r\_in}, out \code{r}); \code{t} (in \code{t\_in}, out \code{t}); \code{merged} (out \code{merged}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{surface} & text & empty & -- & Identifier of the surface in the Raytatouille system. \\
+\param{offset} & vector & \code{0.0, 0.0, 0.0} & mm & Shift of the elements of the block. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the surface normal (set by the \code{drive} of a phase shifter). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.part.splitter}}\label{sec:block-rtt-part-splitter}\index{rtt.part.splitter@\texttt{rtt.part.splitter} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Raytatouille beam splitter (a new element)}
+
+A new Raytatouille beam splitter from the library with four ports. Template: ideal
+beam splitter, rotated by 45\si{\degree} about x, aperture 12.5~mm. If the light leaves the splitter
+through the side through which it came, this is a reflection.
+
+\textbf{Light:} \code{front\_a\_in} (in, RHS, front); \code{front\_a\_out} (out, RHS, front); \code{front\_b\_in} (in, RHS, front); \code{front\_b\_out} (out, RHS, front); \code{back\_a\_in} (in, RHS, back); \code{back\_a\_out} (out, RHS, back); \code{back\_b\_in} (in, RHS, back); \code{back\_b\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front\_a} (in \code{front\_a\_in}, out \code{front\_a\_out}); \code{front\_b} (in \code{front\_b\_in}, out \code{front\_b\_out}); \code{back\_a} (in \code{back\_a\_in}, out \code{back\_a\_out}); \code{back\_b} (in \code{back\_b\_in}, out \code{back\_b\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rtt\_\allowbreak{}new} & data & -- & -- & The Raytatouille element (position, surfaces, glass); in the dialog as fields of their own. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.beam\_splitter}}\label{sec:block-optics-beam-splitter}\index{optics.beamsplitter@\texttt{optics.beam\_splitter} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Plane beam splitter (Michelson / Linnik arrangement)}
+
+A plane beam splitter in Michelson/Linnik arrangement (analytical): light from \code{in} goes
+reflected to \code{r} and transmitted to \code{t}; what comes back on the transmitted arm
+(\code{t\_in}) is reflected to \code{merged}, what comes back on the reflected arm
+(\code{r\_in}) is transmitted to \code{merged}.
+
+\textbf{Light:} \code{in} (in, RHS); \code{r} (out, RHS); \code{t} (out, RHS); \code{r\_in} (in, RHS); \code{t\_in} (in, RHS); \code{merged} (out, RHS).
+
+\textbf{Ports:} \code{in} (in \code{in}); \code{r} (in \code{r\_in}, out \code{r}); \code{t} (in \code{t\_in}, out \code{t}); \code{merged} (out \code{merged}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{normal} & vector & \code{0.0, 0.0, -1.0} & -- & Surface normal. \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the normal. \\
+\param{r} & number & $1/\sqrt{2}$ & -- & Amplitude reflectance. \\
+\param{t} & number & $1/\sqrt{2}$ & -- & Amplitude transmittance. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.splitter}}\label{sec:block-optics-splitter}\index{optics.splitter@\texttt{optics.splitter} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Lossless splitter with four ports (Stokes relations)}
+
+A lossless splitter with four ports according to the Stokes relations: light into one port leaves
+the block through the other port of the same side (reflected, e.\,g.\ \code{front\_a} $\to$
+\code{front\_b}) and through the port with the same letter on the other side (transmitted,
+e.\,g.\ \code{front\_a} $\to$ \code{back\_a}).
+
+\textbf{Light:} \code{front\_a\_in} (in, RHS, front); \code{front\_a\_out} (out, RHS, front); \code{front\_b\_in} (in, RHS, front); \code{front\_b\_out} (out, RHS, front); \code{back\_a\_in} (in, RHS, back); \code{back\_a\_out} (out, RHS, back); \code{back\_b\_in} (in, RHS, back); \code{back\_b\_out} (out, RHS, back).
+
+\textbf{Ports:} \code{front\_a} (in \code{front\_a\_in}, out \code{front\_a\_out}); \code{front\_b} (in \code{front\_b\_in}, out \code{front\_b\_out}); \code{back\_a} (in \code{back\_a\_in}, out \code{back\_a\_out}); \code{back\_b} (in \code{back\_b\_in}, out \code{back\_b\_out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{normal} & vector & \code{0.0, 0.0, -1.0} & -- & Surface normal. \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the normal. \\
+\param{r} & number & $1/\sqrt{2}$ & -- & Amplitude reflectance. \\
+\param{t} & number & $1/\sqrt{2}$ & -- & Amplitude transmittance. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{fg.grating}}\label{sec:block-fg-grating}\index{fg.grating@\texttt{fg.grating} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{FourierGrating} (computed in its process)
+
+\textit{Periodic sample (FourierGrating table): diffraction orders as channels}
+
+A periodic sample (grating): each diffraction order becomes a channel of its own. The effect comes
+either from a stored Jones table (computes without a solver) or from a
+FourierGrating configuration, from which the block builds its table around the incident rays
+itself (R) or computes each plane wave of a field (H). \gui{Check workflow} stores
+table and configuration in the block and clears the paths. The former type name
+\block{fusion.grating} is converted to \block{fg.grating} on opening. Rays whose order
+vanishes or that lie outside the table or close to a Rayleigh anomaly are discarded with
+a log line.
+
+\textbf{Light:} \code{in} (in, RHS, front); \code{out} (out, RHS, front, \enquote{orders});
+\code{back\_out} (out, RHS, back, \enquote{transmitted orders}).
+
+\textbf{Ports:} \code{front} (in \code{in}, out \code{out}); \code{back} (out \code{back\_out}).
+Scattering table: \code{front} $\to$ \code{front} and \code{front} $\to$ \code{back}.
+
+\code{out} passes on the orders of the side chosen with \param{side} (as before, one
+port). \code{back\_out} always passes the transmitted orders: this way a
+transmission grating lies in the model as a step between two neighbours, for example two gratings one behind the other
+(light into \code{in}, onwards from \code{back\_out}). The block reports a table of only reflected orders at the
+back port (RTT-Fusion from 0.5.1).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{table} & file & empty & -- & Jones table (\code{raytatouille-result} file); \gui{Check workflow} stores it in the block (\param{table\_data}) and clears the path. \\
+\param{fouriergrating} & file & empty & -- & FourierGrating configuration: the block builds its table around the rays (R) or computes each plane wave of a field (H); stored in the block on checking (\param{config}). \\
+\param{config} & data & -- & -- & The configuration held in the block (takes precedence over the file). \\
+\param{table\_\allowbreak{}data} & data & -- & -- & The Jones table held in the block (takes precedence over the file). \\
+\param{side} & choice & \code{reflected} & \code{reflected}, \code{transmitted} & Orders at \code{out} (with a configuration): reflected or transmitted; \code{back\_out} always passes the transmitted ones. \\
+\param{orders} & number list & empty & -- & Orders passed on; empty: all of the table. \\
+\param{n\_\allowbreak{}in} & number & \code{1.0} & -- & Refractive index of the incidence medium (R, self-built table). \\
+\param{sigma\_\allowbreak{}step} \newline\small\gui{$\sigma$ step of the table} & number & \code{0.01} & $\geq$ $10^{-5}$ & Spacing of the nodes of the Jones table in the direction cosines $\sigma = n \sin\theta$ (cubically interpolated); smaller is more accurate and needs more FourierGrating computations. \\
+\param{sigma\_\allowbreak{}margin} \newline\small\gui{$\sigma$ margin of the table} & number & \code{0.01} & $\geq$ 0.0 & How far the table extends beyond the $\sigma$ range of the incident rays. \\
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the grating (phase relative to $x = 0$). \\
+\param{normal} & vector & \code{0.0, 0.0, 1.0} & -- & Surface normal of the grating. \\
+\param{grating\_\allowbreak{}vector} & vector & \code{1.0, 0.0, 0.0} & -- & Grating vector: local x axis, perpendicular to the grooves. \\
+\param{field\_\allowbreak{}transfer} & choice & \code{exact} & \code{exact}, \code{interpolated} & \code{exact}: FourierGrating per plane wave; \code{interpolated}: from a checked sub-grid of the spectrum ($10^{-8}$), much faster for wide beams. \\
+\param{field\_\allowbreak{}threshold} & number & $10^{-10}$ & -- & Plane waves below this fraction of the largest amplitude are omitted (H). \\
+\param{field\_\allowbreak{}grid\_\allowbreak{}max} & integer & \code{1024} & -- & At most this many grid points per axis for a field (H). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{hpfem.grating}}\label{sec:block-hpfem-grating}\index{hpfem.grating@\texttt{hpfem.grating} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{hp-FEM} (computed in its process; needs \code{rtt-fusion} from 0.5)
+
+\textit{Periodic sample computed by hp-FEM (finite elements): diffraction orders as channels}
+
+A periodic sample like \block{fg.grating}, computed with hp-FEM: each diffraction order becomes a
+channel of its own. The grating is an hp-FEM job (cell, mesh, materials, stack, solver) without
+incidence, sweep and maps; the incidence is set by the rays. Around the rays of one wavelength
+the block builds a Jones table: for a single direction exactly there, otherwise nodes at a spacing of
+\param{sigma\_step}, at most \param{max\_nodes}, two hp-FEM solutions per node. The block
+computes in rays (natively R); fields and spectra are turned into rays beforehand. \gui{Check workflow}
+stores the job in the block (\param{job\_data}) and clears the path; a mesh file stays outside
+and is reported. Operation: \autoref{sec:hp-block}.
+
+\textbf{Light:} \code{in} (in, RHS, front); \code{out} (out, RHS, front, \enquote{orders});
+\code{back\_out} (out, RHS, back, \enquote{transmitted orders}).
+
+\textbf{Ports:} \code{front} (in \code{in}, out \code{out}); \code{back} (out \code{back\_out}).
+Scattering table: \code{front} $\to$ \code{front} and \code{front} $\to$ \code{back}.
+
+\code{out} passes on the orders of the side chosen with \param{side} (as before, one
+port). \code{back\_out} always passes the transmitted orders: this way a
+transmission grating lies in the model as a step between two neighbours, for example two gratings one behind the other
+(light into \code{in}, onwards from \code{back\_out}). The block reports a table of only reflected orders at the
+back port (RTT-Fusion from 0.5.1).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{job} & file & empty & -- & hp-FEM job (JSON, problem \code{grating}); \gui{Check workflow} stores it in the block (\param{job\_data}) and clears the path. \\
+\param{job\_\allowbreak{}data} & data & -- & -- & The job held in the block (takes precedence over the file); \gui{Store job in block} sets it. \\
+\param{side} & choice & \code{reflected} & \code{reflected}, \code{transmitted} & Orders at \code{out}: reflected or transmitted; \code{back\_out} always passes the transmitted ones. \\
+\param{orders} & number list & empty & -- & Orders passed on; empty: $-1$, 0, 1. \\
+\param{sigma\_\allowbreak{}step} \newline\small\gui{$\sigma$ step of the table} & number & \code{0.01} & $\geq$ $10^{-5}$ & Spacing of the nodes in the direction cosines $\sigma = n \sin\theta$ (cubically interpolated); each node is two hp-FEM solutions. \\
+\param{sigma\_\allowbreak{}margin} \newline\small\gui{$\sigma$ margin of the table} & number & \code{0.01} & $\geq$ 0.0 & How far the table extends beyond the $\sigma$ range of the rays. \\
+\param{max\_\allowbreak{}nodes} \newline\small\gui{Most table nodes} & integer & \code{400} & $\geq$ 16 & A wider beam stops with a message instead of starting that many solutions. \\
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Top edge of the grating; $x = 0$ of the job lies there. \\
+\param{normal} & vector & \code{0.0, 0.0, 1.0} & -- & Surface normal (the $y$ of the job). \\
+\param{grating\_\allowbreak{}vector} & vector & \code{1.0, 0.0, 0.0} & -- & Local x axis (the $x$ of the job), perpendicular to the lines. \\
+\bottomrule
+\end{referenz}
+
+\section{Detectors}\label{sec:bloecke-detektoren}
+
+\subsection{\block{rtt.detector}}\label{sec:block-rtt-detector}\index{rtt.detector@\texttt{rtt.detector} (block)}
+
+\textbf{Category:} \code{detector} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Detector / camera: amplitudes within, intensities across coherence groups}
+
+Detector or camera of a Raytatouille system: amplitudes add within a
+coherence group, intensities across the groups. The output \code{image} delivers the image to
+a \block{display.image}. If an \gui{Image window} greater than 0 is set in the Workflow panel,
+it replaces \param{half\_size}.
+
+\textbf{Light:} \code{in} (in, RHGSP).\\
+\textbf{Data:} \code{image} (out, \code{result}).
+
+\textbf{Ports:} \code{in} (in \code{in}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{surface} & text & empty & -- & Identifier of the surface in the Raytatouille system. \\
+\param{pixels} \newline\small\gui{pixels (long side)} & integer & \code{512} & 16 … 8192 & Number of pixels on the long side. \\
+\param{half\_\allowbreak{}size} & number list & empty & mm & Image window $[h_u, h_v]$ (half widths); empty: the aperture of the detector. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{rtt.part.detector}}\label{sec:block-rtt-part-detector}\index{rtt.part.detector@\texttt{rtt.part.detector} (block)}
+
+\textbf{Category:} \code{detector} \quad \textbf{Provider:} \plugin{Raytracer} (computed in its process; without the Raytracer the workflow engine computes it itself, with \code{raytatouille})
+
+\textit{Raytatouille detector (a new element)}
+
+A new Raytatouille detector from the library. Template: rectangular surface
+$10 \times 10$~mm. \gui{New Raytatouille system} creates such a detector at $z = 50$~mm.
+
+\textbf{Light:} \code{in\_in} (in, RHS, front).\\
+\textbf{Data:} \code{image} (out, \code{result}).
+
+\textbf{Ports:} \code{in} (in \code{in\_in}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rtt\_\allowbreak{}new} & data & -- & -- & The Raytatouille element (position, surfaces, glass); in the dialog as fields of their own. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{optics.detector}}\label{sec:block-optics-detector}\index{optics.detector@\texttt{optics.detector} (block)}
+
+\textbf{Category:} \code{detector} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Plane detector: coherent image (amplitudes per coherence group)}
+
+A plane detector (analytical): coherent image, amplitudes per coherence group.
+
+\textbf{Light:} \code{in} (in, RHS).\\
+\textbf{Data:} \code{image} (out, \code{result}).
+
+\textbf{Ports:} \code{in} (in \code{in}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{point} & vector & \code{0.0, 0.0, 0.0} & mm & Reference point of the plane or element. \\
+\param{normal} & vector & \code{0.0, 0.0, -1.0} & -- & Surface normal. \\
+\param{up} & vector & \code{0.0, 1.0, 0.0} & -- & Direction of the local v axis. \\
+\param{drive} & number & \code{0.0} & mm & Shift along the normal. \\
+\param{half\_\allowbreak{}size} & number list & \code{1.0, 1.0} & mm & Half widths of the image window $[h_u, h_v]$. \\
+\param{pixels} & number list & \code{128, 128} & -- & Pixels in u and v. \\
+\bottomrule
+\end{referenz}
+
+\section{Conversion, analysis and data}\label{sec:bloecke-auswertung}
+
+
+\begin{hinweis}
+For \block{analysis.camera\_image} and \block{biooptomd.layer} the workflow engine has no evaluator in the
+present version, for \block{fusion.convert} only from RTT-Fusion 0.2.1.
+\gui{Add block} does not offer such types; if such a block is already in the workflow,
+\gui{Check workflow} warns with \code{check.no\_evaluator}, and a run that needs it stops with
+\code{exec.no\_evaluator}. The planner plans conversions itself anyway; for camera images
+use the detector of a system with a \block{display.image}.
+\end{hinweis}
+
+
+\subsection{\block{fusion.convert}}\label{sec:block-fusion-convert}\index{fusion.convert@\texttt{fusion.convert} (block)}
+
+\textbf{Category:} \code{conversion} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Conversion between representations (R $\to$ H, H $\leftrightarrow$ G, G $\leftrightarrow$ S, …)}
+
+An explicit conversion between representations (R $\to$ H, H $\leftrightarrow$ G,
+G $\leftrightarrow$ S …). Normally the planner plans conversions itself; a
+conversion only becomes visible when you fix it.
+
+Computed from RTT-Fusion 0.2.1 (with \code{fieldtracing}): R $\to$ H (rays to a field
+on the port plane) and H $\to$ R, with spectra (RTT-Fusion R30) also \param{to}~=~\code{S}:
+rays via a field to the spectrum of plane waves (R $\to$ H $\to$ S), a field via the PFT or
+an FFT (H $\to$ S), and back. Light that already arrives in the target representation passes through
+unchanged. A spectrum behind the block remains a spectrum on a connection set to \code{auto}
+if the next block takes S natively (e.\,g.\ a camera); the connection then shows
+\textbf{R$\to$S} after the run (section~\ref{sec:workflow-verwendet}). The targets G and P come
+in a later stage; a run then reports \code{exec.convert\_unsupported}, likewise when
+\code{fieldtracing} is missing. The default is \code{H}.
+
+\textbf{Light:} \code{in} (in, RHGSTP); \code{out} (out, RHGSTP).
+
+\textbf{Ports:} \code{in} (in \code{in}); \code{out} (out \code{out}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{to} & choice & \code{H} & \code{R}, \code{H}, \code{G}, \code{S}, \code{P} & Target representation. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{analysis.camera\_image}}\label{sec:block-analysis-camera-image}\index{analysis.cameraimage@\texttt{analysis.camera\_image} (block)}
+
+\textbf{Category:} \code{analysis} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Irradiance image of a detector with many rays}
+
+Irradiance image of a detector with many rays.
+
+\textbf{Light:} \code{in} (in, RHGSP).\\
+\textbf{Data:} \code{image} (out, \code{result}).
+
+\textbf{Ports:} \code{in} (in \code{in}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{rays} \newline\small\gui{rays per field and wavelength} & integer & \code{200000} & $\geq$ 1000 & Rays per field and wavelength. \\
+\param{pixels} & integer & \code{512} & 16 … 8192 & Number of pixels. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{biooptomd.layer}}\label{sec:block-biooptomd-layer}\index{biooptomd.layer@\texttt{biooptomd.layer} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Refractive-index profile n(z) and dipole ensembles from BioOptoMD}
+
+Data source: refractive index profile $n(z)$ (data type \code{N}) and dipole ensembles (data type \code{Q})
+from an output folder of BioOptoMD.
+
+\textbf{Data:} \code{profile} (out, \code{N}); \code{dipoles} (out, \code{Q}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{directory} \newline\small\gui{BioOptoMD output} & file & empty & -- & Output folder of BioOptoMD. \\
+\bottomrule
+\end{referenz}
+
+\subsection{Material blocks of the Path Tracer}\label{sec:block-pathtracer-material}\index{pathtracer.material@\texttt{pathtracer.material} (block)}
+
+\block{pathtracer.bsdf\_file}, \block{pathtracer.bsdf\_analytic}, \block{pathtracer.bsdf\_mix} and
+\block{pathtracer.material} have only data sockets of type \code{bsdf} and no light; likewise
+\block{pathtracer.nk}, \block{pathtracer.topography}, \block{pathtracer.rough\_surface} and
+\block{pathtracer.specklebem}, \block{pathtracer.particles} and \block{pathtracer.coating} with the
+types \code{nk}, \code{topography} and \code{particles}. They
+describe materials that the Path Tracer reads from the workflow itself while computing; parameters
+and meaning in \autoref{sec:pt-materialbloecke} and \autoref{sec:ref-pt-bloecke}.
+
+\section{Display blocks}\label{sec:bloecke-anzeige}
+
+
+Display blocks determine what \gui{Run workflow} computes (section~\ref{sec:workflow-was}). A
+double-click opens their window (section~\ref{sec:workflow-anzeigen}). Their output \code{view}
+is what the window shows.
+
+
+\subsection{\block{display.image}}\label{sec:block-display-image}\index{display.image@\texttt{display.image} (block)}
+
+\textbf{Category:} \code{analysis} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Display: an image result (camera, detector) in its own window}
+
+Shows an image (camera, detector) in a window of its own. Input: the output \code{image}
+of a detector.
+
+\textbf{Data:} \code{in} (in, \code{result}, \enquote{image}); \code{view} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{title} & text & empty & -- & Window title; empty: the name of the block. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{display.plot}}\label{sec:block-display-plot}\index{display.plot@\texttt{display.plot} (block)}
+
+\textbf{Category:} \code{analysis} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Display: curves of a sweep / optimisation, or profiles of an image}
+
+Shows curves: at a meta block the measure over the varied parameter, at an image its
+middle row and column, at numbers their values over the index.
+
+\textbf{Data:} \code{in} (in, \code{result}, \enquote{result}); \code{view} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{title} & text & empty & -- & Window title; empty: the name of the block. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{display.height\_map}}\label{sec:block-display-height-map}\index{display.heightmap@\texttt{display.height\_map} (block)}
+
+\textbf{Category:} \code{analysis} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in, after 0.6.1)
+
+\textit{Display: a height map (e.g. of an interferometric evaluation) in nm}
+
+Shows a height map (data type \code{height\_map}) in nm in a window of its own; pixels without
+a height stay empty.
+
+\textbf{Data:} \code{in} (in, \code{height\_map}, \enquote{height map}); \code{view} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{title} & text & empty & -- & Window title; empty: the name of the block. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{display.beam}}\label{sec:block-display-beam}\index{display.beam@\texttt{display.beam} (block)}
+
+\textbf{Category:} \code{analysis} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Display: the light at a block output (probe), intensity on its port plane}
+
+A probe for the light at any output: intensity on the port plane (through the
+centroid of the light, perpendicular to its mean direction). Rays are shown as a coherent
+ray image, fields as a field image; amplitudes add within a
+coherence group, intensities across the groups. It is connected by dragging a port onto the
+block (observer link).
+
+\textbf{Light:} \code{in} (in, RH).\\
+\textbf{Data:} \code{view} (out, \code{result}).
+
+\textbf{Ports:} \code{in} (in \code{in}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{title} & text & empty & -- & Window title; empty: the name of the block. \\
+\param{pixels} & integer & \code{128} & 16 … 2048 & Number of pixels of the probe image. \\
+\param{margin} & number & \code{0.1} & $\geq$ 0.0 & Margin of the window around the light (relative). \\
+\bottomrule
+\end{referenz}
+
+\section{White-light interferometry}\label{sec:bloecke-kli}
+
+Blocks of the plugin \plugin{White-light interferometry} (\autoref{kap:weisslicht}). They need
+RTT-Fusion with height maps (after 0.6.1).
+
+\subsection{\block{kli.height\_map}}\label{sec:block-kli-height-map}\index{kli.heightmap@\texttt{kli.height\_map} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: the height map from the scan of a sample}
+
+Evaluates the results of a \block{meta.sweep} of the sample (one camera image per position, equal
+steps) into a height map on the sample (\autoref{sec:wli-verfahren}).
+
+\textbf{Data:} \code{scan} (in, \code{result}); \code{height} (out, \code{height\_map});
+\code{contrast} (out, \code{result}: the fringe contrast as an image for \block{display.image}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{method} & choice & envelope\_centroid & -- & \code{envelope\_centroid}, \code{envelope\_peak}, \code{phase}, \code{envelope\_phase}. \\
+\param{threshold} & number & 0.25 & 0.01 … 0.99 & Fraction of the peak of the envelope (power) above which a position enters the centroid; for the phase methods: of the spectrum. \\
+\param{min\_contrast} & number & 0.5 & 0 … 1 & Pixels with a lower fringe contrast get no height. \\
+\param{edge} & number & 0.3 & 0 … 1 & Pixels whose background falls anywhere in the scan by more than this fraction below its maximum get no height. \\
+\param{magnification} & number & 1 & -- & Camera → sample; negative for an inverted image. \\
+\param{flip\_x} & yes/no & no & -- & Image mirrored (e.\,g.\ by a beam splitter). \\
+\param{sign} & choice & minus\_sag & -- & \code{minus\_sag}: height towards the light ($-$sag, $+z^*$); \code{sag}: the sag. \\
+\param{scanned} & choice & sample & sample, reference & which mirror the scan moves; with the reference mirror the sign changes (\autoref{sec:wli-referenz}). \\
+\param{file} & file & empty & \datei{.npz} & Save height map (nm), contrast and image stack after each evaluation. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.correlogram}}\label{sec:block-kli-correlogram}\index{kli.correlogram@\texttt{kli.correlogram} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: signal and envelope at one place of the camera}
+
+Signal and envelope of a pixel over $z$ (µm), for \block{display.plot}.
+
+\textbf{Data:} \code{scan} (in, \code{result}); \code{curves} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{u}, \param{v} & number & 0 & mm & Position on the camera. \\
+\param{size} & integer & 1 & 1 … 101 & Mean over \param{size} × \param{size} pixels. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.compare}}\label{sec:block-kli-compare}\index{kli.compare@\texttt{kli.compare} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: a height map against the sample's topography}
+
+Subtracts the topography of the sample from the height map, and also the mean (and, if desired, the
+best plane); the profile shows both along the centre, its title the RMS and peak-to-valley of the
+deviation. The topography comes from the input \code{reference}, from \param{grid} (\gui{Set
+topography} enters it) or from a file.
+
+With \param{sign} as in \block{kli.height\_map} the \code{grid\_sag} of the sample becomes a height.
+
+\textbf{Data:} \code{height} (in, \code{height\_map}); \code{reference} (in, \code{height\_map},
+optional); \code{difference} (out, \code{height\_map}); \code{profile} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{tilt} & yes/no & no & -- & also subtract the tilt. \\
+\param{profile} & choice & x & x, y & Direction of the profile. \\
+\param{file} & file & empty & -- & Topography: heights in nm (\datei{.npy} or text), centred. \\
+\param{pitch} & number & 0.5 & µm & Spacing of the points of the file. \\
+\param{grid} & text & empty & -- & entered by \gui{Set topography}: the \code{grid\_sag} of the sample. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.uncertainty}}\label{sec:block-kli-uncertainty}\index{kli.uncertainty@\texttt{kli.uncertainty} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: standard uncertainty of the heights over the field}
+
+Monte Carlo of the random contributions on the image stack of the scan (\autoref{sec:wli-unsicherheit}),
+plus the contributions of the optical tolerances at the input \code{tolerances}. The evaluation parameters
+(\param{method} … \param{sign}) as in \block{kli.height\_map}; \gui{Add uncertainty} takes them over
+from there.
+
+\textbf{Data:} \code{scan} (in, \code{result}); \code{tolerances} (in, \code{result}, optional:
+the budget of a \block{kli.sensitivity}); \code{uncertainty} (out, \code{height\_map});
+\code{budget} (out, \code{result}: curves per contribution along the centre).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{runs} & integer & 30 & 2 … 2000 & Runs per contribution. \\
+\param{seed} & integer & 1 & -- & Seed of the random number generator. \\
+\param{full\_well} & number & 10000 & e$^-$ & Full-well capacity; 0: without camera noise. \\
+\param{read\_noise} & number & 5 & e$^-$ & Read noise (RMS). \\
+\param{bits} & integer & 12 & 4 … 24 & Bit depth of the camera. \\
+\param{exposure} & number & 0.8 & 0.01 … 1 & the brightest pixel of the scan at this fraction of the full well. \\
+\param{z\_jitter} & number & 1 & nm & Jitter of the positions (RMS). \\
+\param{piezo\_bow} & number & 0 & nm & largest deviation of a bow over the scan (uniformly distributed $\pm$). \\
+\param{source\_noise} & number & 0.2 & \% & Fluctuation of the source per image (RMS). \\
+\param{source\_drift} & number & 1 & \% & Drift of the source over the scan (uniformly distributed $\pm$). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{kli.sensitivity}}\label{sec:block-kli-sensitivity}\index{kli.sensitivity@\texttt{kli.sensitivity} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} \plugin{White-light interferometry}
+
+\textit{White-light interferometry: the contribution of an optical tolerance}
+
+The input is a \block{meta.sweep} that varies a tolerance (the pose of a block) around the z-scan
+and collects its results (a meta block around a meta block, from RTT-Fusion with
+W108). The block evaluates each scan, subtracts the piston (or the plane) per run and fits a straight line through the heights
+per pixel: $\partial h/\partial p$, the contribution is
+$|\partial h/\partial p|\,u(p)$. Chained via \code{budget} $\to$ \code{previous}: each block appends its
+contribution.
+
+\textbf{Data:} \code{scans} (in, \code{result}); \code{previous} (in, \code{result}, optional: the budget of
+the previous block);
+\code{contribution} (out, \code{height\_map}); \code{budget} (out, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{label} & text & empty & -- & Name in the budget. \\
+\param{uncertainty} & number & 0 & mm or rad & Standard uncertainty of the parameter, in the unit of the sweep. \\
+\param{remove} & choice & piston & none, piston, plane & what a tolerance may shift without changing the topography. \\
+\bottomrule
+\end{referenz}
+\section{Confocal microscopy}\label{sec:bloecke-confocal}
+
+Blocks of the plugin \plugin{Confocal microscopy} (\autoref{kap:konfokal}); they need raytatouille
+and RTT-Fusion with height maps. \block{confocal.objective} (output \code{objective}): parameters
+\param{file} (system of the objective), \param{catalogs} (empty: the \datei{.agf} next to it),
+\param{wavelength} (nm, 0: reference), \param{grid} (rays per pupil diameter, 121).
+\block{confocal.scan} (inputs \code{objective}, \code{sample} optional (the sample's topography); outputs
+\code{scan}, \code{topography}): \param{model} \code{local} or \code{rays}; topography \param{shape} with
+\param{height}, \param{width}, \param{bump\_x}, \param{depth}, \param{groove}, \param{groove\_x},
+\param{slope}, \param{size}, \param{points}, \param{file}, \param{pitch}, \param{grid}; z-scan
+\param{step} (0: FWHM/8), \param{margin} (0: 3 FWHM); line \param{points\_line}, \param{x\_from},
+\param{x\_to}, \param{y}; \param{slopes} (slopes of the table). \block{confocal.height\_map}
+(input \code{scan}; outputs \code{height}, \code{peak}): \param{method} (\code{parabola},
+\code{centroid}, \code{peak}, \code{sinc2}), \param{threshold} (0.5), \param{min\_signal} (0.05).
+
+\section{Meta blocks}\label{sec:bloecke-meta}
+
+
+Meta blocks repeat the part of the workflow in front of an output with changed parameters
+(section~\ref{sec:workflow-meta}). All three have the same sockets: \code{observe}
+(the observed output, alternative to the parameter \param{collect}), \code{drive} (drive into the
+\code{drive} or \code{pose} input of a block, alternative to the parameter \param{parameter})
+and \code{results} (the collected results, e.\,g.\ for \block{display.plot}). Measures
+of an image: \code{peak} (maximum), \code{centre} (mean of the $3 \times 3$ central pixels),
+\code{power} (sum); a number is its own measure.
+
+
+\subsection{\block{meta.sweep}}\label{sec:block-meta-sweep}\index{meta.sweep@\texttt{meta.sweep} (block)}
+
+\textbf{Category:} \code{meta} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Sweep: a parameter over values, the output collected per value}
+
+A parameter over a list of values; the output is collected per value.
+
+\textbf{Data:} \code{results} (out, \code{result}); \code{drive} (out, \code{drive}); \code{observe} (in, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{parameter} & text & empty & -- & Varied parameter as \code{Block.Parameter} or \code{Block.Parameter[i]}, e.\,g.\ \code{mirror.point[0]}. \\
+\param{collect} & text & empty & -- & Collected output as \code{Block.Socket}, e.\,g.\ \code{camera.image}. \\
+\param{measure} & choice & \code{peak} & \code{peak}, \code{centre}, \code{power} & Measure of each result. \\
+\param{component} & choice & \code{dz} & \code{dx}, \code{dy}, \code{dz}, \code{rx}, \code{ry}, \code{rz} & Component of the change of pose when \code{drive} goes into a \code{pose} input (mm or rad). \\
+\param{values} & number list & empty & -- & Values; empty: from \param{start}, \param{stop}, \param{count}. \\
+\param{start} & number & \code{0.0} & -- & First value. \\
+\param{stop} & number & \code{1.0} & -- & Last value. \\
+\param{count} & integer & \code{11} & $\geq$ 1 & Number of values. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{meta.replicates}}\label{sec:block-meta-replicates}\index{meta.replicates@\texttt{meta.replicates} (block)}
+
+\textbf{Category:} \code{meta} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Replicates: repeated with replicate values, images averaged}
+
+Replicates with replicate values (e.\,g.\ random seeds, realisations); the
+collected images are averaged.
+
+\textbf{Data:} \code{results} (out, \code{result}); \code{drive} (out, \code{drive}); \code{observe} (in, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{parameter} & text & empty & -- & Varied parameter as \code{Block.Parameter} or \code{Block.Parameter[i]}, e.\,g.\ \code{mirror.point[0]}. \\
+\param{collect} & text & empty & -- & Collected output as \code{Block.Socket}, e.\,g.\ \code{camera.image}. \\
+\param{measure} & choice & \code{peak} & \code{peak}, \code{centre}, \code{power} & Measure of each result. \\
+\param{component} & choice & \code{dz} & \code{dx}, \code{dy}, \code{dz}, \code{rx}, \code{ry}, \code{rz} & Component of the change of pose when \code{drive} goes into a \code{pose} input (mm or rad). \\
+\param{values} & number list & empty & -- & Replicate values; empty: $0 \ldots \text{count} - 1$. \\
+\param{count} & integer & \code{8} & $\geq$ 1 & Number of replicates (when \param{values} is empty). \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{meta.optimise}}\label{sec:block-meta-optimise}\index{meta.optimise@\texttt{meta.optimise} (block)}
+
+\textbf{Category:} \code{meta} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Optimisation of one parameter for the extremum of a measure}
+
+A parameter within bounds is searched so that the measure of the collected result
+reaches its maximum or minimum: first a coarse grid, then a one-dimensional search.
+
+\textbf{Data:} \code{results} (out, \code{result}); \code{drive} (out, \code{drive}); \code{observe} (in, \code{result}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{parameter} & text & empty & -- & Varied parameter as \code{Block.Parameter} or \code{Block.Parameter[i]}, e.\,g.\ \code{mirror.point[0]}. \\
+\param{collect} & text & empty & -- & Collected output as \code{Block.Socket}, e.\,g.\ \code{camera.image}. \\
+\param{measure} & choice & \code{peak} & \code{peak}, \code{centre}, \code{power} & Measure of each result. \\
+\param{component} & choice & \code{dz} & \code{dx}, \code{dy}, \code{dz}, \code{rx}, \code{ry}, \code{rz} & Component of the change of pose when \code{drive} goes into a \code{pose} input (mm or rad). \\
+\param{bounds} & number list & \code{0.0, 1.0} & -- & Lower and upper bound. \\
+\param{goal} & choice & \code{maximum} & \code{maximum}, \code{minimum} & The maximum or minimum is sought. \\
+\param{scan} & integer & \code{9} & $\geq$ 3 & Points of the coarse grid before the search. \\
+\param{tolerance} & number & \code{0.0} & -- & Stopping accuracy; 0: $10^{-6}$ of the bounds. \\
+\bottomrule
+\end{referenz}
+
+\subsection{\block{fusion.actuator}}\label{sec:block-fusion-actuator}\index{fusion.actuator@\texttt{fusion.actuator} (block)}
+
+\textbf{Category:} \code{meta} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Actuator: a stage that sets a system parameter and carries blocks along}
+
+A stage of the setup (translation stage, rotation mount, focus drive) with one value
+(section~\ref{sec:workflow-aktuatoren}). The value sets a free parameter of the
+Raytatouille system and moves the blocks that the stage carries. The block computes nothing
+itself; the workflow engine applies it before every run.
+
+\textbf{Data:} \code{drive} (in, \code{drive}).
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\endhead
+\param{value} & number & \code{0.0} & -- & Position of the stage. \\
+\param{unit} & choice & \code{mm} & \code{mm}, \code{deg}, \code{rad}, \code{µm} & Unit of the value; \code{deg}: rotations of the carried blocks in degrees. \\
+\param{parameter} & text & empty & -- & Free parameter of the Raytatouille system that receives the value, e.\,g.\ \code{DX}; within \code{min}/\code{max} of its row. \\
+\param{moves} & text & empty & -- & Carried blocks: \code{Block.Component} or \code{Block.Component*Factor}, separated by commas (\code{dx}, \code{dy}, \code{dz} in mm; \code{rx}, \code{ry}, \code{rz}), e.\,g.\ \code{G1.dx, G2.dx}. \\
+\param{zero} & number & \code{0.0} & -- & Value at which the carried blocks stand where the model places them. \\
+\param{drive} & number & \code{0.0} & -- & Is added to the value (set by the \code{drive} of a meta block). \\
+\bottomrule
+\end{referenz}
+
+\section{Structural blocks}\label{sec:bloecke-struktur}
+
+
+You do not create these types via \gui{Add block}; they are created by commands of the editor or
+on unrolling. Their sockets follow from their content.
+
+
+\subsection{\block{group}}\label{sec:block-group}\index{group@\texttt{group} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Group (R28): a sub-model with variants; in the socket form it keeps the group's pose and exported parameters for the blocks inside}
+
+A group (section~\ref{sec:workflow-gruppen}): a submodel with variants, created with
+\gui{Group selected blocks…} or \gui{Section $\to$ group}. To the outside it has the exported
+ports of the active variant; it carries the pose of the group and the parameters given to the outside.
+
+\textbf{Parameters:} none.
+
+\subsection{\block{fusion.condensed}}\label{sec:block-fusion-condensed}\index{fusion.condensed@\texttt{fusion.condensed} (block)}
+
+\textbf{Category:} \code{domain} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Condensed group (R29): plane-wave tables of its inner branches}
+
+A condensed group (check box \gui{Condensed (plane-wave tables)}): for each inner branch a
+table over incident plane waves is computed once and then applied. Settings when
+switching on: \code{sigma\_max} 0.2 and \code{count} 5.
+
+\textbf{Parameters:} none.
+
+\subsection{\block{fusion.sum}}\label{sec:block-fusion-sum}\index{fusion.sum@\texttt{fusion.sum} (block)}
+
+\textbf{Category:} \code{splitter} \quad \textbf{Provider:} \plugin{Workflow} (RTT-Fusion, built-in)
+
+\textit{Junction of unrolled branches: the sum of the light arriving at one state}
+
+A junction of unrolled branches: adds the light that arrives from several branches at the same
+state. Created only internally on unrolling.
+
+\textbf{Parameters:} none.
+

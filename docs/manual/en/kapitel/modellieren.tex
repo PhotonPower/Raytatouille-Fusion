@@ -1,0 +1,2150 @@
+\chapter{Drawing and modelling}\label{kap:modellieren}
+\sloppy % break long command prompts in typewriter font
+
+In this chapter you will learn how to create and modify geometry in \produkt{}: points,
+curves, surfaces and solids. All geometry is stored exactly as NURBS (not as a triangle mesh)
+in the geometry kernel \emph{Nurbforge}; the representation in the views is only an
+approximation for the screen. As a result, radii, conic sections and free-form surfaces remain exact even after
+transformations and Boolean operations -- an important prerequisite for the
+optical computations of the plugins.
+
+The chapter is divided into two parts. The first part
+(Sections~\ref{sec:befehle-starten} to~\ref{sec:objektfang}) explains the operation that is the same for
+all commands: starting commands, entering points and numbers, finishing commands, the
+construction plane, Ortho mode and object snap. The second part
+(Sections~\ref{sec:gruppe-draw} to~\ref{sec:mod-beispiele}) describes every command of the
+tool column, group by group, and shows with complete examples how to model typical
+optical components -- lenses, mirrors, stops. A concise alphabetical
+overview of all commands with their prompts can be found in Appendix~\ref{kap:befehle}, all
+keyboard shortcuts in Appendix~\ref{kap:tastenkuerzel}.
+
+\begin{hinweis}
+Lengths have no unit of their own in \produkt{}; they are entered and displayed in model units.
+On export to STEP they are written as millimetres (see
+Chapter~\ref{kap:dateien}). It is therefore advisable to model in millimetres throughout.
+You always enter angles in degrees.
+\end{hinweis}
+
+% ============================================================================
+\section{Starting commands}\label{sec:befehle-starten}
+\index{Command!starting}
+
+Every modelling step is a \emph{command}: a small procedure that asks you in turn for
+points, numbers or a selection and produces a result at the end. You can start a
+command in three ways.
+
+\subsection{From the tool column}\index{Tool column}
+
+The tool column (dock \gui{Tools}, on the left of the main window by default) contains all commands
+as buttons, arranged in groups:
+
+\begin{referenz}{llX}
+\toprule
+Group & Default & Commands \\
+\midrule\endhead
+\gui{Draw} & expanded & Point, Line, Tangent line, Perpendicular line, Polyline,
+  Rectangle, Polygon \\
+\gui{Curves} & expanded & Circle (centre, radius), Circle (3 points), Arc, Ellipse, Helix,
+  Spiral, Curve (control points), Interpolated curve, Sketch (freehand), Curve through points,
+  Conic, Parabola, Hyperbola, Offset curve, Fillet curves, Chamfer curves, Blend curves,
+  Tween curves \\
+\gui{Curves from objects} & collapsed & Project curves, Pull curves, Section, Contour,
+  Duplicate edge, Duplicate border, Extract isocurve, Extract wireframe, Offset curve on surface,
+  Curve Boolean, Silhouette, Make2D, Outline \\
+\gui{Surfaces} & collapsed & Plane, Surface from points, Edge surface, Planar surface, Patch,
+  Surface from point grid, Extrude, Revolve, Rail revolve, Extrude along curve, Extrude to point,
+  Extrude tapered, Extrude surface, Pipe, Drape, Heightfield, Developable loft, Loft, Sweep 1 rail, Sweep 2 rails, Coons patch, Gordon
+  surface, Offset surface, Fillet surfaces, Blend surface, Match surface, Merge surfaces, Connect
+  surfaces, Tween surfaces, Cap planar holes \\
+\gui{Solids} & collapsed & Box, Sphere, Cylinder, Cone, Torus, Ellipsoid, Paraboloid, Fillet
+  edges, Chamfer edges, Variable fillet, Merge faces, Shrink wrap, Boolean split, Shell, Boolean union,
+  Boolean difference, Boolean intersection \\
+\gui{Deform} & collapsed & Bend, Twist, Taper, Shear, Stretch, Maelstrom, Flow along curve, Flow
+  along surface, Cage edit, Splop, Unroll surface, Smash, Squish \\
+\gui{Transform} & collapsed & Move, Copy, Rotate, Scale, Mirror, Linear array, Grid array,
+  Polar array \\
+\gui{Edit} & collapsed & Trim, Split, Join, Explode, Delete \\
+\gui{Edit surfaces} & collapsed & Untrim, Extract surface, Shrink trimmed surface, Extend
+  surface, Rebuild surface, Rebuild surface in one direction, Change surface degree, Slab, Thicken,
+  Make hollow \\
+\gui{Edit curves} & collapsed & Extend curve, Divide, Divide by length, Rebuild curve, Change
+  degree, Flip direction, Close curve, Curve seam, Insert knot, Remove knot, Smooth curve, Fair
+  curve, Match curve, Simplify curve, Arc blend, Points on, Points off, Select points, Weight,
+  Insert control point \\
+\gui{Analyze} & collapsed & Distance, Angle, Curvature, Area, Volume / mass properties,
+  Intersection check, Area centroid, Continuity, Zebra, Environment map, Curvature analysis, Draft
+  angle analysis, Analysis off, Check, Select bad objects \\
+\gui{Dimensions} & collapsed & Linear dimension, Aligned dimension, Angle dimension, Radius
+  dimension, Diameter dimension, Arc length dimension, Ordinate dimension, Leader, Dimension text \\
+\bottomrule
+\end{referenz}
+
+A click on the header of a group (triangle and name) expands or collapses it; several
+groups can be open at the same time. The program remembers which groups are open for
+the next start. Below the seven fixed groups, a group of its own with its actions appears
+for each loaded plugin (see Chapter~\ref{kap:plugins}).
+
+The buttons show a short label (such as \gui{Ln} for Line or \gui{Ext} for Extrude)
+as long as no icon is stored for the command. If you hold the mouse over a button,
+a tooltip gives the full name and, below it, what you have to type to start the command from the
+keyboard, for example \enquote{Line} and \enquote{Type: l + Enter}; the status bar
+shows the name as well. The number of button columns
+depends on the width of the tool column -- drag the edge of the dock wider to see
+more buttons side by side. The short labels of all buttons are listed in the table
+in Appendix~\ref{kap:befehle}.
+
+\subsection{By typing the name}\index{Command line}\index{Alias}
+
+Every command has a name and usually one or more short \emph{aliases}. Type the
+name or alias into the command line at the bottom edge of the window and press \keys{Enter}. Upper
+and lower case do not matter: \code{line}, \code{Line}, \code{LI} and \code{l}
+all start the command Line.
+
+You do not need to click into the command line for this: as soon as you type in a view,
+the characters automatically go into the command line, and the command line receives the keyboard focus.
+A typical sequence is therefore: mouse into the view, type \code{c}, \keys{Enter} -- and the
+circle command is running.
+
+The most important aliases:
+
+\begin{referenz}{lll@{\hspace{2em}}lll}
+\toprule
+Alias & Command & & Alias & Command & \\
+\midrule\endhead
+\code{pt} & Point & & \code{b} & Box & \\
+\code{l} & Line & & \code{sph} & Sphere & \\
+\code{pl} & Polyline & & \code{cyl} & Cylinder & \\
+\code{rec} & Rectangle & & \code{cone} & Cone & \\
+\code{pol} & Polygon & & \code{tor} & Torus & \\
+\code{c} & Circle & & \code{bu}, \code{bd}, \code{bi} & Booleans & \\
+\code{c3} & Circle (3 points) & & \code{m} & Move & \\
+\code{a} & Arc & & \code{co} & Copy & \\
+\code{h} & Helix & & \code{ro} & Rotate & \\
+\code{sp}, \code{interpcrv} & Interpolated curve & & \code{sc} & Scale & \\
+\code{crv} & Curve (control points) & & & & \\
+\code{el} & Ellipse & & \code{spi} & Spiral & \\
+\code{sk} & Sketch & & \code{crvpts} & Curve through points & \\
+\code{conic} & Conic & & \code{para}, \code{hyp} & Parabola, Hyperbola & \\
+\code{blend} & Blend curves & & \code{cha} & Chamfer curves & \\
+\code{tan} & Tangent line & & \code{perp} & Perpendicular line & \\
+\code{project}, \code{pull} & Project / Pull curves & & \code{section}, \code{contour} & Section, Contour & \\
+\code{dupedge}, \code{dupborder} & Duplicate edge / border & & \code{iso} & Extract isocurve & \\
+\code{offsetcrvonsrf} & Offset curve on surface & & \code{crvboolean} & Curve Boolean & \\
+\code{silhouette} & Silhouette & & \code{make2d}, \code{outline} & Make2D, Outline & \\
+\code{extendcrv} & Extend curve & & \code{divide}, \code{divlen} & Divide (by length) & \\
+\code{rebuild} & Rebuild curve & & \code{changedegree} & Change degree & \\
+\code{flip} & Flip direction & & \code{closecrv}, \code{crvseam} & Close curve, Curve seam & \\
+\code{insertknot}, \code{removeknot} & Knots & & \code{smooth}, \code{fair} & Smooth, Fair & \\
+\code{match} & Match curve & & \code{simplify}, \code{arcblend} & Simplify, Arc blend & \\
+\code{pon}, \code{poff} & Points on / off & & \code{selpoints}, \code{weight} & Select points, Weight & \\
+\code{insertcp} & Insert control point & & & & \\
+\code{tween} & Tween curves & & \code{filletcorners} & Fillet curves & \\
+\code{offset} & Offset curve & & \code{mi} & Mirror & \\
+\code{fillet} & Fillet curves & & \code{array} & Linear array & \\
+\code{ext} & Extrude & & \code{arraypolar} & Polar array & \\
+\code{rev} & Revolve & & \code{j} & Join & \\
+\code{offsetsrf} & Offset surface & & \code{x} & Explode & \\
+\code{filletsrf} & Fillet surfaces & & \code{tr} & Trim & \\
+\code{chamfersrf} & Chamfer surfaces & & & & \\
+\code{network} & Gordon surface & & \code{dist} & Distance & \\
+\code{volume} & Volume & & \code{ang} & Angle & \\
+\code{intersect} & Intersect & & \code{curv} & Curvature & \\
+\bottomrule
+\end{referenz}
+
+The complete list with all names and aliases is given in Appendix~\ref{kap:befehle}.
+
+\begin{warnung}
+Do not confuse \code{intersection} and \code{intersect}: \code{intersection} (alias
+\code{bi}) is the \emph{Boolean intersection} of solids, \code{intersect} (name
+\code{intersection\_check}) computes the \emph{intersection points and intersection curves} of curves and
+surfaces (tool \gui{Intersection check} in the group Analyze).
+\end{warnung}
+
+\subsection{Aliases are not keyboard shortcuts}\index{Keyboard shortcuts!commands}
+
+The commands have no keyboard shortcuts of their own: an alias such as \code{l} only starts a command
+with \keys{Enter}. The tooltip of each tool gives the shortest alias, for instance \enquote{Type: l +
+Enter} for \gui{Line}, \enquote{Type: c + Enter} for \gui{Circle (centre, radius)} and
+\enquote{Type: m + Enter} for \gui{Move}. Only the tool \gui{Delete} has a real keyboard shortcut:
+it deletes the selection like \keys{Del} (see Section~\ref{sec:gruppe-edit}); it
+is not a command of the command line and therefore has no alias.
+
+\begin{hinweis}
+Some keys have other functions in the views and then do not reach
+the command line: \keys{Z} introduces the key sequences \keys{Z}, \keys{E} (Zoom extents) and
+\keys{Z}, \keys{S} (Zoom selected), and \keys{Space} maximises the active view.
+\keys{H} hides the selection (\gui{Hide}) -- but only if something is selected; if
+nothing is selected, \keys{H} is written into the command line like any other letter.
+So you can also start the helix from within a view with \code{h} and \keys{Enter}, as long as
+the selection is empty. In the command line itself, all characters are entered quite normally.
+\end{hinweis}
+
+\subsection{Repeating the last command}\index{Command!repeating}
+
+If you press \keys{Enter} while no command is running and the command line is empty, or click
+with the right mouse button in a view without a running command (\maus{right-click without
+dragging}), the most recently started command is started again. This is handy when you carry out several lines,
+circles or moves one after another. The command is repeated in its
+initial state (for instance with 6 corners again for the polygon); selection-based commands use the
+selection \emph{current at that time}.
+
+\subsection{Starting a command during another}
+
+If you type the name of a command while another one is still running, the running
+command is cancelled and the new one started. Intermediate results already created (such as the points already
+set by the command Point) are kept. If the name is unknown,
+\code{Unknown command '...'} appears in the status bar, and the running command remains active unchanged.
+
+% ============================================================================
+\section{The command line and its messages}\label{sec:mod-befehlszeile}
+
+The command line is the input field at the bottom edge of the main window. As long as no command
+is running, it shows the grey placeholder \code{Command:}. When a command is running, it instead shows
+its \emph{prompt}, which says exactly what input is expected next,
+for example:
+
+\begin{lstlisting}
+Line: start point
+Line: end point (or length)
+Polygon (6 sides): centre (type a number to change the sides)
+\end{lstlisting}
+
+If Ortho mode is switched on, \code{[Ortho]} is appended to the prompt. When in doubt, always read
+the prompt first -- it also reveals whether a number is allowed (\enquote{point
+or number}), whether \keys{Enter} has a meaning (\enquote{Enter: done}, \enquote{Enter: 360})
+and which default currently applies (\enquote{6 sides}, \enquote{5 turns}).
+
+While you move the mouse, an orange \emph{rubber-band preview}\index{Rubber band} in
+all views shows what the result would look like: the line up to the cursor, the circle with the
+current radius, the moved objects and so on.
+
+The program reports results and errors in the status bar at the bottom left:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Message & Meaning \\
+\midrule\endhead
+\code{<command>: <reason>} & The input was rejected or the geometry kernel could not compute the
+  result; the text after the colon gives the reason, for example
+  \code{Fillet: radius 5 too large for these curves} or \code{Split: the point is at an end
+  of the curve}. A command waiting for an input remains in the same step; enter
+  a different value. Commands that work immediately on the selection (such as Join, Explode,
+  Cap) end without a result. \\
+\code{Input not accepted -- <prompt>} & The input does not fit the current step,
+  and the command gives no reason of its own -- for example an end point that coincides with the
+  start point, a radius of 0 or three points on a straight line for the circle through
+  three points. The command remains in the same step; enter a different value. \\
+\code{Unknown command '...'} & The name typed is neither a command nor an alias. \\
+\code{No command is waiting for a point} & You have entered coordinates without a
+  command running. \\
+\code{A number is not expected here} & A number was entered, but the current step can use
+  neither a number nor a length. \\
+\code{relative input needs a previous point} & An input with \code{@} is only possible
+  once there is a reference point (Section~\ref{sec:punkteingabe}). \\
+\code{polar input: distance<angle} & The polar input is not of the form
+  \code{distance<angle}. \\
+\code{expected x,y or x,y,z} & A coordinate input does not have two or three values. \\
+\code{'...' is not a number} & Part of a coordinate input is not a number. \\
+\code{<command> cancelled} & The command was cancelled without creating anything. \\
+\code{<command>: select objects first} & A selection-based command was started without a selection
+  (Section~\ref{sec:auswahlbefehle}). \\
+\code{Boolean ... failed: ...} & A Boolean operation has failed; the text after the
+  colon gives the reason (Section~\ref{sec:boolesche}). \\
+\bottomrule
+\end{referenz}
+
+Measurement results (Distance, Angle, Area, Volume, Curvature) also appear in the
+status bar. The result of Distance remains there until a new message arrives; the
+other messages disappear after a few seconds.
+
+% ============================================================================
+\section{Entering points}\label{sec:punkteingabe}
+\index{Point input}\index{Coordinates}
+
+Almost every command asks for points. You can set each point with the mouse or
+type it in as coordinates; both can be mixed freely within one command.
+
+\subsection{With the mouse}
+
+While a command expects a point, the cursor in the views becomes a crosshair.
+\maus{Click} with the left mouse button to set the point. Which point exactly is
+created depends on whether object snap takes effect:
+
+\begin{itemize}
+\item \textbf{With snap:} If a snap point lies near the cursor -- such as a curve end or
+  a circle centre --, a green symbol with a label marks this point, and the
+  click takes over its exact 3D coordinates (Section~\ref{sec:objektfang}).
+\item \textbf{Without snap:} Otherwise the point is created where the line of sight under the cursor meets the
+  \emph{construction plane} of the view (Section~\ref{sec:mod-konstruktionsebene}). In the
+  view Top this is the XY plane at $z=0$, in Front the XZ plane at $y=0$, etc.
+\end{itemize}
+
+The status bar continuously shows the coordinates of the point that a click would create
+(\code{X ...   Y ...   Z ...} with three decimal places) -- when snapping, the coordinates of the
+snap point.
+
+During point input, navigation in the views remains possible: mouse wheel to zoom,
+middle mouse button to pan, \maus{right-drag} to rotate or pan (see
+Chapter~\ref{kap:navigation}). A \maus{right-click without dragging}, on the other hand, ends the command like
+\keys{Enter} (Section~\ref{sec:abschliessen}). Dragging with the left button held down does
+\emph{not} draw a selection rectangle during a command; the point is created where you release
+the button.
+
+\subsection{From the keyboard}\label{sec:koordinateneingabe}
+
+Type in coordinates and confirm with \keys{Enter}. The decimal separator is always
+the \emph{point}; the coordinates are separated by \emph{commas}; spaces are allowed
+and are ignored. Scientific notation such as \code{1.5e-3} is permitted.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.22\linewidth}X}
+\toprule
+Input & Meaning \\
+\midrule\endhead
+\code{x,y,z} & absolute world coordinates, e.g.\ \code{10,0,-5} \\
+\code{x,y} & coordinates in the construction plane of the view (see below), measured from the
+  world origin \\
+\code{@dx,dy,dz} & relative to the reference point, offset in world coordinates \\
+\code{@dx,dy} & relative to the reference point, offset in the construction plane \\
+\code{d<a} & polar in the construction plane: distance $d$ from the origin at the angle $a$ (in
+  degrees, measured from the first plane axis $u$ towards the second axis $v$) \\
+\code{@d<a} & polar relative to the reference point \\
+\bottomrule
+\end{referenz}
+
+What \enquote{x} and \enquote{y} mean for an input with two values depends on the view
+in which you are working: at the start of a command this is the \emph{active} view (the one you
+clicked last), afterwards the view over which the mouse was last during the
+command:
+
+\begin{referenz}{lllX}
+\toprule
+View & 1st value ($u$) & 2nd value ($v$) & Example \code{3,4} gives \\
+\midrule\endhead
+Top (XY) & $x$ & $y$ & $(3,\,4,\,0)$ \\
+Perspective & $x$ & $y$ & $(3,\,4,\,0)$ \\
+Front (XZ) & $x$ & $z$ & $(3,\,0,\,4)$ \\
+Left (YZ) & $-y$ & $z$ & $(0,\,-3,\,4)$ \\
+\bottomrule
+\end{referenz}
+
+\begin{tipp}
+After starting the command, briefly move the mouse over the desired view \emph{before}
+you type in coordinates or numbers. The construction plane to which \code{x,y},
+\code{@dx,dy}, \code{d<a}, a typed Extrude distance and many commands (rectangle, circle,
+cylinder, rotation \ldots) refer is that of the view over which the mouse was last during the
+command -- or, as long as the mouse has not yet been over any view, that of the active view. With
+three values (\code{x,y,z}), on the other hand, you are independent of the view.
+\end{tipp}
+
+\paragraph{The reference point.}\index{Reference point}
+Relative inputs (\code{@\ldots}), typed lengths and Ortho mode refer to the
+\emph{reference point} of the running command. As a rule, this is the last point entered
+(for Line the start point, for Polyline the last vertex). Some commands use a
+fixed reference point: Circle, Polygon, Sphere, Cylinder, Cone and Torus the centre, Rotate
+and Polar array the centre, Scale the base point, Angle the vertex and Grid array the
+base point. Before the first point of a command has been set, there is no reference point; an
+input with \code{@} is then rejected with the message \code{relative input needs a previous point}.
+
+\paragraph{Examples.}
+A square with an edge length of 20 units as a polyline in the view Top:
+\begin{lstlisting}
+pl            (Enter)  Polyline: start point
+0,0           (Enter)  Polyline: next point (Enter: done, snap to the first point: close)
+@20,0         (Enter)
+@0,20         (Enter)
+@-20,0        (Enter)
+0,0           (Enter)  -> the start point closes the polyline
+\end{lstlisting}
+A line of length 50 at \SI{30}{\degree} from the point $(10,10)$:
+\begin{lstlisting}
+l             (Enter)  Line: start point
+10,10         (Enter)  Line: end point (or length)
+@50<30        (Enter)
+\end{lstlisting}
+
+\subsection{Entering numbers}\label{sec:zahleneingabe}\index{Number input}
+
+Many steps allow a number instead of a point -- the prompt says so with
+\enquote{(point or number)}, \enquote{or radius}, \enquote{or length} or \enquote{type a
+number}. A typed number is used as follows:
+
+\begin{enumerate}
+\item If the current step explicitly expects a number (radius, height, number of corners,
+  turns, angle, factor, distance \ldots), it is used for exactly that.
+\item Otherwise the number is interpreted as a \emph{length}: the point is created at the distance
+  of this length from the reference point, in the direction of the mouse pointer. So you draw a line of
+  length 25 by setting the start point, moving the mouse in the desired direction and
+  typing \code{25}. Together with Ortho mode (\keys{F8}) this quickly gives axis-parallel
+  segments of exactly known length. The length must be positive.
+\item If neither is possible (no reference point, mouse outside the views),
+  \code{A number is not expected here} appears.
+\end{enumerate}
+
+Some commands use numbers at the beginning as an \emph{option}: before you set the first point,
+a number changes the number of corners for the polygon, the number of turns for the helix and, for the
+arrays, the number of copies. The prompt shows the currently valid value in brackets
+and announces the option with \enquote{type a number to change \ldots}. There are no further options in
+the form of keywords.
+
+% ============================================================================
+\section{Finishing and cancelling commands}\label{sec:abschliessen}
+\index{Command!finishing}\index{Command!cancelling}\index{Undo}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\keys{Enter} (empty command line) or \maus{right-click} (without dragging) in a view &
+  ends the running command. Commands with an open number of points (Point, Polyline, Spline, Copy)
+  create their result in doing so; Revolve and Polar array use \SI{360}{\degree}. If no
+  command is running, \keys{Enter} and the right-click repeat the last command. Dragging with the
+  right mouse button only rotates or pans the view. \\
+\keys{Esc} & cancels the running command (\code{<command> cancelled}); whatever the command has not
+  yet created is discarded. If no command is running, \keys{Esc} cancels a running
+  plugin job, and only if that is not running either does it clear the selection (menu
+  \menu{Edit,Select None / Cancel}). \\
+\keys{Ctrl+Z} & undoes the last result (\menu{Edit,Undo}). \\
+\bottomrule
+\end{referenz}
+
+Every result of a command is \emph{one} undo step, which appears in the menu \menu{Edit} with the
+name of the command (for instance \enquote{Undo Line}). This also applies to commands that
+remove or replace input objects, such as Boolean operations or Join: one
+\keys{Ctrl+Z} completely restores the state before the command. For Point and Copy, which
+create several results one after another, each point set or each copy is a step of its
+own.
+
+If a command creates nothing when ended with \keys{Enter} (such as a polyline with only one
+point), it ends as with \keys{Esc} with the message \code{<command> cancelled}. For commands with a
+fixed number of inputs (such as Line, Circle, Box), \keys{Enter} before the last input therefore
+cancels the command.
+
+% ============================================================================
+\section{Commands on the selection}\label{sec:auswahlbefehle}
+\index{Selection!order}
+
+Many commands do not work with newly entered points but with existing objects:
+transformations, Boolean operations, surfaces from curves, Join, Trim, the measurements and
+others. For these commands the following applies:
+
+\begin{itemize}
+\item \textbf{Select first, then start the command.} The command takes over the current
+  selection at its start. While the command is running, a click in the view sets points and does not select
+  objects. If nothing (suitable) is selected, the status bar reports what is missing -- for instance
+  \code{Move: select objects first} or \code{Loft: select two or more section curves (in
+  order)} --, and the command does not start.
+\item \textbf{Whole objects.} Only wholly selected objects count. Individually selected
+  faces, edges or vertices of a body (selected with \keys{Ctrl+Shift}+click) are ignored by the
+  commands.
+\item \textbf{The order matters.} The objects are passed on in the order in which
+  you selected them. For Boolean difference, the object selected first is the body
+  from which is subtracted; for Trim and Split, the object to be cut; for Loft, the order
+  of the sections; for Sweep, the profile before the rail. Select such objects
+  one after another with \maus{click} and \keys{Shift}+\maus{click}, not with a
+  selection rectangle.
+\item \textbf{Suitable types.} Objects that do not suit the command (such as points for Loft)
+  are silently skipped.
+\end{itemize}
+
+How to select objects is described in Chapter~\ref{kap:navigation}.
+
+% ============================================================================
+\section{The construction plane}\label{sec:mod-konstruktionsebene}
+\index{Construction plane}
+
+Each of the four views has a \emph{construction plane} with two axes $u$ and $v$ and the
+normal $n = u \times v$. The grid of the view lies in this plane. It determines
+
+\begin{itemize}
+\item where a mouse click without snap lands (on the plane),
+\item how two-value coordinates \code{x,y}, \code{@dx,dy} and polar coordinates are meant,
+\item in which plane rectangle, polygon, circle, plane and the bases of box, cylinder,
+  cone and torus lie,
+\item the direction of the height for Box, Cylinder and Cone (positive values along $n$) and of a
+  typed distance for Extrude,
+\item the axis of rotation for Rotate and Polar array and the mirror plane for Mirror,
+\item the axes of Ortho mode.
+\end{itemize}
+
+\begin{referenz}{llllX}
+\toprule
+View & Plane & $u$ & $v$ & Normal $n$ \\
+\midrule\endhead
+Top (XY) & $z=0$ & $+x$ & $+y$ & $+z$ (towards the viewer) \\
+Perspective & $z=0$ & $+x$ & $+y$ & $+z$ \\
+Front (XZ) & $y=0$ & $+x$ & $+z$ & $-y$ (towards the viewer) \\
+Left (YZ) & $x=0$ & $-y$ & $+z$ & $-x$ (towards the viewer) \\
+\bottomrule
+\end{referenz}
+
+All construction planes pass through the world origin. If you switch a view to a different standard view via its
+view menu (click on the title of the view), it also takes over
+that view's construction plane. Custom, freely moved or rotated construction planes do not exist
+in this version.
+
+\begin{tipp}
+To draw at a different height, enter the first point with three coordinates: a
+circle with the centre \code{0,0,20}, drawn over the view Top, lies in the plane
+$z=20$ -- the circle is created in the plane through its centre parallel to the construction plane.
+The same applies to polygon, rectangle (first corner) and the base of the
+solids. Alternatively, snap the first point to existing geometry.
+\end{tipp}
+
+% ============================================================================
+\section{Ortho mode}\label{sec:ortho}
+\index{Ortho}
+
+Ortho mode helps you set points exactly axis-parallel to the reference point. You switch it on and off with
+\keys{F8} or with the button \gui{Ortho} on the right of the status bar; when it is
+switched on, the button is shown pressed and the prompt ends with
+\code{[Ortho]}.
+
+With Ortho switched on, a point set with the mouse is moved onto whichever axis of the
+construction plane through the reference point ($u$ or $v$ direction) lies closest to the
+cursor direction. In the view Top, this produces only horizontal and
+vertical lines. The rubber band already shows the corrected position.
+
+Ortho does not act
+\begin{itemize}
+\item on points that were caught by object snap -- a snapped point always takes
+  precedence and is not changed;
+\item on typed coordinates;
+\item as long as the command has no reference point yet (that is, for the first point).
+\end{itemize}
+A typed length (Section~\ref{sec:zahleneingabe}), on the other hand, takes the Ortho-corrected
+direction towards the cursor.
+
+\begin{tipp}
+If a point does not land where you expect it with Ortho, object snap has probably
+taken effect. Hold down \keys{Alt} to suppress snapping for this click, or
+switch it off with \keys{F3}.
+\end{tipp}
+
+% ============================================================================
+\section{Object snap}\label{sec:objektfang}
+\index{Object snap}\index{Snap|see{Object snap}}
+
+Object snap (\enquote{magnetic cursor}) pulls the cursor onto characteristic points
+of the existing geometry: ends, midpoints, centres, intersections and others. This lets you set
+points exactly -- in double precision, computed directly from the NURBS geometry, not from the
+screen representation. Snapping is active as long as a command expects a point, and
+works in all four views and in every display mode.
+
+\subsection{Snap symbols}
+
+A green symbol marks the snap point; next to it, the kind of snap is shown in a dark box.
+Figure~\ref{fig:fangsymbole} shows all symbols.
+
+\abbildung[0.95\linewidth]{snap-glyphs.png}{The snap symbols with their labels, in the
+order of the status bar: Point, End, Corner, Int, Cen, Quad, Mid, Edge, Near,
+Grid.}{fig:fangsymbole}
+
+\subsection{The kinds of snap}
+
+\begin{referenz}{llp{0.17\linewidth}X}
+\toprule
+Kind of snap & Label & Symbol & What is snapped \\
+\midrule\endhead
+Point & \gui{Point} & small filled square & Point objects (created with Point or
+  Intersect). \\
+End & \gui{End} & square & Start and end point of open curves: lines, polylines,
+  arcs, splines, helices. In addition \emph{every corner} of a polyline, a rectangle, a
+  polygon and a curve connected with Join -- for closed curves also the corner at the
+  start/end (seam). For curves of higher degree (splines, arcs, joined curves), only
+  real kinks at which the tangent jumps count. Smooth closed curves such as circles have no
+  ends. While a polyline is being drawn, its points already set can also be snapped to, so that
+  you can close it at the start point (Section~\ref{sec:cmd-polyline}). \\
+Surface corner & \gui{Corner} & square with dot & Corners of surfaces and bodies: the
+  end points of the boundary edges (B-rep vertices), such as the corners of a box. \\
+Intersection & \gui{Int} & X & Intersection points of two curves or edges in 3D. In the
+  parallel projections (Front, Left, Top) additionally \emph{apparent} intersections: curves
+  that cross only in the view but pass each other in space. The snap then takes
+  the point on the front curve; the label reads \code{Int (apparent)}. \\
+Centre & \gui{Cen} & circle & Centres of circles and arcs (centre of curvature);
+  for other closed planar curves, such as a rectangle or polygon, the
+  area centroid. \\
+Quadrant & \gui{Quad} & diamond & Points at which circles and arcs intersect the planes through their
+  centre parallel to the coordinate planes -- for a circle in the XY plane, the
+  points at 0, 90, 180 and \SI{270}{\degree}. For arcs, only the points that lie on the
+  arc. \\
+Midpoint & \gui{Mid} & triangle & Point at half the \emph{arc length} of open curves (for
+  splines, therefore, not the parameter midpoint). If a curve has corners (polyline, rectangle, polygon,
+  joined curve, also closed), \emph{each segment} between two corners has
+  its own midpoint instead. \\
+Surface edge & \gui{Edge} & (switch) & Not a snap point of its own, but a switch: if it is
+  on, the edges of surfaces and bodies also take part in the snap kinds Mid, Near, Cen and Quad
+  -- so you can, for example, snap to the centre of the circular edge of a bore. \\
+Nearest & \gui{Near} & hourglass & The point on a curve or edge that lies closest to the
+  cursor. With it you set points \enquote{somewhere on} a curve. \\
+Grid & \gui{Grid} & small cross & Grid points of the construction plane (spacing of the
+  fine grid lines). Switched off by default. \\
+\bottomrule
+\end{referenz}
+
+\enquote{Curve} here means any curve: lines, polylines, arcs, circles and
+free-form NURBS curves. Circles and arcs are recognised by their shape, not by
+the command with which they were created -- even an exactly circular spline has a centre.
+
+\subsection{Which snap point wins?}\index{Object snap!priority}
+
+\begin{enumerate}
+\item \textbf{Snap radius:} A candidate only counts if it is at most
+  \num{10} pixels from the cursor on the screen. Snapping therefore behaves the same at every zoom level:
+  zoom in when many candidates lie close together.
+\item \textbf{Priority:} If several candidates lie within the snap radius, the kind of snap with the
+  higher priority wins:
+  \begin{center}
+  Point $>$ End $>$ Corner $>$ Int $>$ Cen $>$ Quad $>$ Mid $>$ Edge $>$ Near $>$ Grid
+  \end{center}
+  Within the same kind of snap, the candidate that lies closest to the cursor on the screen wins,
+  and in a tie the one that lies closer to the camera.
+\item \textbf{Hidden geometry:} In the display modes \gui{Surfaces} and \gui{Shaded},
+  candidates that lie behind a surface are ignored. In the mode \gui{Wireframe},
+  all candidates can be snapped to -- switch to Wireframe to snap to a point on the back of a
+  body.
+\end{enumerate}
+
+\subsection{Switching between candidates: Tab}\index{Object snap!Tab}
+
+If several candidates lie under the cursor, the label additionally shows their number, for instance
+\code{End  1/3}. Press \keys{Tab} to switch to the next candidate and
+\keys{Shift+Tab} to go back to the previous one. A subsequent click (without moving
+the mouse) sets the chosen candidate. If you move the mouse, the choice starts again with the
+best candidate.
+
+\subsection{Switching snap on and off}\index{Object snap!switching off}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Operation & Effect \\
+\midrule\endhead
+\keys{F3} or button \gui{Snap} in the status bar & switches the entire object snap on
+  and off. \\
+Buttons \gui{Point} \ldots{} \gui{Grid} in the status bar & switch individual kinds of snap on
+  and off. Kinds of snap that are switched on are shown pressed. \\
+Hold down \keys{Alt} & suppresses snapping as long as the key is held. An
+  \keys{Alt}+\maus{click} without mouse movement sets a free point on the
+  construction plane; \keys{Alt}+\maus{drag}, on the other hand, still rotates or pans the
+  view. \\
+\bottomrule
+\end{referenz}
+
+By default, all kinds of snap except \gui{Grid} are switched on. The state of the main switch
+and of the individual kinds of snap is kept across a restart of the program.
+
+\begin{tipp}
+\begin{itemize}
+\item Switch on \gui{Grid} when you want to sketch roughly on round
+  values; the grid adapts its spacing to the zoom level (powers of ten).
+\item If \gui{Near} constantly overrides other kinds of snap, there is usually nothing better within the
+  snap radius; zoom in or temporarily switch off \gui{Near}.
+\item To snap to a centre, move the cursor onto the centre of the circle, not
+  onto the circle line -- the snap point must lie within the snap radius.
+\item A polyline, a rectangle and a polygon are each \emph{one} curve, yet
+  each of their corners is an \gui{End} and each segment has a \gui{Mid}. You do not need to
+  break the curve up with \gui{Explode} for this.
+\end{itemize}
+\end{tipp}
+
+% ============================================================================
+\section{Drawing (group Draw)}\label{sec:gruppe-draw}
+
+The commands of this group create points and straight curves. All curves are NURBS curves;
+polyline, rectangle and polygon are each \emph{one} curve of degree~1 with kinks at the
+corners. Each corner is an \gui{End} snap point, each segment has a \gui{Mid}; with Explode
+you break the curve up into individual segments if needed.
+
+\subsection{Point -- point object}\label{sec:cmd-point}
+\cmd{point}, aliases \code{pt}, \code{po}. Sets point objects.
+\begin{schritte}
+\item Start \gui{Point}. Prompt: \code{Point: location (Enter / right-click: done)}.
+\item Click or type any number of points; each point is created immediately.
+\item Finish with \keys{Enter} or \maus{right-click}.
+\end{schritte}
+Point objects serve as auxiliary points for snapping (snap kind \gui{Point}) and as markers.
+
+\subsection{Line -- straight line}\label{sec:cmd-line}
+\cmd{line}, aliases \code{l}, \code{li}. A line segment between two points.
+\begin{schritte}
+\item \code{Line: start point} -- set the start point.
+\item \code{Line: end point (or length)} -- set the end point, or type a length: the
+  line then runs from the start point in the direction of the cursor.
+\end{schritte}
+The command ends after one line; with \keys{Enter} you start the next one. If start and
+end point coincide, the end point is rejected.
+
+\subsection{Tangent line -- tangent}\label{sec:cmd-tangent}
+\cmd{tangent}, alias \code{tan}. A line segment that touches one or two selected planar curves,
+in the construction plane of the view.
+\begin{itemize}
+\item \textbf{One curve}: \code{Tangent: start point}, then \code{Tangent: click near the
+  touching point you want} -- from the start point there are usually several tangents (to a circle,
+  two); the preview always shows the one whose point of contact lies closest to the cursor.
+\item \textbf{Two curves}: \code{Tangent: click near the tangent you want} -- a common
+  tangent of both curves (to two circles, up to four), the one closest to the cursor.
+\end{itemize}
+
+\subsection{Perpendicular line -- perpendicular to a curve}\label{sec:cmd-perpendicular}
+\cmd{perpendicular}, alias \code{perp}. Select a curve and click points: each
+click creates the segment from the point to its foot on the curve (the nearest point;
+the segment meets the curve at a right angle). \keys{Enter} ends the command.
+
+\subsection{Polyline -- polyline}\label{sec:cmd-polyline}
+\cmd{polyline}, alias \code{pl}. A chain of straight segments.
+\begin{schritte}
+\item \code{Polyline: start point}.
+\item \code{Polyline: next point (Enter: done, snap to the first point: close)} -- any number
+  of further points.
+\item Finishing: \keys{Enter} or \maus{right-click} creates an \emph{open} polyline (from
+  two points). A click on the \emph{start point} (from the fourth point on, that is, with at least
+  three existing ones) closes it and ends the command. The point must coincide exactly with the
+  start point: the points already set of the polyline being created can be snapped to
+  as \gui{End} while drawing -- move the cursor onto the start point until
+  the snap symbol appears, and click. Alternatively, type its coordinates in
+  again.
+\end{schritte}
+Two identical consecutive points are rejected. A closed polyline has a
+centre snap point (area centroid) and can be extruded into a prism and capped
+(example in Section~\ref{sec:bsp-prisma}).
+
+\subsection{Rectangle -- rectangle}\label{sec:cmd-rectangle}
+\cmd{rectangle}, aliases \code{rec}, \code{rect}. A closed rectangle whose edges
+lie parallel to the axes of the construction plane.
+\begin{schritte}
+\item \code{Rectangle: first corner}.
+\item \code{Rectangle: opposite corner} -- the diagonally opposite corner.
+\end{schritte}
+The rectangle lies in the plane through the first corner parallel to the construction plane of the view
+in which you set the first corner. For a rectangle with known side lengths, type
+the second corner relatively, for instance \code{@40,25}. If the rectangle has a width or height of 0,
+the corner is rejected.
+
+\subsection{Polygon -- regular polygon}\label{sec:cmd-polygon}
+\cmd{polygon}, alias \code{pol}. A regular, closed polygon in the
+construction plane; a hexagon by default.
+\begin{schritte}
+\item \code{Polygon (6 sides): centre (type a number to change the sides)} -- optionally type
+  the number of corners first (integer from 3 to 1000), then set the centre.
+\item \code{Polygon (6 sides): corner point or radius} -- click a corner (determines size
+  and rotational position) or type the circumradius. With a typed radius, the first
+  corner lies in the $u$ direction of the construction plane.
+\end{schritte}
+
+% ============================================================================
+\section{Curves (group Curves)}\label{sec:gruppe-curves}
+
+\subsection{Circle (centre, radius) -- circle about a centre}\label{sec:cmd-circle}
+\cmd{circle}, aliases \code{c}, \code{ci}.
+\begin{schritte}
+\item \code{Circle: centre}.
+\item \code{Circle: radius (point or number)} -- click a point (the radius is its
+  distance from the centre, measured in the construction plane) or type the radius.
+\end{schritte}
+The circle lies in the plane through the centre parallel to the construction plane. For a
+circle with a given \emph{diameter}, type half the value.
+
+\subsection{Circle (3 points) -- circle through three points}\label{sec:cmd-circle3p}
+\cmd{circle3p}, alias \code{c3}. The circle through three arbitrary points in space; its plane
+follows from the points, not from the view.
+\begin{schritte}
+\item \code{Circle: point 1 of 3}, \code{Circle: point 2 of 3}, \code{Circle: point 3 of 3}.
+\end{schritte}
+If the three points lie on a straight line or two of them coincide, the third point is
+rejected.
+
+\subsection{Arc -- circular arc}\label{sec:cmd-arc}
+\cmd{arc}, alias \code{a}. A circular arc through a start point, an end point and a third point
+on the arc.
+\begin{schritte}
+\item \code{Arc: start point}.
+\item \code{Arc: end point}.
+\item \code{Arc: point on the arc} -- any point between start and end on the
+  desired arc; it fixes the radius and the side of the arc.
+\end{schritte}
+The arc can lie anywhere in space. It runs from the start point via the third point to the
+end point. For an arc with a known radius $R$ and sagitta, compute the third point
+(example in Section~\ref{sec:bsp-spiegel}).
+
+\subsection{Helix -- helical curve}\label{sec:cmd-helix}
+\cmd{helix}, aliases \code{h}, \code{he}. A cylindrical helix about an arbitrary
+axis; with 5 turns by default.
+\begin{schritte}
+\item \code{Helix (5 turns): axis start (type a number to change the turns)} -- optionally type
+  a number of turns (any positive number, also non-integer), then set the start of the axis.
+\item \code{Helix (5 turns): axis end} -- the end of the axis. The axis length is the height of the
+  helix; the pitch results as height divided by turns. In this step, too,
+  a number still changes the number of turns.
+\item \code{Helix (5 turns): radius (point or number)} -- a point fixes the radius and
+  start direction (its distance from the axis); a typed number is the radius.
+\end{schritte}
+You model a coil spring by then placing a small circle at the
+start of the helix and guiding it along the helix with \gui{Sweep 1 rail}.
+
+\subsection{Ellipse}\label{sec:cmd-ellipse}
+\cmd{ellipse}, alias \code{el}. An ellipse in the construction plane, exact (rational
+NURBS curve like the circle).
+\begin{schritte}
+\item \code{Ellipse: centre}.
+\item \code{Ellipse: end of the first axis} -- fixes the direction and length of the first semi-axis;
+  a typed number is its length along the $u$ axis of the plane.
+\item \code{Ellipse: second axis (point or length)} -- the distance of the point from the first
+  axis, or a number, is the second semi-axis.
+\end{schritte}
+
+\subsection{Spiral -- Archimedean spiral}\label{sec:cmd-spiral}
+\cmd{spiral}, alias \code{spi}. A planar spiral about a centre in the
+construction plane, anticlockwise; 5 turns by default.
+\begin{schritte}
+\item \code{Spiral (5 turns): centre (type a number to change the turns)}.
+\item \code{Spiral (5 turns): start radius (point or number)} -- a point also fixes the
+  start direction.
+\item \code{Spiral (5 turns): end radius (point or number)} -- the radius grows (or
+  shrinks) evenly up to here; 0 ends at the centre.
+\end{schritte}
+A spiral with pitch (conical helix) is still drawn with \gui{Helix}.
+
+\subsection{Curve (control points) -- curve from control points}\label{sec:cmd-curve}
+\cmd{curve}, alias \code{crv}. A B-spline curve (degree 3, lower with fewer points)
+whose \emph{control points} you set: the curve begins and ends at the outer points and
+is only attracted by the inner ones -- it runs more smoothly than an interpolating curve.
+\begin{schritte}
+\item \code{Curve: first control point}.
+\item \code{Curve: next control point (Enter: done, snap to the first point: close)} -- the
+  preview shows the curve and control polygon. A click on the first point closes the curve.
+\item \keys{Enter} creates the curve (from two points).
+\end{schritte}
+
+\subsection{Sketch -- freehand curve}\label{sec:cmd-sketch}
+\cmd{sketch}, alias \code{sk}. Click the start, guide the cursor along the curve
+and finish with a click or \keys{Enter}. The path of the cursor is approximated by a cubic
+spline curve (deviation at most 0.5\,\% of its length); start and end are hit
+exactly. Object snap acts here too -- switch it off for free drawing.
+
+\subsection{Curve through points -- curve through selected points}\label{sec:cmd-crvpts}
+\cmd{curve\_through\_points}, aliases \code{crvpts}, \code{curvethroughpoints}. Select
+two or more point objects in the desired order and start the command: it
+immediately lays an interpolating curve through them (cubic, lower with fewer points).
+
+\subsection{Conic -- conic section}\label{sec:cmd-conic}
+\cmd{conic}. A conic arc from a start point to an end point, tangent to two
+given directions, exact as a rational quadratic curve.
+\begin{schritte}
+\item \code{Conic: start point}, \code{Conic: end point}.
+\item \code{Conic: apex (where the end tangents meet)} -- the intersection point of the two
+  end tangents.
+\item \code{Conic: rho (0 … 1; 0.5: parabola) or a point it passes through} -- $\rho$ determines
+  how far the curve reaches from the chord midpoint towards the apex: below 0.5 an ellipse, exactly
+  0.5 a parabola, above that a hyperbola. A point gives $\rho$ through its position between
+  the chord midpoint and the apex.
+\end{schritte}
+
+\subsection{Parabola -- parabola}\label{sec:cmd-parabola}
+\cmd{parabola}, alias \code{para}. A piece of parabola symmetric about the axis, in the
+construction plane, exact.
+\begin{schritte}
+\item \code{Parabola: vertex} -- the vertex.
+\item \code{Parabola: focus (or focal length)} -- the focus fixes the axis and focal length $f$
+  ($y = x^2/(4f)$); a number is the focal length, opening along the $v$ axis.
+\item \code{Parabola: end point (or half width)} -- the distance of the point from the axis is the
+  half width; the curve ends on its side.
+\end{schritte}
+A parabola and \gui{Revolve} about its axis produce a paraboloid mirror.
+
+\subsection{Hyperbola -- hyperbola}\label{sec:cmd-hyperbola}
+\cmd{hyperbola}, alias \code{hyp}. One branch of the hyperbola $x^2/a^2 - y^2/b^2 = 1$, symmetric about the
+axis, exact.
+\begin{schritte}
+\item \code{Hyperbola: centre}.
+\item \code{Hyperbola: vertex} -- the vertex of the branch: axis direction and semi-axis $a$.
+\item \code{Hyperbola: a point of the branch (farther from the centre than the vertex)} -- the
+  hyperbola passes through this point ($b$ follows from it) and extends symmetrically up to
+  its distance from the axis.
+\end{schritte}
+
+\subsection{Interpolated curve -- interpolating spline curve}\label{sec:cmd-spline}
+\cmd{spline}, aliases \code{sp}, \code{interpcrv}. A smooth free-form curve that passes exactly through all entered
+points (cubic interpolating; with only two or three points, degree 1 or 2 respectively).
+\begin{schritte}
+\item \code{Spline: first point}.
+\item \code{Spline: next point (Enter: done)} -- any number of further points.
+\item \keys{Enter} or \maus{right-click} creates the curve (from two points).
+\end{schritte}
+Splines are suitable for profiles of free-form surfaces and as rails for sweeps. Since the
+curve interpolates the points, it overshoots with unevenly distributed points; place
+points as evenly as possible.
+
+\subsection{Offset curve -- parallel curve}\label{sec:cmd-offset-curve}
+\cmd{offset\_curve}, alias \code{offset}. Creates for each selected curve a
+parallel curve at a fixed distance, in the construction plane.
+\begin{schritte}
+\item Select one or more curves and start the command.
+\item \code{Offset curve (distance 1): click the side (type a number to change the distance)}
+  -- first type the desired distance (positive number; default 1), then click
+  on the side on which the parallel curve is to be created. The preview already shows it
+  on the side of the cursor.
+\end{schritte}
+The originals are kept. The distance is measured perpendicular to the curve within the
+construction plane of the view in which you click -- so draw planar curves
+in the view in whose plane they lie.
+
+If the parallel curve cannot be formed, the status bar gives the reason, and the command
+waits for a new click or distance:
+\begin{itemize}
+\item \code{Offset curve: the distance must be positive (click the side)} -- you typed 0 or
+  a negative distance; you choose the side with the click.
+\item \code{Offset curve: the curve does not lie in the construction plane of this view –
+  click the side in a view parallel to the curve} -- click in the view in whose
+  plane the curve lies.
+\item \code{Offset curve: the curve has corners – Explode it and offset the pieces, or fillet
+  the corners first} -- break up curves with corners (polyline, rectangle, polygon) with
+  \gui{Explode} or round their corners beforehand with \gui{Fillet curves}.
+\item \code{Offset curve: distance <d> is larger than the radius of curvature on that side} --
+  on the inside of a bend, the distance must not exceed the radius of curvature;
+  choose a smaller distance or the other side.
+\end{itemize}
+
+\subsection{Fillet curves -- filleting curves}\label{sec:cmd-fillet-curve}
+\cmd{fillet\_curve}, alias \code{fillet}. Rounds off corners with a circular arc.
+\begin{schritte}
+\item Select \emph{one} or \emph{two} planar curves and start the command.
+\item \code{Fillet: radius (two curves: fillet between them; one curve: all its corners)} --
+  type the radius.
+\end{schritte}
+\begin{itemize}
+\item \textbf{Two curves} (such as two lines that meet or intersect): a
+  fillet arc is created, and both curves are shortened up to the arc.
+\item \textbf{One curve} (such as a polyline, a rectangle): \emph{all} corners of the curve
+  are filleted with the radius; the curve is replaced.
+\end{itemize}
+If the radius does not fit, the status bar gives the reason, and the command waits for a
+different radius (or \keys{Esc}):
+\begin{itemize}
+\item \code{Fillet: radius 5 too large for these curves} -- type a smaller radius.
+\item \code{Fillet: the radius must be positive}.
+\item \code{Fillet: the curves do not meet – extend them or pick two curves that cross}.
+\item \code{Fillet: the curves are tangent where they meet (nothing to round)}.
+\item \code{Fillet: the curve is not planar}.
+\item \code{Fillet: the curve has no corners} -- the one selected curve has no corner that
+  could be filleted.
+\end{itemize}
+
+% ============================================================================
+\subsection{Chamfer curves -- chamfering curves}\label{sec:cmd-chamfer}
+\cmd{chamfer}, aliases \code{cha}, \code{chamfercorners}. Like \gui{Fillet curves}, only with
+a straight chamfer instead of an arc.
+\begin{schritte}
+\item Select one or two curves and start the command.
+\item \code{Chamfer: distance from the corner (two curves: between them; one curve: all its
+  corners)} -- type the distance of the chamfer points from the corner.
+\end{schritte}
+With two curves (that meet or intersect), the chamfer line is created, and both curves
+are shortened up to it; with one curve (polyline, rectangle, polygon), every corner is
+chamfered. The curves need not be planar. \code{filletcorners} correspondingly starts
+\gui{Fillet curves}.
+
+\subsection{Blend curves -- transition curve}\label{sec:cmd-blend}
+\cmd{blend}, alias \code{blendcrv}. A smooth connection between the ends of two
+selected curves that continues both curves without a kink.
+\begin{schritte}
+\item Select two curves and start the command. The preview shows the
+  transition curve between the two ends closest to each other.
+\item \code{Blend (G2): click near the end of the first curve, or Enter: the closest ends (type 1
+  or 2: continuity)} -- \keys{Enter} connects the closest ends; a click chooses the end of the
+  first curve, a second click that of the second. A typed 1 makes the transition
+  tangent-continuous (G1, cubic), 2 (default) also curvature-continuous (G2, degree 5).
+\end{schritte}
+The originals are kept; join them with \gui{Join} if needed.
+
+\subsection{Tween curves -- intermediate curves}\label{sec:cmd-tween}
+\cmd{tween}, alias \code{tweencurves}. Curves that blend evenly from the first to the second
+selected curve.
+\begin{schritte}
+\item Select two curves and start the command.
+\item \code{Tween: number of curves (Enter: 1)} -- type the number or press
+  \keys{Enter} for one curve in the middle.
+\end{schritte}
+If the second curve runs the other way round from the first, it is reversed beforehand.
+
+\section{Curves from objects (group Curves from objects)}\label{sec:gruppe-derive}
+
+These commands derive curves from existing surfaces, bodies and curves. They work on the
+selection; you can also select faces of a body and edges individually as sub-objects
+(\keys{Ctrl+Shift}-click, Section~\ref{sec:teilobjekte}). The originals are kept.
+
+\subsection{Project curves, Pull curves -- mapping curves onto surfaces}\label{sec:cmd-project}
+\cmd{project} (alias \code{proj}) and \cmd{pull}. Select curves and the surfaces onto which they
+are to go, and start the command: each curve is immediately mapped onto each surface --
+\gui{Project} along the viewing direction of the active view (normal of its construction plane),
+\gui{Pull} perpendicular to the surface (nearest points). The new curve lies on the whole surface; it does not
+take the trim of a trimmed surface into account. If part of the curve does not hit the surface,
+no curve is created for this pair.
+
+\subsection{Section -- section}\label{sec:cmd-section}
+\cmd{section}. Select surfaces or bodies and click two points of a section line:
+the cut is made with the plane through this line, perpendicular to the view. A closed body
+gives closed section curves, a surface its section curves within its trim.
+
+\subsection{Contour -- contour lines}\label{sec:cmd-contour}
+\cmd{contour}. Parallel sections at a fixed spacing across the whole selection.
+\begin{schritte}
+\item \code{Contour: base point} -- a point through which one of the planes passes.
+\item \code{Contour: direction of the contour planes' normal} -- the direction in which the planes
+  follow one another.
+\item \code{Contour: spacing (number)} -- the spacing of the planes.
+\end{schritte}
+At most 1000 planes; if a plane lies exactly in a planar face of a body, its
+faces are cut individually.
+
+\subsection{Duplicate edge, Duplicate border -- edges and borders as curves}\label{sec:cmd-dupedge}
+\cmd{dupedge}: Select edges as sub-objects (\keys{Ctrl+Shift}-click) and start the
+command; each becomes an independent curve. \cmd{dupborder}: the boundary curves of the selected
+surfaces (the outer boundary and the holes, each joined into one curve) or the open
+edges of an open shell.
+
+\subsection{Extract isocurve, Extract wireframe -- isocurves}\label{sec:cmd-iso}
+\cmd{extract\_isocurve}, aliases \code{iso}, \code{extractisocurve}: Select surfaces and
+click points on them -- each click creates the isocurves through the point (preview at the
+cursor); a typed 1 only the one constant in the $u$ direction, 2 only the one in $v$, 3 both.
+\keys{Enter} ends. \cmd{extract\_wireframe} (alias \code{extractwireframe}) immediately creates the
+isocurves at all knot lines of the selected surfaces, including the boundaries. Both
+apply to the whole underlying surface, even for trimmed surfaces.
+
+\subsection{Offset curve on surface -- parallel curve on a surface}\label{sec:cmd-offset-on-surface}
+\cmd{offset\_on\_surface}, aliases \code{offsetcrvonsrf}, \code{offsetonsrf}. Select a
+curve and the surface on which it lies, and type the distance: the new curve keeps it
+\emph{on the surface} (geodesically), to the left of the curve as seen from the surface normal; a
+negative distance puts it on the other side.
+
+\subsection{Curve Boolean -- Boolean operations with curves}\label{sec:cmd-curve-boolean}
+\cmd{curve\_boolean}, aliases \code{crvboolean}, \code{curveboolean}. Select two or more
+closed curves that lie in the construction plane of the view, and type: 1
+union, 2 intersection, 3 difference (the one selected first minus the others). The boundaries of the
+result are created as new closed curves; the curve pieces remain exact.
+
+\subsection{Silhouette, Make2D, Outline -- view curves}\label{sec:cmd-silhouette}
+The three commands work on the selected surfaces, polysurfaces and bodies and see them
+as the active view shows them: parallel views along their viewing direction, perspective
+views from their eye point. They run immediately.
+\begin{description}
+\item[\cmd{silhouette}] The outline curves on the surfaces themselves: where the surface turns away from the
+  viewer (the normal is perpendicular to the line of sight). A sphere in the top view
+  yields its equator, a cylinder seen from the side two straight generating lines. A surface seen
+  exactly edge-on has no silhouette.
+\item[\cmd{make2d}] A 2D drawing: all edges and silhouettes, divided by visibility
+  and projected exactly into a plane perpendicular to the viewing direction. The drawing lies in the
+  XY plane of the world, oriented as the view shows it (right in the image is $+x$, up
+  $+y$); for parallel views projected from the world origin, for perspective ones onto the plane
+  through the target point of the view. Hidden lines are drawn in grey (name \code{Make2D
+  hidden}), visible ones in the layer colour. Duplicate lines are dropped (the visible one wins),
+  as are smooth edges such as the seam of a cylinder.
+\item[\cmd{outline}] The contour of the selection as seen from the view: the boundary of the
+  union of its projections as closed curves (outer contours and holes), in the plane
+  perpendicular to the viewing direction through the origin of the construction plane -- in the standard views,
+  therefore, in the construction plane. For perspective views, the plane passes through the
+  target point.
+\end{description}
+
+\section{Editing surfaces (group Edit surfaces)}\label{sec:gruppe-surface-edit}
+
+Trim, Split, Join and Explode (group \gui{Edit}), Offset surface and Cap planar holes (group
+\gui{Surfaces}) also work on surfaces. In addition there are:
+\begin{description}
+\item[\cmd{untrim}] A click near a hole of a selected trimmed surface removes this
+  hole; \keys{Enter} removes every trim -- the whole underlying surface returns.
+\item[\cmd{extractsrf}] (Extract surface): Select faces of a body as sub-objects
+  (\keys{Ctrl+Shift}-click); they become surfaces of their own, the body keeps the rest (and is then
+  open).
+\item[\cmd{shrinktrimmedsrf}] (aliases \code{shrink}, \code{shrinksrf}): shrinks the
+  underlying surface of trimmed surfaces to the parameter rectangle around their trim; the
+  visible surface stays the same. Useful before Untrim, Extend or Rebuild.
+\item[\cmd{extendsrf}] (Extend surface): click near an edge of an untrimmed surface, then
+  the length -- the surface is continued naturally at this edge.
+\item[\cmd{rebuildsrf}] (Rebuild surface): control points in $u$, then in $v$ (\keys{Enter}: as
+  in $u$), degree 3, uniform knots; the status bar gives the largest deviation.
+  \cmd{rebuilduv}: only one direction (1: $u$, 2: $v$), then the number. A trim is kept.
+\item[\cmd{changedegreesrf}] (Change surface degree): degree in $u$, then in $v$ (\keys{Enter}:
+  the same); raising is exact, lowering approximates within 0.1\,\% of the surface size.
+\item[\cmd{slab}] A wall along selected planar curves: wall thickness, then a click on the
+  side of the wall, then the height along the normal of the construction plane. An open curve gives
+  a straight wall with end faces, a closed one a ring.
+\item[\cmd{thicken}] Gives selected surfaces (or open bodies) a wall thickness along their
+  normal (negative: to the other side) -- a body.
+\item[\cmd{makehollow}] (alias \code{hollow}): a closed body is given an inner
+  cavity with the typed wall thickness.
+\end{description}
+Thicken and Make hollow need surfaces that merge smoothly into one another (the offsets must
+meet); at sharp edges -- such as on a cuboid -- they report an error.
+
+\section{Editing curves (group Edit curves)}\label{sec:gruppe-curve-edit}
+
+These commands change the selected curves in place (one undo step) or
+derive points from them. Trim, Split, Join and Explode are in the group \gui{Edit}
+(Section~\ref{sec:gruppe-edit}).
+
+\subsection{Extend curve -- extending a curve}\label{sec:cmd-extend}
+\cmd{extend}, alias \code{extendcrv}. \code{Extend: click near the end to extend}, then
+\code{Extend: length (number or a point)}: the curve is continued naturally at this end by the length (or the
+distance of the point from the end) -- an arc remains a circular arc, a
+straight line a straight line.
+
+\subsection{Divide, Divide by length -- points on curves}\label{sec:cmd-divide}
+\cmd{divide}: points that divide the selected curves into the typed number of pieces of equal length
+(for closed curves without a duplicate start point). \cmd{divide\_length} (aliases
+\code{divlen}, \code{dividebylength}): points at the typed spacing along the curve from the start
+onwards.
+
+\subsection{Rebuild curve, Change degree}\label{sec:cmd-rebuild}
+\cmd{rebuild}: the curve is rebuilt with the typed number of control points and then the degree
+(\keys{Enter}: 3), with uniform knots; the status bar gives the largest
+deviation. \cmd{change\_degree} (alias \code{changedegree}): a higher degree does not change the shape;
+a lower one is approximated within 0.1\,\% of the curve size, otherwise the curve is rebuilt with
+the same number of control points.
+
+\subsection{Flip direction, Close curve, Curve seam}\label{sec:cmd-flip}
+\cmd{flip} (alias \code{dir}) reverses the direction of the selected curves and the normals of
+selected surfaces. \cmd{close} (alias \code{closecrv}) closes open curves: if the
+ends lie close together (at most 1\,\% of the length), the end is pulled onto the start, otherwise
+a straight piece is added. \cmd{seam} (alias \code{crvseam}) moves the start and end of a
+closed curve to the clicked point.
+
+\subsection{Insert knot, Remove knot -- knots}\label{sec:cmd-knots}
+\cmd{insert\_knot} (alias \code{insertknot}): each click on the selected curve inserts
+a knot there -- the shape stays, the curve gains one control point.
+\cmd{remove\_knot} (alias \code{removeknot}): each click removes the inner knot whose
+curve point lies closest; this changes the shape. \keys{Enter} ends both.
+
+\subsection{Smooth curve, Fair curve -- smoothing}\label{sec:cmd-smooth}
+\cmd{smooth}: one smoothing step -- each inner control point moves by the typed factor
+(0 to 1, \keys{Enter}: 0.5) towards the mean of its neighbours; the ends stay. Applying it several times
+smooths more strongly. \cmd{fair}: smooths step by step as long as the curve stays within the typed
+tolerance of the original one -- waves disappear, the shape stays.
+
+\subsection{Match curve -- matching a curve}\label{sec:cmd-match}
+\cmd{match}, alias \code{matchcrv}. First select the curve that is to change, then the one
+it is to connect to. You type the continuity: 0 -- the nearest end moves onto the
+end of the second curve, 1 -- in addition the same tangent direction, 2 (\keys{Enter}) -- also the same
+curvature. Only the last control points at the matched end are changed (if needed,
+knots are inserted or the degree raised); the other end stays. Rebuild rational curves beforehand
+with \gui{Rebuild curve}.
+
+\subsection{Simplify curve -- simplifying a curve}\label{sec:cmd-simplify}
+\cmd{simplify}, alias \code{simplifycrv}. Sections of the selected curves that are straight or
+circular (to within a millionth of the curve size) are replaced by exact lines and
+circular arcs; adjacent sections on the same straight line or the same circle are
+merged. The shape stays.
+
+\subsection{Arc blend -- transition from two arcs}\label{sec:cmd-arc-blend}
+\cmd{arc\_blend}, aliases \code{arcblend}, \code{arctoblend}. Between the ends of two
+selected curves that are closest to each other, a transition of two circular arcs (biarc) is created that connects
+tangentially to both curves. Unlike \gui{Blend curves}, it consists only of arcs --
+useful where manufacturing or metrology requires circular arcs.
+
+\subsection{Editing control points}\label{sec:kontrollpunkte}\index{Control point}\index{Grip}
+
+The shape of a NURBS curve is determined by its control points. This is how you edit them directly:
+\begin{schritte}
+\item Select curves or surfaces and start \cmd{points\_on} (aliases \code{pon},
+  \code{pointson}, \code{surfaceeditpt}): the control points appear as small squares
+  (\emph{grips}), connected by the grey control polygon -- for a surface, the control net.
+  The setting is saved with the document. Dragging and Move, Rotate, Scale act on
+  surface points as on curve points; a trim is kept (it lies in parameter space). The
+  remaining steps below (Select points, Weight, Insert control point) apply only to curves.
+\item Click a grip to select it (yellow); \keys{Shift}-click adds more,
+  \keys{Ctrl}-click removes one. A selection rectangle selects all grips in it. Grips take
+  precedence over the curve and also lie above surfaces. \cmd{select\_points} (aliases
+  \code{selpoints}, \code{cvselection}) selects all grips of the selected curves or of all
+  curves with points switched on.
+\item \emph{Dragging}: press the left mouse button on a grip and drag -- all
+  selected grips (if the grabbed one is not selected, only it) move along, in the plane through the
+  grip perpendicular to the viewing direction; on release, this is one undo step. For exact
+  positions, use \gui{Move} with object snap or typed coordinates.
+\item Move the selected grips with \gui{Move}, \gui{Rotate} or \gui{Scale}: only they
+  move, the curve follows (preview with new control polygon). If the curve itself is selected as a
+  whole, it moves as a whole. \gui{Copy}, \gui{Mirror} and the arrays work only
+  with whole objects.
+\item \cmd{weight}: type a weight for the selected grips. Above 1 the point attracts the
+  curve more strongly, below 1 more weakly; the curve becomes rational (exact conic sections have such
+  weights). 1 everywhere makes it polynomial again.
+\item \cmd{insert\_control\_point} (aliases \code{insertcp}, \code{insertcontrolpoint}): each click
+  near the control polygon of the selected curve inserts a control point there (a knot
+  on this segment, the new point at the click position) -- the shape changes slightly in doing so.
+  \gui{Insert knot}, by contrast, inserts points without changing the shape.
+\item \cmd{points\_off} (aliases \code{poff}, \code{pointsoff}) hides the points of the
+  selected curves -- without a selection, those of all curves.
+\end{schritte}
+The properties panel shows the position and weight of a selected grip. Every
+change is an undo step.
+
+\section{Surfaces (group Surfaces)}\label{sec:gruppe-surfaces}
+\index{Surface}
+
+Except for Plane, all commands of this group create surfaces from existing curves or surfaces
+that you select beforehand. The result is \emph{open surfaces}, not solids; with
+\gui{Cap planar holes} and \gui{Join} you turn them into closed bodies
+(Section~\ref{sec:cmd-cap}). The input curves are kept in each case.
+
+\subsection{Plane -- planar rectangular surface}\label{sec:cmd-plane}
+\cmd{plane}. A rectangular planar surface in the construction plane, with its edges parallel to
+the plane's axes.
+\begin{schritte}
+\item \code{Plane: first corner}.
+\item \code{Plane: opposite corner}.
+\end{schritte}
+Operation corresponds to Rectangle, except that a surface is created instead of a boundary curve. Planar
+surfaces are useful as screens, detector surfaces or cutting tools for Split and Trim.
+
+\subsection{Extrude -- extrusion}\label{sec:cmd-extrude}
+\cmd{extrude}, alias \code{ext}. Pulls each selected curve out in a straight line into a surface.
+\begin{schritte}
+\item Select one or more curves and start the command.
+\item \code{Extrude: distance along the construction-plane normal, or start of the direction}
+  -- type a distance, \emph{or} set the start point of a direction.
+\item If you set a point: \code{Extrude: end of the direction} -- the
+  end point. The vector from the first to the second point is the direction and length of the extrusion. Instead
+  of the end point you can also type a length; it then acts in the direction of the cursor.
+\end{schritte}
+A \emph{typed} distance acts along the normal $n$ of the construction plane of the
+view in which you are working -- the active view at the start of the command, afterwards the view
+over which the mouse was last (Section~\ref{sec:mod-konstruktionsebene}):
+
+\begin{referenz}{lX}
+\toprule
+View & Direction of a positive distance \\
+\midrule\endhead
+Top, Perspective & $+z$ \\
+Front & $-y$ (towards the viewer) \\
+Left & $-x$ (towards the viewer) \\
+\bottomrule
+\end{referenz}
+
+A negative distance extrudes in the opposite direction. The distance 0 is rejected with
+\code{Extrude: the distance must not be 0}. For any other direction, enter
+two points, for instance \code{0,0,0} and \code{0,5,10} for an oblique extrusion.
+A closed curve (circle, rectangle, polygon, closed polyline) gives an open
+lateral surface; with \gui{Cap planar holes} it becomes a solid.
+
+\subsection{Revolve -- surface of revolution}\label{sec:cmd-revolve}
+\cmd{revolve}, alias \code{rev}. Rotates each selected curve about an axis. This is the
+most important command for rotationally symmetric optics: lens and mirror surfaces, mounts,
+reflectors.
+\begin{schritte}
+\item Select the profile (one or more curves) and start the command.
+\item \code{Revolve: start of the axis} -- first point of the axis of rotation.
+\item \code{Revolve: end of the axis} -- second point of the axis of rotation. The preview shows the
+  profile in \SI{90}{\degree} steps about the axis.
+\item \code{Revolve: angle in degrees (Enter: 360)} -- type an angle (not 0,
+  at most \SI{360}{\degree} in magnitude) or press \keys{Enter} for a full revolution.
+\end{schritte}
+If the axis end coincides with the axis start, the status bar reports \code{Revolve: the end of the
+axis must differ from its start}; an angle outside the range gives \code{Revolve: the
+angle must be between -360 and 360 degrees and not 0}, a further point instead of the angle
+\code{Revolve: type the angle in degrees, or Enter for 360}. In each case the command waits for a
+suitable input.
+Positive angles rotate anticlockwise about the axis direction (from the start to the end point,
+right-hand rule), negative angles in the other direction. For the optical axis $z$, choose
+e.g.\ \code{0,0,0} and \code{0,0,1} as axis points. Each profile curve gives a surface of its own;
+join the profile curves beforehand with \gui{Join} if you want a single surface.
+
+\subsection{Loft -- surface through sections}\label{sec:cmd-loft}
+\cmd{loft}. A smooth surface through two or more section curves.
+\begin{schritte}
+\item Select the sections \emph{in the desired order} (click,
+  \keys{Shift}+click, \ldots).
+\item Start \gui{Loft}. The surface is created immediately.
+\end{schritte}
+The sections should be oriented alike (all running in the same sense of rotation or in the same
+direction), otherwise the surface twists. With fewer than two curves,
+\code{Loft: select two or more section curves (in order)} appears.
+
+\subsection{Sweep 1 rail -- profile along one rail}\label{sec:cmd-sweep1}
+\cmd{sweep1}. Guides a profile along a rail.
+\begin{schritte}
+\item Select exactly two curves: first the \emph{profile}, then the \emph{rail}.
+\item Start \gui{Sweep 1 rail}. The surface is created immediately.
+\end{schritte}
+With the wrong number: \code{Sweep 1 rail: select the profile, then the rail}. Place the
+profile at the start of the rail, for instance a circle perpendicular to the helix for a spring.
+
+\subsection{Sweep 2 rails -- profile along two rails}\label{sec:cmd-sweep2}
+\cmd{sweep2}. Guides a profile along two rails that also control the width.
+\begin{schritte}
+\item Select exactly three curves: first the \emph{profile}, then \emph{rail 1}, then
+  \emph{rail 2}.
+\item Start \gui{Sweep 2 rails}.
+\end{schritte}
+The profile should touch the two rails at their starts.
+
+\subsection{Coons patch -- surface from four boundary curves}\label{sec:cmd-coons}
+\cmd{coons}. A surface bounded exactly by four boundary curves.
+\begin{schritte}
+\item Select exactly four curves that form a closed quadrilateral: two
+  opposite ones, then the other two.
+\item Start \gui{Coons patch}.
+\end{schritte}
+The direction of the individual curves is adjusted automatically. The corners must meet
+(snap to the end points with \gui{End} when drawing).
+
+\subsection{Gordon surface -- surface from a curve network}\label{sec:cmd-gordon}
+\cmd{gordon}, alias \code{network}. A surface through a network of crossing curves
+(at least $2 \times 2$).
+\begin{schritte}
+\item Select all curves of the network, in any order (at least four).
+\item Start \gui{Gordon surface}.
+\end{schritte}
+The program sorts the curves itself into two families: the curves that intersect the curve selected
+first form one family, the rest the other. Every curve of one family must
+intersect every curve of the other. If the curves do not form a network,
+\code{Gordon surface: the curves do not form a network} appears.
+
+\subsection{Offset surface -- parallel surface}\label{sec:cmd-offset-surface}
+\cmd{offset\_surface}, alias \code{offsetsrf}. Creates for each selected surface a
+parallel surface at a fixed distance along the surface normal.
+\begin{schritte}
+\item Select one or more \emph{untrimmed} surfaces and start the
+  command.
+\item \code{Offset surface: distance along the normal (negative: other side)} -- type the
+  distance; a negative sign puts the parallel surface on the other side.
+\end{schritte}
+\begin{hinweis}
+\enquote{Untrimmed} surfaces are those created directly by Plane, Extrude, Revolve, Loft, Sweep,
+Coons, Gordon or Offset. Faces of a solid (Box, Sphere, result
+of a Boolean operation or of Join/Cap) and trimmed surfaces are not
+accepted; then \code{Offset surface: select (untrimmed) surfaces} appears.
+\end{hinweis}
+
+\subsection{Fillet surfaces -- filleting surfaces}\label{sec:cmd-fillet-surface}
+\cmd{fillet\_surface}, alias \code{filletsrf}. Creates a fillet surface (rolling-ball fillet)
+between two surfaces.
+\begin{schritte}
+\item Select exactly two untrimmed surfaces and start the command.
+\item \code{Fillet surfaces: radius} -- type the radius.
+\end{schritte}
+The program determines by itself on which side of the surfaces the fillet lies (it tries the
+possible sides). The input surfaces are not trimmed; do that with Trim if
+needed.
+
+\subsection{Chamfer surfaces -- chamfer between surfaces}\label{sec:cmd-chamfer-surface}
+\cmd{chamfer\_surface}, alias \code{chamfersrf}. Creates the ruled surface between two curves
+that lie on two surfaces at the given distances from their intersection curve.
+\begin{schritte}
+\item Select exactly two untrimmed, intersecting surfaces and start the
+  command.
+\item \code{Chamfer surfaces: distance on the first surface} -- type the distance on the
+  surface selected first.
+\item \code{Chamfer surfaces: distance on the second surface (Enter: the same)} -- type the
+  second distance or press \keys{Enter} for an equal-leg chamfer.
+\end{schritte}
+The distances are measured on the surfaces (along geodesic lines perpendicular to the
+intersection curve), not as a straight segment. As with Fillet surfaces, the program chooses the side
+itself; the input surfaces remain untrimmed.
+
+\subsection{Further surfaces from points and curves}\label{sec:cmd-surfaces-more}
+\begin{description}
+\item[\cmd{srfpt}] (Surface from points): click three or four corner points -- after three,
+  \keys{Enter} for a triangle. A bilinear surface, also twisted.
+\item[\cmd{edgesrf}] (Edge surface): two, three or four selected boundary curves in any
+  order and direction -- two give a ruled surface, three a triangular patch, four a
+  Coons patch (the curves must form a closed loop).
+\item[\cmd{planarsrf}] (Planar surface): planar surfaces from selected closed curves in one
+  plane; a curve inside another becomes a hole.
+\item[\cmd{patch}] A smooth surface fitted to selected curves and points; you type
+  the smoothing (\keys{Enter}: 0.001; 0.1 to 1 for noisy measurement data). The status bar gives
+  the largest distance from the input.
+\item[\cmd{srfptgrid}] (aliases \code{frompointgrid}, \code{pointgrid}): selected points, row
+  by row in selection order; you type the number of points per row. The surface passes through
+  all points.
+\item[\cmd{railrevolve}] Select profile and rail, then two points of the axis: the profile
+  rotates about the axis, its outer end follows the rail (e.g.\ a reflector with an
+  oval rim).
+\item[\cmd{extrude\_along}] (aliases \code{extrudecrvalongcrv}, \code{extrudealong}): select profile and
+  path -- the profile is translated along the path without rotation (exact).
+\item[\cmd{extrude\_to\_point}] (aliases \code{extrudecrvtopoint}, \code{extrudetopoint}): the
+  selected curves to a clicked point (a cone over the curve, exact).
+\item[\cmd{extrude\_tapered}] (aliases \code{extrudecrvtapered}, \code{extrudetapered}): planar
+  curves along the normal of the construction plane with a draft angle (degrees, \keys{Enter}: 5;
+  positive: the cross-section grows), then the height.
+\item[\cmd{extrudesrf}] (Extrude surface): the selected surfaces are moved by a distance along the
+  normal of the construction plane (or from point to point) and closed with side walls into
+  a body.
+\item[\cmd{pipe}] Solid pipes along the selected curves: start radius, then end radius
+  (\keys{Enter}: the same).
+\item[\cmd{drape}] A surface that lays itself from above (along the normal of the construction plane)
+  over the selected surfaces and bodies: click two corners of a rectangle (typing a
+  number beforehand changes the grid, default $20 \times 20$ rays). Each ray takes the
+  highest surface; rays that hit nothing lie at the lowest height hit.
+\item[\cmd{heightfield}] A surface from the grey values of an image: the command asks for the
+  image file (PNG, JPEG, BMP, TIFF, PGM), then for two corners and the height for white -- black
+  lies in the plane. The image is sampled with at most $64 \times 64$ points and approximated
+  smoothly.
+\item[\cmd{devloft}] (Developable loft): a developable ruled surface between two selected
+  curves -- the rulings connect points whose tangents lie in one plane, so that
+  the surface can be unrolled into the plane without stretching (sheet metal, paper). Not every pair of curves
+  has such a surface; where no matching counterpart exists, the connection is made evenly.
+\end{description}
+The aliases \code{extrudecrv} (Extrude), \code{birail} (Sweep 2 rails) and \code{networksrf}
+(Gordon surface) start the existing commands.
+
+\subsection{Transitions between surfaces}\label{sec:cmd-blends}
+\begin{description}
+\item[\cmd{blendsrf}] (Blend surface): select two surfaces, then click near the edge of the first and
+  of the second (the preview shows the edge the click takes). A new surface
+  connects the two edges and continues both surfaces: G0 (position only), G1 (tangent plane)
+  or G2 (curvature too; default) -- type the number before the first click.
+\item[\cmd{matchsrf}] (Match surface): like Blend, but the \emph{first} surface is changed at the
+  clicked edge so that it connects to the edge of the second; its opposite
+  edge stays.
+\item[\cmd{mergesrf}] (Merge surfaces): two untrimmed surfaces with a whole common
+  edge become one surface; the two originals disappear.
+\item[\cmd{connectsrf}] (Connect surfaces): two untrimmed surfaces are extended at the edges facing
+  each other until they meet, and trimmed at their intersection curve.
+\item[\cmd{tweensrf}] (Tween surfaces): intermediate surfaces between two surfaces (type the number,
+  \keys{Enter}: one); surfaces of the same structure exactly, others after rebuilding onto a common
+  net.
+\end{description}
+Fillet surfaces (fillet between two surfaces) is described in Section~\ref{sec:cmd-fillet-surface}. Chamfer
+surfaces (a chamfer between two surfaces) is described in Section~\ref{sec:cmd-chamfer-surface}.
+
+\subsection{Cap planar holes -- closing planar openings}\label{sec:cmd-cap}
+\cmd{cap}. Closes all planar open boundaries of the selected surfaces with trimmed
+planar caps and sews everything together into \emph{one} body. Typical use: an extruded
+closed curve becomes a solid this way.
+\begin{schritte}
+\item Select the surface(s) and start \gui{Cap planar holes} (group Surfaces).
+\end{schritte}
+The result replaces the object selected first (name, layer and colour are kept); the other
+selected objects are absorbed into it. The status bar reports
+\code{Capped: closed solid, volume ...} if a closed body has been created, otherwise
+\code{Capped (still open)}. If there is no planar open boundary,
+\code{Cap planar holes: no planar open loop to cap} appears.
+
+% ============================================================================
+\section{Solids (group Solids)}\label{sec:gruppe-solids}
+\index{Solid}
+
+The primitives are created as closed shells (B-rep shells) with exact surfaces.
+Box, Cylinder, Cone and Torus refer to the construction plane of the view in which you
+set the first point; the height counts positive along the normal $n$
+(Section~\ref{sec:mod-konstruktionsebene}); negative heights build the body on the other side.
+
+\subsection{Box -- cuboid}\label{sec:cmd-box}
+\cmd{box}, alias \code{b}.
+\begin{schritte}
+\item \code{Box: first corner of the base}.
+\item \code{Box: opposite corner of the base} -- the base is a rectangle in the
+  construction plane; it must have an extent in both directions.
+\item \code{Box: height (point or number)} -- type the height (sign = direction) or
+  click a point; then its distance from the base along the normal counts.
+\end{schritte}
+The edges of the cuboid lie parallel to the world axes.
+
+\subsection{Sphere -- sphere}\label{sec:cmd-sphere}
+\cmd{sphere}, alias \code{sph}.
+\begin{schritte}
+\item \code{Sphere: centre}.
+\item \code{Sphere: radius (point or number)} -- type the radius or set a point on the sphere
+  (distance in space).
+\end{schritte}
+
+\subsection{Cylinder -- cylinder}\label{sec:cmd-cylinder}
+\cmd{cylinder}, alias \code{cyl}. A circular cylinder whose axis is perpendicular to the
+construction plane.
+\begin{schritte}
+\item \code{Cylinder: centre of the base} -- centre of the base.
+\item \code{Cylinder: radius (point or number)}.
+\item \code{Cylinder: height (point or number)} -- signed.
+\end{schritte}
+
+\subsection{Cone -- cone}\label{sec:cmd-cone}
+\cmd{cone}. A pointed circular cone; input as for Cylinder:
+\code{Cone: centre of the base}, \code{Cone: radius (point or number)},
+\code{Cone: height (point or number)}. The apex lies on the axis at the given height.
+
+\subsection{Ellipsoid, Paraboloid}\label{sec:cmd-ellipsoid}
+\cmd{ellipsoid}: centre, end of the first axis, then the second and the third semi-axis
+(point or number; the third along the normal of the construction plane) -- an exact
+ellipsoid as a body. \cmd{paraboloid}: vertex, focus, then the rim radius -- an exact
+paraboloid shell (open; close it with \gui{Cap planar holes} if needed).
+
+\subsection{Filleting and chamfering edges of bodies}\label{sec:cmd-edge-blends}
+Select edges of \emph{one} body as sub-objects (\keys{Ctrl+Shift}-click,
+Section~\ref{sec:teilobjekte}) and start:
+\begin{description}
+\item[\cmd{filletedge}] (alias \code{blendedge}): a rolling-ball fillet with the typed
+  radius. Edges in a chain are filleted together; corners formed by three filleted edges are closed with
+  a spherical triangle.
+\item[\cmd{chamferedge}] (alias \code{bevel}): a chamfer at the typed distance from the edge on
+  both faces.
+\item[\cmd{variableblend}] (alias \code{variablefilletedge}): a fillet with a variable
+  radius -- click points on the edges and type its radius after each one;
+  \keys{Enter} executes. Between the points, the radius changes smoothly.
+\end{description}
+\cmd{merge} (aliases \code{mergefaces}, \code{mergeallfaces}) merges the faces of the selected
+bodies that continue one another (e.g.\ two faces of the same plane after a
+Boolean operation).
+
+\subsection{Boolean split, Shell}\label{sec:cmd-boolean-split}
+\cmd{booleansplit} (alias \code{bs}): first select the body to be split, then
+the cutting bodies -- the part outside and the part inside the cutting bodies are created;
+the cutting bodies remain. \cmd{shell}: select the faces of a closed body that are to be
+open (\keys{Ctrl+Shift}-click), and type the wall thickness -- the body becomes a
+shell that is open at these faces. The remaining faces must merge smoothly into one another
+(as with \gui{Make hollow}).
+
+\subsection{Shrink wrap -- closed hull as a mesh}\label{sec:cmd-shrinkwrap}
+\cmd{shrinkwrap} lays a closed triangle hull around the selected surfaces, polysurfaces and
+bodies -- even if they overlap, leave gaps or are open (for instance for 3D printing
+or as a template for meshing).
+\begin{schritte}
+\item Select the objects and start the command.
+\item \code{Shrink wrap: resolution} -- the cell size of the grid on which the hull is created;
+  it is roughly the edge length of the triangles and the accuracy. \keys{Enter}: one hundredth of the
+  object size. Gaps and openings narrower than about 1.5 cells are closed, finer
+  details smoothed.
+\item \code{Shrink wrap: offset from the objects} -- the distance of the hull from the objects.
+  \keys{Enter}: 0 for closed bodies; open surfaces need at least 0.75 cells, which
+  is then the suggestion.
+\end{schritte}
+The result is a \emph{mesh} object (type \gui{Mesh}): it can be clicked, moved,
+rotated, mirrored, hidden, deleted and put on layers, and it is saved with the model; the
+properties show vertices, triangles, area, volume and the worst triangle quality.
+\gui{Export STL} writes it, STEP does not (a mesh is not exact geometry). The
+input objects are kept. Very fine resolutions need a lot of memory; above about
+ten million grid points, the command aborts with a message.
+
+\subsection{Torus -- ring}\label{sec:cmd-torus}
+\cmd{torus}, alias \code{tor}. A torus whose mid-plane lies in the construction plane.
+\begin{schritte}
+\item \code{Torus: centre}.
+\item \code{Torus: major radius (point or number)} -- radius of the centre circle.
+\item \code{Torus: tube radius (point or number)} -- radius of the tube cross-section. A point
+  determines it as the distance from the centre circle. It must be smaller than the major radius.
+\end{schritte}
+
+\subsection{Boolean operations}\label{sec:boolesche}
+\index{Boolean operation}
+
+The three Boolean operations combine closed solids into a new body.
+They work immediately on the selection, without further input.
+
+\begin{referenz}{lllX}
+\toprule
+Tool & Name & Alias & Result \\
+\midrule\endhead
+\gui{Boolean union} & \cmd{union} & \code{bu} & Union of all selected bodies. \\
+\gui{Boolean difference} & \cmd{difference} & \code{bd} & The body selected \emph{first}
+  minus all other selected bodies. \\
+\gui{Boolean intersection} & \cmd{intersection} & \code{bi} & The region that lies in
+  \emph{all} selected bodies. \\
+\bottomrule
+\end{referenz}
+
+\begin{schritte}
+\item Select at least two solids. For the difference, first the body from which
+  material is cut out, then the tool bodies with \keys{Shift}+click.
+\item Start the operation. The result replaces the input bodies.
+\end{schritte}
+
+The new body takes over the name, layer and colour of the body selected first; the
+input bodies are removed. With \keys{Ctrl+Z} you get them back. With more than two
+bodies, union and intersection are formed successively over all bodies.
+
+Possible messages:
+\begin{itemize}
+\item \code{Select at least two solids} or \code{Select the solid to cut first, then the
+  solids to subtract} -- fewer than two bodies are selected (curves and surfaces do not
+  count).
+\item \code{Boolean ... failed: Booleans need closed solids} -- one of the bodies is an
+  open shell, for instance after Join of surfaces that do not form a closed body. Individual
+  surfaces such as an extrusion without caps do not count as bodies at all; close them beforehand
+  with Cap.
+\item \code{Boolean ... failed: the result is empty} -- the bodies do not overlap (for
+  intersection) or the tool body completely encloses the base body (for difference).
+\end{itemize}
+
+\begin{tipp}
+For differences, avoid faces that lie exactly on top of each other: let a
+bore cylinder protrude a little beyond the base body instead of letting it end exactly
+flush (example in Section~\ref{sec:bsp-platte}).
+\end{tipp}
+
+% ============================================================================
+\section{Deforming (group Deform)}\label{sec:gruppe-deform}
+
+The deformations act on the selected objects of any kind -- points, curves, surfaces,
+bodies. Shear and stretch are affine and exact (a sheared cuboid keeps its volume);
+the others bend the geometry: for this, curves are densely sampled and re-interpolated, surfaces
+finely subdivided, before their control points are mapped -- the deviation from the exact
+deformation remains small but is not zero.
+\begin{description}
+\item[\cmd{bend}] Start and end of the bending axis, a point on the side towards which to bend,
+  then the angle in degrees: the axis becomes a circular arc of this angle; whatever lies beyond its end
+  continues straight.
+\item[\cmd{twist}] Axis (two points), then the twist angle at the axis end -- from start to end
+  the rotation grows evenly.
+\item[\cmd{taper}] Axis, then the scale at the axis end (1 at the start): the distance from the axis
+  grows or shrinks evenly.
+\item[\cmd{shear}] Base point, a point for the shear direction (in the construction plane), then
+  the angle.
+\item[\cmd{stretch}] Start and end of an axis, then the new end (or a factor): stretching
+  only along the axis.
+\item[\cmd{maelstrom}] Centre, radius, angle: a vortex -- rotated by the full angle at the centre,
+  decreasing outwards to zero at the radius.
+\item[\cmd{flow}] (Flow along curve, alias \code{flowalongcrv}): first select a
+  base curve, then a target curve, then the objects. The position along the base curve (relative to
+  its length) is transferred to the target curve, the distance across it stays; along the curve,
+  stretching is in the ratio of the lengths.
+\item[\cmd{flowalongsrf}] Likewise with a base surface and a target surface: $(u, v)$ relative to the
+  parameter range and the height along the normal are transferred.
+\item[\cmd{cageedit}] (alias \code{cage}): number of cage points per direction (2--6,
+  \keys{Enter}: 4). A cage aligned with the construction plane is created around the selection;
+  its points are snap points. Click a cage point, then its new location -- as often as you like;
+  the preview shows the deformed objects; \keys{Enter} applies the deformation (a
+  Bézier volume, trilinear with 2 points). The cage is not a permanent object.
+\item[\cmd{splop}] First select the target surface, then the objects; click a base point
+  and a point on the surface. The objects are laid onto the surface there: the directions of the
+  construction plane follow the $u$ direction and the normal of the surface; distances along the
+  surface are approximately preserved.
+\end{description}
+
+\subsection{Unrolling: Unroll surface, Smash, Squish}\label{sec:cmd-unroll}
+\cmd{unrollsrf} (alias \code{unroll}) unrolls the selected surfaces into the construction plane
+-- exactly for developable surfaces (cylinder, cone, Developable loft); a trim is kept. The
+status bar gives the largest stretch; above 1\,\% the surface is not developable.
+\cmd{smash} likewise unrolls, without a warning; \cmd{squish} distributes the stretch more evenly for non-developable surfaces
+(springs along the grid edges).
+
+\section{Transforming (group Transform)}\label{sec:gruppe-transform}
+\index{Transformation}
+
+All commands of this group act on the selected objects -- curves, surfaces, bodies,
+points (Section~\ref{sec:auswahlbefehle}). The transformations are exact: NURBS do not change
+their shape under these mappings. During input, the preview shows the
+transformed objects as a wireframe. Move, Rotate and Scale change the objects themselves;
+Copy, Mirror and the arrays create copies that take over the name, layer and colour of the original.
+
+\subsection{Move -- moving}\label{sec:cmd-move}
+\cmd{move}, alias \code{m}.
+\begin{schritte}
+\item \code{Move: point to move from} -- reference point, e.g.\ a snapped corner.
+\item \code{Move: point to move to} -- target point. The objects are moved by the vector between
+  the two points.
+\end{schritte}
+For a move by a known vector, type \code{@dx,dy,dz} as the second point;
+for a move by a length in the cursor direction, type only the length.
+
+\subsection{Copy -- copying}\label{sec:cmd-copy}
+\cmd{copy}, aliases \code{co}, \code{cp}. Like Move, but the originals are kept, and you can
+place several copies one after another.
+\begin{schritte}
+\item \code{Copy: point to move from}.
+\item \code{Copy: point to copy to (Enter: done)} -- each point places a copy, each
+  relative to the first point. Finish with \keys{Enter}.
+\end{schritte}
+
+\subsection{Rotate -- rotating}\label{sec:cmd-rotate}
+\cmd{rotate}, alias \code{ro}. Rotates about an axis through a point, parallel to the normal of the
+construction plane (in Top, therefore, about a $z$-parallel axis).
+\begin{schritte}
+\item \code{Rotate: centre (axis: normal of the construction plane)} -- centre of rotation.
+\item \code{Rotate: angle in degrees or first reference point} -- type the angle (in
+  degrees, positive anticlockwise as seen looking along the normal, that is, as it appears in the view)
+  \emph{or} set a first reference point.
+\item Only after a reference point: \code{Rotate: second reference point} -- the objects are
+  rotated by the angle between the directions centre--reference point~1 and centre--reference point~2.
+  This is how you align an object with existing geometry.
+\end{schritte}
+To use a different axis direction, work in the appropriate view: in Front about
+a $y$-parallel axis, in Left about an $x$-parallel axis.
+
+\subsection{Scale -- scaling}\label{sec:cmd-scale}
+\cmd{scale}, alias \code{sc}. Uniform scaling in all three directions about a
+base point.
+\begin{schritte}
+\item \code{Scale: base point} -- the point that stays fixed.
+\item \code{Scale: factor or first reference point} -- type the factor (greater than 0;
+  \code{2} doubles, \code{0.5} halves) \emph{or} set a reference point.
+\item Only after a reference point: \code{Scale: second reference point} -- the factor is the
+  ratio of the distances base point--point~2 to base point--point~1.
+\end{schritte}
+With the reference points you scale an object to a target dimension without calculating the factor:
+snap the base point and reference point~1 to the ends of an edge, type reference point~2 at the desired
+distance (for instance \code{@50,0}).
+
+\subsection{Mirror -- mirroring}\label{sec:cmd-mirror}
+\cmd{mirror}, alias \code{mi}. Creates mirrored \emph{copies}; the originals are kept.
+\begin{schritte}
+\item \code{Mirror: start of the mirror line (copies, plane through the line and the
+  construction-plane normal)}.
+\item \code{Mirror: end of the mirror line}.
+\end{schritte}
+The mirroring is about the plane that contains the mirror line and is perpendicular to the
+construction plane. In Top, a line along the $y$ axis therefore mirrors about the
+$yz$ plane. The mirror line must not be parallel to the normal.
+
+\subsection{Linear array -- linear row}\label{sec:cmd-array-linear}
+\cmd{array\_linear}, alias \code{array}. Copies in equal steps along one direction.
+\begin{schritte}
+\item \code{Linear array (3 items): base point (type a number to change the count)} --
+  optionally type the total count (integer from 2, \emph{including} the original), then
+  set the base point.
+\item \code{Linear array (3 items): step to the next item} -- the point at which the first
+  copy is to lie; the vector base point--point is the step.
+\end{schritte}
+With \code{@10,0} as the second point, a row with spacing 10 in the $u$ direction is created.
+
+\subsection{Grid array -- rectangular matrix}\label{sec:cmd-array-grid}
+\cmd{array\_grid}. Copies in a grid of two directions; $3 \times 3$ by default.
+\begin{schritte}
+\item \code{Grid array (3 $\times$ 3): base point (type two numbers to change the counts)} --
+  optionally type two numbers one after the other (each with \keys{Enter}): first the count in
+  direction~1, then in direction~2 (integers from 1). Then set the base point.
+\item \code{Grid array (3 $\times$ 3): step in the first direction} -- step in direction~1.
+\item \code{Grid array (3 $\times$ 3): step in the second direction} -- step in
+  direction~2.
+\end{schritte}
+Both steps refer to the base point, so that \code{@30,0} and \code{@0,30} give a
+square grid with a spacing of 30 units.
+
+\subsection{Polar array -- circular row}\label{sec:cmd-array-polar}
+\cmd{array\_polar}, alias \code{arraypolar}. Copies evenly on a circular arc about an
+axis parallel to the normal of the construction plane; 6 items by default.
+\begin{schritte}
+\item \code{Polar array (6 items): centre (type a number to change the count; axis:
+  construction-plane normal)} -- optionally the total count (integer from 2, including the
+  original), then set the centre.
+\item \code{Polar array (6 items): total angle in degrees (Enter: 360)} -- type the
+  total angle (not 0, at most \SI{360}{\degree} in magnitude) or press \keys{Enter}
+  for a full circle.
+\end{schritte}
+For a full circle, the last copy does not fall on the original: 6 items lie at intervals of
+\SI{60}{\degree}. The preview always shows the distribution on the full circle.
+
+% ============================================================================
+\section{Editing (group Edit)}\label{sec:gruppe-edit}
+
+\subsection{Trim -- trimming}\label{sec:cmd-trim}
+\cmd{trim}, alias \code{tr}. Cuts an object at other objects and removes the
+clicked part.
+\begin{schritte}
+\item First select the object to be trimmed, then the cutting objects with \keys{Shift}+click.
+\item \code{Trim: click the part of the first selected object to remove} -- click on the
+  piece that is to go.
+\end{schritte}
+Permitted combinations:
+\begin{itemize}
+\item \textbf{Curve} at curves and/or surfaces: the curve is divided at all intersection points;
+  the clicked piece is removed, the other pieces remain as individual curves.
+\item \textbf{Surface} (a single surface) at a cutting surface: the surface is divided along the
+  intersection curve; the clicked part is removed.
+\end{itemize}
+If the cutting objects do not intersect the curve, the click is rejected with \code{Trim: the cutting
+objects do not cross the curve}; if, for a surface, the click lies on no part, with
+\code{Trim: click on the part to remove}. Click again, or cancel with \keys{Esc}
+and check the selection.
+
+\subsection{Split -- splitting}\label{sec:cmd-split}
+\cmd{split}. Divides an object without removing anything.
+\begin{itemize}
+\item \textbf{A curve at a point:} Select exactly one curve and start
+  Split. Prompt \code{Split: click the point on the curve} -- click (preferably with
+  the snap \gui{Near}, \gui{Mid} or \gui{Int}) on the place of division. Two
+  curves are created. A point at an end of the curve is rejected with \code{Split: the point is at an end of the
+  curve}; the command waits for a different point.
+\item \textbf{A surface at a cutting surface:} First select the surface to be split,
+  then the cutting surface, and start Split. The surface is divided immediately along the intersection curve.
+  If the surfaces do not intersect: \code{Split: the surfaces do not intersect}.
+\end{itemize}
+The parts take over the name, layer and colour of the original.
+
+\subsection{Join -- joining}\label{sec:cmd-join}
+\cmd{join}, alias \code{j}. Joins several objects into one.
+\begin{itemize}
+\item \textbf{Curves:} the selected curves are chained end to start into \emph{one} curve
+  -- in any selection order and direction; curves are reversed if
+  needed. The ends must touch, otherwise
+  \code{Join: the curves do not form one chain} appears.
+\item \textbf{Surfaces:} surfaces and faces of bodies are sewn along common edges into
+  one shell. The status bar reports the number of faces and whether a closed
+  body has been created, e.g.\ \code{Joined 6 faces, closed solid}.
+\end{itemize}
+Curves and surfaces cannot be joined in a mix (\code{select either curves or
+surfaces}); at least two objects are needed. The result replaces the object selected
+first; the others are absorbed into it.
+
+\subsection{Explode -- breaking up}\label{sec:cmd-explode}
+\cmd{explode}, alias \code{x}. The counterpart of Join.
+\begin{itemize}
+\item \textbf{Bodies and shells} are broken up into their individual faces.
+\item \textbf{Curves} are broken up at their kinks: a polyline, a rectangle or a polygon
+  into individual segments. Circles and arcs over \SI{90}{\degree} are also internally composed of
+  quarter arcs and fall apart into these partial arcs.
+\end{itemize}
+The status bar reports the number of parts. Smooth curves without a kink remain unchanged;
+if there is nothing at all to break up, \code{Explode: nothing to explode} appears.
+
+\subsection{Delete -- deleting}\label{sec:cmd-delete}
+The tool \gui{Delete} deletes the selected objects -- like \menu{Edit,Delete},
+\keys{Del} or the Backspace key. It is not a command of the command line. Individual faces, edges
+or vertices of a body cannot be deleted on their own; for that, first break the body up
+with Explode.
+
+% ============================================================================
+\section{Analysing (group Analyze)}\label{sec:gruppe-analyze}
+\index{Measuring}
+
+The analysis commands do not change the model (with the exception of Intersect, which creates points and
+curves). Their results appear in the status bar. Numbers are output with up to eight
+(Distance: ten) significant digits.
+
+\subsection{Distance -- distance}\label{sec:cmd-distance}
+\cmd{distance}, aliases \code{dist}, \code{di}.
+\begin{schritte}
+\item \code{Distance: first point}.
+\item \code{Distance: second point}.
+\end{schritte}
+Result: \code{Distance 25   (dx 15, dy 20, dz 0)} -- the spatial distance and its
+components. The message remains in the status bar until a new one appears. Snap
+the points to get exact distances.
+
+\subsection{Angle -- angle}\label{sec:cmd-angle}
+\cmd{angle}, alias \code{ang}.
+\begin{schritte}
+\item \code{Angle: vertex} -- the vertex.
+\item \code{Angle: point on the first leg}.
+\item \code{Angle: point on the second leg}.
+\end{schritte}
+Result: \code{Angle 90}\si{\degree} -- the angle between the legs in space (0 to
+\SI{180}{\degree}).
+
+\subsection{Curvature -- curvature}\label{sec:cmd-curvature}
+\cmd{curvature}, alias \code{curv}.
+\begin{schritte}
+\item Select exactly one curve or one surface (or one body) and start the
+  command.
+\item \code{Curvature: point on the selected curve or surface} -- click on the place
+  where the measurement is to be made. The nearest point of the curve or
+  surface is evaluated.
+\end{schritte}
+Result for a curve: \code{Curvature 0.02   radius 50} (curvature and radius of curvature) or
+\code{Curvature 0 (straight)}. For a surface: \code{k1 ...   k2 ...   Gaussian ...   mean
+...} -- the two principal curvatures, the Gaussian and the mean curvature. For a body,
+the face that lies closest to the click point is used. This lets you check, for example, the
+vertex radius of a modelled lens surface.
+
+\subsection{Area -- area and length}\label{sec:cmd-area}
+\cmd{area}. Sums the areas of all selected surfaces and bodies and the lengths
+of all selected curves. Select the objects and start the command. Result:
+\code{Area ...   Length ...} (only the parts that occur).
+
+\subsection{Volume / mass properties -- volume and centroid}\label{sec:cmd-volume}
+\cmd{mass\_properties}, alias \code{volume}. Computes the total volume and the common
+centroid of the selected \emph{closed} bodies. Result:
+\code{Volume ...   centroid (x, y, z)}. Open surfaces are skipped; if no closed
+body is selected, \code{Volume / mass properties: select closed solids} appears.
+Volume is well suited to checking whether a body really is closed.
+
+\subsection{Intersection check -- intersection points and intersection curves}\label{sec:cmd-intersect}
+\cmd{intersection\_check}, alias \code{intersect}. Computes all intersections between the
+selected objects and creates them as new objects:
+\begin{itemize}
+\item curve with curve and curve with surface: intersection points as point objects,
+\item surface with surface: intersection curves (and, where applicable, individual points of contact).
+\end{itemize}
+Faces of the same body are not intersected with each other. Result in the status bar:
+\code{Intersections: 1 curve(s), 2 point(s)}. You can reuse the created points and curves with
+snapping, for instance as the intersection edge of a lens with a stop plane.
+
+\subsection{Area centroid -- area centroid}\label{sec:cmd-areacentroid}
+\cmd{areacentroid}: area and area centroid of the selected surfaces, body surfaces and
+closed planar curves (their enclosed area); a point is created at the centroid.
+The volume centroid of closed bodies is provided by \cmd{volume}.
+
+\subsection{Continuity -- continuity (GCon)}\label{sec:cmd-gcon}
+\cmd{gcon} (alias \code{continuity}): select two curves or two surfaces. For curves,
+the nearest pair of ends is checked; for surfaces, the boundary of the first surface, as far as it lies on the
+second. The status bar gives the gap, the angle between tangents (normals), the
+curvature difference (for surfaces, across the edge) and the result:
+\begin{description}
+\item[G0] The objects touch (gap below $10^{-4}$ of the model size) but have a kink.
+\item[G1] Tangents agree to within 0.1°; the curvatures differ by more than 1\,\%.
+\item[G2] The curvatures agree as well.
+\end{description}
+
+\subsection{Surface analyses in the viewport}\label{sec:analyse-viewport}\index{Zebra}\index{Curvature analysis}
+The following analyses colour the surfaces in all viewports (modes \gui{Surfaces} and
+\gui{Shaded}); the viewport title names the active analysis. \cmd{analysisoff} (alias
+\code{noanalysis}) switches them off, as does a second call of Zebra or Environment map.
+\begin{description}
+\item[\cmd{zebra}] Black and white stripes, as if light strips were reflected in the surface: where
+  stripes jump across an edge, it is only G0; where they kink, G1; where they run smoothly through, G2.
+\item[\cmd{emap}] Reflection of a studio environment (horizon, two light panels): highlights reveal
+  dents and waves.
+\item[\cmd{curvatureanalysis}] False colours of the curvature: 1 Gaussian, 2 mean, 3 largest,
+  4 smallest curvature (magnitude; \keys{Enter}: Gaussian). The range -- blue to red -- is determined from the
+  selected (otherwise all) surfaces: $\pm$ the 95th percentile of the magnitude (for 3 and 4:
+  0 up to it) and stated in the status bar. For the Gaussian curvature, a sphere is
+  red/orange, a saddle blue, plane and cylinder green.
+\item[\cmd{draftangleanalysis}] (alias \code{draftangle}): draft angle relative to the normal of the
+  construction plane of the active viewport (the draft direction). Type the smallest
+  permissible angle (\keys{Enter}: 3°): green with enough draft, red below it (vertical walls),
+  blue with enough draft towards the opposite side. The colours depend on the normal direction of the
+  surface.
+\end{description}
+
+\subsection{Check, Select bad objects}\label{sec:cmd-check}
+\cmd{check} checks the selected objects: non-finite control points, weights $\le 0$,
+curves of length 0, surfaces without a normal in the interior, trims without a surface, bodies with
+non-manifold edges, inconsistently oriented faces or inward-pointing normals
+(errors), open bodies with their free edges (note). \cmd{selbadobjects} checks all objects
+and selects those with errors.
+
+% ============================================================================
+\section{Dimensioning (group Dimensions)}\label{sec:gruppe-dimensions}
+
+Dimensions are objects of the model: dimension and extension lines form one line (a polyline); the
+views draw arrows and the dimension value with it. They are clicked like curves (also on the
+dimension value), moved with Move, Rotate or Copy, hidden with Hide, deleted with \keys{Del},
+lie on a layer and are saved with the model. In views that see a
+dimension exactly edge-on, only its line remains. The dimension value is measured from the position of the dimension
+every time it is drawn: after Scale it shows the new dimension. It has
+at most two decimal places (angles one), without a unit.
+
+\begin{description}
+\item[\cmd{dimlinear}] (alias \code{dim}): first point, second point, position of the dimension line.
+  Horizontal or vertical in the construction plane -- depending on whether you drag the dimension line
+  up/down or to the side; only the distance in this direction is measured.
+\item[\cmd{dimaligned}] like \cmd{dimlinear}, but parallel to the two points (their true
+  distance).
+\item[\cmd{dimangle}] vertex, a point on the first leg, a point on the second,
+  position of the arc. Of the four angles between the two straight lines, the one in which the
+  position lies is dimensioned (the angle or its supplementary angle).
+\item[\cmd{dimradius}, \cmd{dimdiameter}] Select a circle or arc and click the
+  position of the dimension value; the dimension line runs from the centre in this direction, the number sits on
+  a short horizontal landing. Text \code{R5} or
+  \code{$\varnothing$10}.
+\item[\cmd{dimarclength}] (alias \code{dimarc}): select an arc and click the position
+  of the dimension arc (concentric); the arc length is dimensioned.
+\item[\cmd{dimordinate}] (alias \code{dimord}): a point, then the end of the leader line.
+  Dragged up/down it shows the $x$ coordinate (\code{X 12.5}), to the side the
+  $y$ coordinate, in each case in the construction plane, measured from the origin.
+\item[\cmd{leader}] Leader line: arrowhead, further points, \keys{Enter}, then type the text
+  and confirm with \keys{Enter}.
+\item[\cmd{dimtext}] Select dimensions and type a text that replaces the dimension value;
+  \code{<>} in it stands for the dimension value (\code{<> H7}, \code{2x <>}). \keys{Enter} without text shows
+  the measured number again. For leader lines, the text replaces their text.
+\end{description}
+
+Dimensions lie freely in space: they are not attached to the dimensioned objects; if an object is
+changed, move the dimension along with it or place it anew. Commands that rebuild curves
+(Rebuild, Join) turn a dimension into an ordinary curve.
+
+% ============================================================================
+\section{Workflows by example}\label{sec:mod-beispiele}
+
+The following examples guide you step by step through typical tasks. They use
+typed coordinates so that you can follow the results exactly; in practice
+you can set every point just as well with the mouse and snapping. \enquote{(Enter)} means
+in each case: confirm with \keys{Enter}. The optical axis is the $z$ axis in all examples.
+
+\subsection{Plano-convex lens as a solid}\label{sec:bsp-linse}
+\index{Lens!modelling}
+
+Goal: a plano-convex lens with \SI{25}{mm} diameter, \SI{5}{mm} centre thickness and
+\SI{50}{mm} radius of curvature, the plane side at $z=0$, the vertex at $z=5$.
+
+Idea: the lens is the intersection of a sphere (radius 50, centre on the axis at
+$z = 5 - 50 = -45$) with a cylinder (radius 12.5, from $z=0$ to $z=5$).
+
+\begin{schritte}
+\item Move the mouse over the view \textbf{Top} so that cylinders stand in the $z$ direction.
+\item Sphere: \code{sph} (Enter), \code{0,0,-45} (Enter), \code{50} (Enter).
+\item Cylinder: \code{cyl} (Enter), \code{0,0,0} (Enter), \code{12.5} (Enter), \code{5}
+  (Enter).
+\item Select the sphere and, with \keys{Shift}+click, the cylinder (the order does not matter
+  for the intersection).
+\item \code{bi} (Enter). Sphere and cylinder are replaced by the lens.
+\item Check: select the lens, \code{volume} (Enter). The status bar shows a volume of
+  about \num{2066.78} (\si{\cubic\milli\metre}). You can measure the edge thickness with \gui{Distance}
+  between the two edge curves (snap \gui{Corner} or \gui{Quad} with \gui{Edge} switched
+  on); it is $5 - (50 - \sqrt{50^2 - 12.5^2}) \approx \num{3.412}$.
+\item With \gui{Curvature} on the curved face you get the principal curvatures
+  $k_1 = k_2 = \pm 0.02$, that is, the radius 50.
+\end{schritte}
+
+\paragraph{Biconvex lens.} The intersection is formed over all selected bodies; for
+a symmetric biconvex lens with \SI{6}{mm} centre thickness, two spheres and one
+cylinder are therefore sufficient: spheres with radius 50 about \code{0,0,-47} and \code{0,0,47}, cylinder about
+\code{0,0,-3} with radius 12.5 and height 6; select all three, \code{bi}.
+
+\subsection{Spherical mirror as a surface of revolution}\label{sec:bsp-spiegel}
+\index{Mirror!modelling}
+
+Goal: a concave mirror with radius \SI{100}{mm} and \SI{50}{mm} diameter, vertex at the
+origin, centre of curvature at $(0,0,100)$. We draw half the profile as an arc in the
+XZ plane and revolve it about the $z$ axis.
+
+The sagitta at the rim ($r=25$) is $100 - \sqrt{100^2 - 25^2} \approx \num{3.1754}$; at $r =
+12.5$ it is $\approx \num{0.7843}$.
+
+\begin{schritte}
+\item Arc: \code{a} (Enter), then \code{0,0,0} (Enter) as the start, \code{25,0,3.1754}
+  (Enter) as the end and \code{12.5,0,0.7843} (Enter) as the point on the arc. The arc passes
+  exactly through these three points; because of the rounded input, its radius is very close to 100.
+\item Select the arc.
+\item \code{rev} (Enter), axis start \code{0,0,0} (Enter), axis end \code{0,0,10} (Enter),
+  then \keys{Enter} for \SI{360}{\degree}.
+\item Check the radius with \gui{Curvature} on the surface.
+\item Optionally a back surface: select the surface, \code{offsetsrf} (Enter), \code{5} or
+  \code{-5} (Enter) -- the sign chooses the side. Check in the view Front whether the
+  parallel surface lies behind the mirror; otherwise \keys{Ctrl+Z} and the other sign.
+\end{schritte}
+
+For aspheric or free-form profiles, draw an
+\gui{Interpolated spline} through computed support points instead of the arc and proceed in the same way.
+
+\subsection{Prism from a profile: extruding and capping}\label{sec:bsp-prisma}
+
+Goal: a hexagonal rod with circumradius 10 and length 20 as a closed body.
+
+\begin{schritte}
+\item Mouse over \textbf{Top}. Polygon: \code{pol} (Enter), \code{0,0} (Enter), \code{10}
+  (Enter). A hexagon is created in the XY plane.
+\item Select the hexagon, \code{ext} (Enter), \code{20} (Enter). The open
+  lateral surface is created.
+\item Select the lateral surface, \code{cap} (Enter). The status bar reports
+  \code{Capped: closed solid, volume 5196.1524} -- that is
+  $\frac{3\sqrt{3}}{2} \cdot 10^2 \cdot 20$.
+\end{schritte}
+
+In the same way, a rectangle gives a plate, a circle a cylinder and
+a closed polyline any prismatic body, such as holders or
+stop carriers.
+
+\subsection{Plate with a bore: Boolean difference}\label{sec:bsp-platte}
+
+Goal: a stop -- a plate $40 \times 40 \times 5$ with a central bore of
+\SI{10}{mm} diameter.
+
+\begin{schritte}
+\item Mouse over \textbf{Top}. Cuboid: \code{b} (Enter), \code{-20,-20} (Enter),
+  \code{20,20} (Enter), \code{5} (Enter).
+\item Cylinder that protrudes at the top and bottom: \code{cyl} (Enter), \code{0,0,-1} (Enter),
+  \code{5} (Enter), \code{7} (Enter).
+\item Click \emph{first} on the plate, then with \keys{Shift}+click on the cylinder.
+\item \code{bd} (Enter). The plate now has a bore.
+\item Check with \code{volume}: $40 \cdot 40 \cdot 5 - \pi \cdot 5^2 \cdot 5 \approx
+  \num{7607.30}$.
+\end{schritte}
+
+For several bores on a bolt circle, place a cylinder off-centre, select
+it and multiply it with \gui{Polar array} about the origin before you select the plate and
+all cylinders for the difference (plate first).
+
+\subsection{Surfaces from curves: Loft and Sweep}\label{sec:bsp-loft}
+
+\paragraph{Conical transition with Loft.}
+\begin{schritte}
+\item Mouse over \textbf{Top}. Circle \code{c} (Enter), \code{0,0,0} (Enter), \code{10} (Enter).
+\item Second circle at height 20: \code{c} (Enter), \code{0,0,20} (Enter), \code{5} (Enter).
+\item Click the first circle, add the second with \keys{Shift}+click.
+\item \code{loft} (Enter). The lateral surface of a truncated cone is created; with \code{cap}
+  you close it into a body.
+\end{schritte}
+With three or more sections (in selection order), curved transitions are created, for instance
+for light guides or funnels.
+
+\paragraph{Pipe with Sweep 1 rail.}
+\begin{schritte}
+\item Draw the rail, e.g.\ an \gui{Interpolated spline} or an arc.
+\item Draw the profile, a small circle, at the start of the rail -- in the
+  view whose construction plane is perpendicular to the rail at its start; snap the
+  centre with \gui{End}.
+\item Click the profile, add the rail with \keys{Shift}+click, \code{sweep1} (Enter).
+\end{schritte}
+
+\subsection{Lens array with Grid array}\label{sec:bsp-array}
+
+\begin{schritte}
+\item Create a lens as in Section~\ref{sec:bsp-linse} and select it.
+\item Mouse over \textbf{Top}. \code{array\_grid} (Enter).
+\item \code{5} (Enter), \code{4} (Enter) -- the prompt now shows
+  \code{Grid array (5 $\times$ 4): base point \ldots}.
+\item Base point \code{0,0} (Enter), first step \code{@30,0} (Enter), second step
+  \code{@0,30} (Enter).
+\end{schritte}
+19 copies are created; together with the original, there are $5 \times 4 = 20$ lenses at a spacing
+of \SI{30}{mm}.
+
+\subsection{Trimming and joining curves}\label{sec:bsp-trim}
+
+A common sequence when drawing profiles: draw lines roughly beyond their intersection points,
+then remove the overhangs and join everything into a closed curve.
+
+\begin{schritte}
+\item Draw two crossing lines.
+\item Select the first line (the one to be shortened), then with \keys{Shift}+click the
+  second (the cutting object).
+\item \code{tr} (Enter) and click on the overhanging part of the first line. It
+  disappears; the rest remains as a new line.
+\item Repeat this the other way round for the second line.
+\item Select all partial curves of the profile and join them with \code{j} (Enter) into
+  one curve. Then round off corners with \code{fillet} (select the curve, start the
+  command, type the radius).
+\end{schritte}
+
+\begin{tipp}
+After every step you can go back with \keys{Ctrl+Z}. The menu \menu{Edit} shows which
+command was executed last. This lets you try out variants safely -- such as the
+sign of an offset distance or the order of the selection.
+\end{tipp}
+
+\section{Common mistakes}\label{sec:modellieren-fehler}
+
+\begin{referenz}{p{0.38\linewidth}X}
+\toprule
+Problem & Cause and remedy \\
+\midrule\endhead
+The command does not start; the status bar reports \enquote{select \ldots} &
+  The command works on the selection. Select the objects \emph{before} the start
+  (Section~\ref{sec:auswahlbefehle}). \\
+A circle, rectangle or cylinder lies in the wrong plane &
+  The mouse was last over a different view. Before typing, move the mouse over the
+  desired view or set the first point there with the mouse. \\
+Typed coordinates land somewhere other than expected &
+  With two values, plane coordinates of the view apply (in Front the second value is $z$).
+  Use three values for world coordinates. The decimal separator is the point. \\
+The point jumps to an unexpected place &
+  Object snap has taken effect. Check the snap symbol; \keys{Tab} switches the candidate,
+  \keys{Alt} suppresses snapping, \keys{F3} switches it off. \\
+Ortho has no effect &
+  Snapped and typed points are not changed by Ortho (Section~\ref{sec:ortho}). \\
+Boolean operation reports \enquote{Select at least two solids} or \enquote{Booleans need
+closed solids} &
+  An object is not a closed body (e.g.\ an uncapped extrusion or an open
+  shell). Close it with Cap or Join; check with Volume. \\
+Boolean difference subtracts the wrong thing &
+  The selection order was reversed. \keys{Ctrl+Z}, then select the base body first. \\
+Offset surface or Fillet surfaces do not accept a surface &
+  It is a face of a body or a trimmed surface. These commands work only with
+  untrimmed single surfaces. \\
+Loft twists the surface &
+  The sections run in different directions or were selected in the wrong
+  order. \\
+\code{h} does not start the helix &
+  In a view, \keys{H} hides the selection as long as something is selected. Clear
+  the selection with \keys{Esc}, or type in the command line; alternatively, start
+  the helix from the tool column. \\
+A typed Extrude distance goes in the wrong direction &
+  It acts along the normal of the view over which the mouse was last (Front: $-y$, Left:
+  $-x$, Top: $+z$). Before typing, move the mouse over the desired view, change
+  the sign or specify the direction with two points. \\
+A right-click unexpectedly starts a command &
+  Without a running command, a right-click (without dragging) in a view repeats the last
+  command. To rotate or pan, drag with the right button. \keys{Esc} cancels the
+  repeated command; if a selection command (such as a Boolean operation) has immediately created a
+  result, take it back with \keys{Ctrl+Z}. \\
+\bottomrule
+\end{referenz}
+
+\fussy

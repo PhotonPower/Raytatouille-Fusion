@@ -1,0 +1,309 @@
+\chapter{Keyboard shortcuts and mouse operation}\label{kap:tastenkuerzel}
+\sloppy % break long command prompts set in typewriter type
+\index{Keyboard shortcuts}
+
+This appendix summarises all keyboard shortcuts, mouse and trackpad gestures of \produkt{},
+arranged by area. The information is taken from the program code. Where a function is
+described in detail in the manual, the table refers to the chapter.
+
+\section{Ctrl and Cmd, Alt and Option}\label{sec:strg-cmd}
+\index{Cmd key}\index{Ctrl key}
+
+The manual writes keyboard shortcuts in the form used on Windows and Linux, i.\,e.\ with \keys{Ctrl}.
+On \textbf{macOS}, use the \textbf{command key} (Cmd) instead of \keys{Ctrl}:
+\keys{Ctrl+S} becomes \keys{Cmd+S}, \keys{Ctrl}+\maus{click} becomes \keys{Cmd}+\maus{click}. This
+applies to menu shortcuts as well as to selecting with the mouse and zooming with
+\keys{Ctrl}+scrolling. The key \keys{Alt} is called \keys{Option} on the Mac; \keys{Shift} is the
+shift key. The backspace key (labelled \enquote{delete} on the Mac) deletes the selection like
+\keys{Del}.
+
+The menus show next to each entry the shortcut valid on your system. The entries
+marked \enquote{system default} in the tables use the standard shortcuts of the
+operating system; they may differ slightly between Windows, macOS and Linux --
+in that case the display in the menu is authoritative.
+
+\begin{hinweis}
+Single-letter shortcuts such as \keys{H} or \keys{Z}, \keys{E} work as long as a view (or
+another element of the main window other than a text field) has the keyboard focus. If the
+cursor is in the command line or in an input field, the letters are typed
+normally. \keys{H} in a view hides only if something is selected; without a selection
+the letter is written into the command line (for example for the alias \code{h} of the helix).
+\end{hinweis}
+
+% ---------------------------------------------------------------------------
+\section{File}\label{sec:tk-datei}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}X}
+\toprule
+Shortcut & Menu & Remark & Effect \\
+\midrule\endhead
+\keys{Ctrl+N} & \menu{File,New} & system default & New, empty document. \\
+\keys{Ctrl+O} & \menu{File,Open…} & system default & Open a document or STEP file. \\
+\keys{Ctrl+I} & \menu{File,Import STEP…} & & Add a STEP file to the document. \\
+\keys{Ctrl+S} & \menu{File,Save} & system default & Save the document. \\
+\keys{Ctrl+Shift+S} & \menu{File,Save As…} & system default & Save under a new name. \\
+\keys{Ctrl+Q} & \menu{File,Quit} & system default & Quit the program (on the Mac in the
+  application menu). \\
+-- & \menu{File,Export STEP…} & & no shortcut \\
+-- & \menu{File,Export STL…} & & no shortcut \\
+\bottomrule
+\end{referenz}
+
+Details on the file formats: Chapter~\ref{kap:dateien}.
+
+% ---------------------------------------------------------------------------
+\section{Edit}\label{sec:tk-bearbeiten}
+
+\begin{referenz}{l>{\raggedright\arraybackslash}p{0.27\linewidth}X}
+\toprule
+Shortcut & Menu & Effect \\
+\midrule\endhead
+\keys{Ctrl+Z} & \menu{Edit,Undo} & Undo the last step (system default). \\
+\keys{Ctrl+Shift+Z} & \menu{Edit,Redo} & Redo an undone step
+  (system default; on Windows \keys{Ctrl+Y} is usually assigned as well). \\
+\keys{Del}, Backspace & \menu{Edit,Delete} & Delete selected objects and result drawings
+  (rays, camera) (can be undone). Individual faces, edges and vertices cannot be
+  deleted. \\
+\keys{Ctrl+A} & \menu{Edit,Select All} & Select all visible objects. \\
+\keys{Ctrl+G} & \menu{Edit,Group…} & Group the selection (Chapter~\ref{kap:organisieren}). \\
+\keys{Ctrl+Shift+G} & \menu{Edit,Ungroup} & Dissolve a group. \\
+\keys{H} & \menu{Edit,Hide} & Hide selected objects (also a button in the
+  view toolbar). Without a selection, \keys{H} in a view goes into the command line. \\
+-- & \menu{Edit,Isolate selected} & Show only the selection; no shortcut. \\
+\keys{Shift+H} & \menu{Edit,Unhide} & Show objects hidden with Hide or Isolate
+  again. Layers and check boxes in the model tree keep their state. \\
+-- & \menu{Edit,Show all} & Show everything, including switched-off layers and model tree entries;
+  no shortcut. \\
+\keys{Esc} & \menu{Edit,Select None / Cancel} & In this order: cancel the running command,
+  otherwise cancel the running plugin job, otherwise clear the selection. \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------
+\section{View and navigation}\label{sec:tk-ansicht}
+\index{Navigation}
+
+\subsection{Keys}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Shortcut & Effect \\
+\midrule\endhead
+\keys{Z}, then \keys{E} & \gui{Zoom extents}: fit the whole model into the active
+  view. \\
+\keys{Z}, then \keys{S} & \gui{Zoom selected}: the selected elements fill the active
+  view; without a selection like zoom extents. \\
+\keys{Space} & maximise the active view or show the $2 \times 2$ grid again. \\
+\keys{Shift}+\maus{click} on \gui{Wireframe}, \gui{Surfaces}, \gui{Shaded}, \gui{Zoom
+  extents} or \gui{Zoom selected} (toolbar) & acts on all four views instead of only
+  on the active one. \\
+\bottomrule
+\end{referenz}
+
+The display modes and the docks have no keyboard shortcuts; you reach them via the
+toolbar and the menu \menu{View}.
+
+\subsection{Mouse}
+
+\begin{referenz}{p{0.3\linewidth}p{0.3\linewidth}X}
+\toprule
+Action & View Perspective & Views Front, Left, Top \\
+\midrule\endhead
+Rotate (orbit) & \maus{right-drag} or \keys{Alt}+\maus{left-drag} & -- (no rotation) \\
+Pan & \maus{middle-drag} or \keys{Shift}+\maus{right-drag} &
+  \maus{middle-drag}, \maus{right-drag} or \keys{Alt}+\maus{left-drag} \\
+Zoom to cursor & \maus{mouse wheel} & \maus{mouse wheel} \\
+Zoom extents & \maus{double-click with the middle button} & likewise \\
+View menu & \maus{click on the view title} at the top left & likewise \\
+\bottomrule
+\end{referenz}
+
+The view menu offers the standard views Front, Left, Top and Perspective, the switch
+\gui{Perspective projection}, \gui{Zoom extents}, \gui{Zoom selected} and
+\gui{Maximize / restore  (Space)}. The view you clicked in last is the
+\emph{active} view. In detail: Chapter~\ref{kap:navigation}.
+
+\subsection{Trackpad}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Gesture & Effect \\
+\midrule\endhead
+\maus{two-finger scrolling} & pan the view. \\
+\keys{Ctrl}+\maus{two-finger scrolling} & zoom to cursor. \\
+\maus{spread/pinch} (pinch) & zoom to cursor. \\
+\maus{double-tap with two fingers} & zoom extents (Smart Zoom, macOS). \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------
+\section{Selection}\label{sec:tk-auswahl}
+\index{Selection}
+
+This operation applies as long as no command is expecting a point. During point input,
+a left-click sets a point instead.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\maus{Click} on an object & select the object (replaces the selection). A click on a
+  result drawing (rays of a run, camera of the Path Tracer) selects it as a whole. \\
+\maus{Click} on empty space & clear the selection. \\
+\keys{Shift}+\maus{click} & add the object to the selection. \\
+\keys{Ctrl}+\maus{click} & remove the object from the selection. \\
+\keys{Ctrl+Shift}+\maus{click} & toggle a single face, edge or vertex of an object
+  (sub-element selection). With \keys{Ctrl+Shift} held, the highlighting under the
+  cursor highlights the sub-element. \\
+\maus{left-drag} from left to right & window selection: objects lying entirely within the rectangle. \\
+\maus{left-drag} from right to left & crossing selection: also objects that touch the
+  rectangle. \\
+\keys{Shift} / \keys{Ctrl} with the rectangle & add or remove objects. \\
+\keys{Ctrl+A} & select all visible objects. \\
+\keys{Esc} & clear the selection (if neither a command nor a plugin job is running). \\
+\bottomrule
+\end{referenz}
+
+The order in which you select objects matters for some commands (e.\,g.\
+Boolean difference, Loft, Sweep, Trim); see Section~\ref{sec:auswahlbefehle}. In the model tree
+the usual list rules apply: \keys{Shift}+\maus{click} selects a range,
+\keys{Ctrl}+\maus{click} individual entries.
+
+% ---------------------------------------------------------------------------
+\section{Commands and command line}\label{sec:tk-befehle}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+Typing in a view & The characters go into the command line (command names, coordinates,
+  numbers). \\
+\keys{Enter} & execute the input of the command line; with an empty line, end the running command
+  or, if none is running, repeat the last command. \\
+\maus{Right-click} (without dragging) in a view & end the running command (like
+  \keys{Enter}); if none is running, repeat the last command. Right-\emph{dragging} only rotates or
+  pans the view. \\
+\keys{Esc} & cancel the running command. \\
+Alias + \keys{Enter} & start a command, e.\,g.\ \code{l} Line, \code{c} Circle (centre,
+  radius), \code{m} Move, \code{h} Helix. The tooltip of each tool gives the alias
+  (\enquote{Type: l + Enter}). \\
+\keys{Del} & tool Delete: delete the selection. \\
+\keys{F8} & ortho on/off (button \gui{Ortho} in the status bar). \\
+\maus{Click} on a tool button & start a command. \\
+\maus{Click} on a group heading of the tool column & expand or collapse the group. \\
+\bottomrule
+\end{referenz}
+
+The commands have no keyboard shortcuts of their own; a single letter such as \keys{L} starts
+nothing. Like every character typed in a view, it is written into the command line
+and only executed as an alias with \keys{Enter}. The only tool with a real
+keyboard shortcut is \gui{Delete} (\keys{Del}). All commands with names and aliases are listed in
+Appendix~\ref{kap:befehle}; the input of points and numbers is described in
+Section~\ref{sec:punkteingabe}.
+
+% ---------------------------------------------------------------------------
+\section{Object snap}\label{sec:tk-fang}
+
+These inputs work while a command is expecting a point (Section~\ref{sec:objektfang}).
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\keys{F3} & object snap as a whole on/off (button \gui{Snap} in the status bar). \\
+\keys{Tab} & next snap candidate under the cursor. \\
+\keys{Shift+Tab} & previous snap candidate. \\
+Hold down \keys{Alt} & suppress snapping. \\
+\keys{Alt}+\maus{click} (without dragging) & set a free point without snapping. \\
+\keys{Alt}+\maus{left-drag} & rotate (Perspective) or pan the view, even during
+  point input. \\
+\maus{Click} on \gui{Point}, \gui{End}, \gui{Corner}, \gui{Int}, \gui{Cen}, \gui{Quad},
+  \gui{Mid}, \gui{Edge}, \gui{Near}, \gui{Grid} & individual snap type on/off (status bar). \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------
+\section{Node editor}\label{sec:tk-node-editor}
+\index{Node editor!operation}
+
+The node editor (dock \gui{Node workflow}, Chapter~\ref{kap:workflow}) is operated like the
+CAD views. The keys work as long as the editor has the keyboard focus; \keys{Z},
+\keys{E}, \keys{Z}, \keys{S} and \keys{Home} then belong to the editor and not to the CAD views.
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\keys{Z}, then \keys{E} or \keys{Home} & fit all blocks. \\
+\keys{Z}, then \keys{S} & fit selected blocks (without a selection: all). \\
+\keys{Esc} & go back one level out of an opened group; while recording a branch
+  (\gui{New branch}): cancel recording. Otherwise \keys{Esc} acts as in the main window. \\
+\maus{Mouse wheel} & zoom to cursor. \\
+\keys{Ctrl}+\maus{scrolling}, \maus{pinch} & zoom to cursor (trackpad). \\
+\maus{Two-finger scrolling} & pan (trackpad). \\
+\maus{Double-tap with two fingers} & fit all blocks. \\
+\maus{middle-drag}, \maus{right-drag} or \keys{Alt}+\maus{left-drag} &
+  pan. \\
+\maus{Double-click with the middle button} & fit all blocks. \\
+\maus{Right-click} (without dragging) & context menu of the block, the connection or the empty
+  area under the cursor (also with the context menu key of the keyboard). \\
+\maus{Click} on a block & select the block; \maus{dragging} moves it. \\
+\maus{left-drag} on empty area & selection rectangle for blocks. \\
+\maus{Dragging} from one port to another & create a connection. \\
+\maus{Double-click} on a block & display block: open its window; group: go
+  into it; otherwise: edit parameters. \\
+\maus{Click} on the level name at the top left & go back one level out of the group. \\
+\bottomrule
+\end{referenz}
+
+You delete blocks, connections and variants via the context menu (\gui{Delete block},
+\gui{Delete link}, \gui{Delete connection}). The key \keys{Del} has no function of its own
+in the node editor; it acts on the selection in the CAD model (\menu{Edit,Delete}).
+
+In the branch list next to the editor, a \maus{double-click} on a step opens the selection
+of its channel.
+
+% ---------------------------------------------------------------------------
+\section{Image window}\label{sec:tk-bild}
+\index{Image window}
+
+For the window \gui{Image} and the windows of the display blocks with images:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\maus{Mouse wheel} & zoom to cursor (at most down to a few pixels, not out beyond the whole
+  image). \\
+\maus{left-drag} & pan. \\
+\maus{Double-click} & show the whole image. \\
+Mouse over the image & coordinates and value of the pixel under the cursor are displayed. \\
+Check box \gui{log} & logarithmic colour map. \\
+\bottomrule
+\end{referenz}
+
+% ---------------------------------------------------------------------------
+\section{Plot and table}\label{sec:tk-plot}
+
+The windows \gui{Plot} and \gui{Table} as well as the plot windows of the display blocks are pure
+displays: they have no keyboard shortcuts and no mouse gestures for zooming or panning. The
+table is not editable. Which curves are visible is controlled in the dock \gui{Results}
+(Chapter~\ref{kap:plugins}).
+
+% ---------------------------------------------------------------------------
+\section{Further mouse operation in the docks}\label{sec:tk-docks}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{0.38\linewidth}X}
+\toprule
+Input & Effect \\
+\midrule\endhead
+\maus{Double-click} on the column \gui{Colour} in the dock \gui{Layers} & choose the colour of the
+  layer. \\
+\maus{Right-click} in the dock \gui{Model} & context menu: \gui{Group selection…}, \gui{Ungroup},
+  \gui{Hide}, \gui{Isolate}, \gui{Unhide}, \gui{Show all}. \\
+\maus{Right-click} in the dock \gui{Results} & context menu of the results. \\
+\maus{Double-click} on a list entry in a plugin form & edit the entry. \\
+\bottomrule
+\end{referenz}
+
+\fussy

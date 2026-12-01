@@ -1,0 +1,882 @@
+\chapter{The Raytracer Plugin (Raytatouille)}\label{kap:raytracer}
+\index{Raytracer}\index{Raytatouille}
+
+The \plugin{Raytracer} plugin connects \produkt{} with the optical kernel
+\emph{Raytatouille}. Raytatouille describes an optical system completely in one file
+(\datei{.rtt.json}): surfaces with their exact shapes, glasses, stops, fields,
+wavelengths, ray paths (\emph{paths}) and, if desired, an optimisation task. The plugin
+loads such a system, draws every optical surface as a NURBS surface into the CAD model,
+traces rays, computes the irradiance on the image surface, optimises the system with
+live updating of the geometry and writes the result back as \datei{.rtt.json}.
+
+This chapter describes working with the plugin from the user's point of view. The complete
+reference of all actions, parameters, results and attributes is in
+\autoref{kap:plugin-raytracer}. How plugins are set up and operated in general is described in
+\autoref{kap:plugins}; the node workflow, in which the plugin offers blocks, in
+\autoref{kap:workflow}.
+
+\abbildung[0.95\linewidth]{raytracer.png}{The Raytracer plugin: a singlet with a
+ray bundle in all four views, on the right the \gui{Plugin} panel with the parameters of the
+\gui{System} group and the action buttons, at the bottom in the status bar the message of the last
+action.}{fig:raytracer-uebersicht}
+
+\section{Basic idea: the optical system is authoritative}\label{sec:rt-grundidee}
+
+The Raytracer follows a simple principle: \textbf{the optical system is authoritative, not
+the drawing.} The NURBS surfaces in the CAD model are derived from the exact surfaces of the system
+-- never the other way round. Rays are always traced on Raytatouille's exact surfaces,
+not on the drawn NURBS. The drawing serves for illustration, for checking the
+position in space and as a carrier of the results (rays, irradiance as colour on the
+image surface).
+
+It follows that:
+\begin{itemize}
+  \item If you move or deform a drawn lens surface with the CAD tools, this does not change
+    the computation. You change optical data (radii, thicknesses, glasses)
+    in the \datei{.rtt.json} file or -- if a node workflow contains the system -- in the
+    \gui{Parameters…} dialog of the blocks (\autoref{sec:rt-workflow}).
+  \item Every action that changes the system (loading, optimising) redraws the affected
+    surfaces.
+  \item There are two possible sources of the system: the loaded file (\gui{System file}) or
+    the node workflow of the document. As soon as a workflow contains the system, \emph{it} is
+    authoritative (\autoref{sec:rt-workflow}).
+\end{itemize}
+
+\section{Requirements}\label{sec:rt-voraussetzungen}
+
+The plugin ships with the application. In the plugins' Python interpreter
+(\menu{Plugins,Settings…}) it needs the following packages; the names appear like this in the
+plugin's \datei{plugin.json} file:
+
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Import name & pip package & Used for \\
+\midrule\endhead
+\code{numpy} & \code{numpy} & numerical arrays (always required) \\
+\code{raytatouille} ($\geq$ 0.9) & \code{raytatouille} & the optical kernel: loading, rays, irradiance, optimisation \\
+\code{rtt\_fusion} ($\geq$ 0.2) & \code{rtt-fusion} & node workflow: \gui{New Raytatouille system}, \gui{Workflow from system}, blocks \code{rtt.*} \\
+\code{fieldtracing} ($\geq$ 0.2) & \code{photonpower-fieldtracing} & fields (representation H) in connections of the workflow \\
+\bottomrule
+\end{referenz}
+
+\gui{Check environment} in \menu{Plugins,Settings…} shows what is missing, with the matching
+\code{pip install} command; \gui{Create environment…} creates a new environment and installs
+numpy and the packages of all loaded plugins (see \autoref{kap:installation} and
+\autoref{kap:plugins}).
+
+\begin{hinweis}
+If \code{raytatouille} is missing, the plugin starts anyway; only an action then reports:
+\enquote{\texttt{The Python package 'raytatouille' is not installed in the plugin's Python
+environment. Plugins $\to$ Settings… $\to$ Check environment shows how to install it.}}
+If only \code{rtt\_fusion} is missing, loading, rays, camera image, optimising and
+saving work; only the workflow actions report an error. Without \code{fieldtracing} the
+workflow can only compute with rays (representation R).
+\end{hinweis}
+
+For the irradiance the plugin needs a Raytatouille version with the function
+\code{rt.analysis.irradiance\_map}. With a version that is too old it reports: \enquote{\texttt{The
+irradiance needs a newer Raytatouille (rt.analysis.irradiance\_map, \#379).}}
+
+\section{The Raytracer panel}\label{sec:rt-panel}
+\index{Raytracer!panel}
+
+In the \gui{Plugin} dock, choose the entry \gui{Raytracer} in the list at the top. The panel
+shows the description of the plugin, below it the parameters in four groups and below those the
+action buttons. The same actions are available in the menu \menu{Plugins,Raytracer} and as buttons in the
+\gui{Raytracer} group of the tool column (there with the first three letters, e.\,g.
+\gui{Loa} for \gui{Load system}).
+
+\begin{description}
+  \item[\gui{System}] System file, glass catalogues, drawing tolerance.
+  \item[\gui{Trace}] Selection of ray paths, fields and wavelengths, number of drawn
+    rays, colouring, fast irradiance.
+  \item[\gui{Camera image}] Number of rays and pixels of the camera image.
+  \item[\gui{Optimise}] Target file for \gui{Save system}.
+\end{description}
+
+The actions are:
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Action & Short description \\
+\midrule\endhead
+\gui{Load system} & reads the \datei{.rtt.json} and draws it (replaces a previously loaded drawing) \\
+\gui{Trace rays} & rays along the ray paths as lines; optionally fast irradiance \\
+\gui{Camera image} & irradiance on the last surface of each ray path with many rays as an image \\
+\gui{Optimise} & Raytatouille's optimiser; the surfaces are redrawn after every iteration \\
+\gui{Save system} & writes the system as \datei{.rtt.json} \\
+\gui{New Raytatouille system} & new system without a file in the node workflow: source, stop, detector \\
+\gui{Workflow from system} & node workflow from the loaded system \\
+\gui{Update drawing} & draws the system of the node workflow now \\
+\gui{Follow the workflow} & draws what a change in the workflow has changed (runs automatically) \\
+\gui{Section $\to$ group} & only in the context menu of an \code{rtt.section} block in the node workflow \\
+\bottomrule
+\end{referenz}
+
+The parameter values are \textbf{saved with the document} (per plugin). Changing
+a parameter marks the document as modified, but is not an undo step.
+\gui{Reset parameters} at the bottom of the panel resets all parameters to their default values -- that is,
+also the system file and the list of glass catalogues.
+
+Every action runs in the background; the progress is shown in the status bar, and \keys{Esc} or
+\gui{Cancel} aborts. When it has finished, a short summary appears in the status bar;
+more detailed notes (e.\,g. which glass catalogues were loaded) the plugin writes to the
+\gui{Plugin log} dock. All changes an action makes to the model form \textbf{one}
+undo step.
+
+\section{Loading an optical system}\label{sec:rt-laden}
+\index{Raytracer!loading a system}\index{rtt.json@\texttt{.rtt.json}}
+
+\subsection{The system file}
+
+A Raytatouille system is a JSON file with the extension \datei{.rtt.json}. The plugin
+comes with a small example, \datei{examples/singlet\_optim.rtt.json} in the plugin's folder:
+a single lens made of a glass with a constant refractive index of 1.5168, which is to be optimised for a focal length
+of \SI{100}{\milli\metre} and a minimal RMS spot. It shows the
+structure of a system file well:
+
+\begin{lstlisting}
+{
+  "schema_version": "0.9.0",
+  "name": "Singlet to optimize: EFL 100 mm and minimal RMS spot, ...",
+  "units": {"length": "mm", "wavelength": "um"},
+  "wavelengths": [ {"um": 0.5876, "reference": true} ],
+  "aperture": {"type": "epd", "value": 10.0},
+  "fields": { "points": [ {} ] },
+  "root": {
+    "type": "assembly", "name": "system",
+    "children": [
+      { "type": "stop", "name": "stop",
+        "surfaces": [ {"id": "STO",
+                       "aperture": {"type": "circular", "radius": 5.0}} ] },
+      { "type": "lens", "name": "L1",
+        "pose": {"position": [0.0, 0.0, 5.0]},
+        "material": "CONST:1.5168",
+        "surfaces": [ ... "radius": {"value": 103.36, "variable": true} ... ] },
+      { "type": "detector", "name": "image", ... "surfaces": [ {"id": "IMG"} ] }
+    ]
+  },
+  "paths": [ {"name": "main", "events": "auto"} ],
+  "optimization": {
+    "operands":   [ {"type": "efl", "path": "main", "target": 100.0,
+                     "weight": 10000.0} ],
+    "generators": [ {"type": "rms_spot", "path": "main"} ]
+  }
+}
+\end{lstlisting}
+
+The most important parts:
+\begin{itemize}
+  \item \param{wavelengths}: the wavelengths in \si{\micro\metre}, one of them the
+    reference wavelength.
+  \item \param{aperture}: the aperture of the system (here: entrance pupil diameter
+    \SI{10}{\milli\metre}).
+  \item \param{fields}: the field points (here one on the axis).
+  \item \param{root}: the tree of assemblies (\code{assembly}) and elements (stop, lens,
+    detector, \dots) with their surfaces. Every surface has a unique \param{id}
+    (\code{STO}, \code{L1.S1}, \dots).
+  \item \param{paths}: the ray paths with names (here \code{main}). A system can have several,
+    e.\,g. the two arms of an interferometer.
+  \item \param{optimization}: what the optimiser aims for; values with
+    \code{\dq{}variable\dq{}: true} are variables of the optimisation.
+\end{itemize}
+The format itself belongs to Raytatouille and is described there; this manual describes
+only how \produkt{} handles it.
+
+\subsection{Step by step}
+
+\begin{schritte}
+  \item Open the \gui{Plugin} dock and choose \gui{Raytracer}.
+  \item In the \gui{System} group, click the file selection button next to \gui{System file}
+    and choose the \datei{.rtt.json} file. The file dialog shows
+    \enquote{Raytatouille system (*.rtt.json *.json)}.
+  \item If the system uses glasses from catalogues: add the catalogues under
+    \gui{Glass catalogues} or put them next to the system file
+    (\autoref{sec:rt-glaskataloge}).
+  \item Click \gui{Load system}.
+\end{schritte}
+
+The plugin loads the glass catalogues, reads and translates (\enquote{compiles}) the system and
+draws every surface. The status bar shows the name of the system and the number of surfaces,
+e.\,g. \enquote{\texttt{Singlet to optimize: … : 4 surfaces}}. If the document does not yet contain any
+geometry, the application zooms all views to the result.
+
+\gui{Load system} \textbf{replaces} a previously loaded drawing: all objects that the plugin
+has drawn (recognisable by the attributes \param{rtt.surface} or \param{rtt.rim}), and all
+groups whose name begins with \enquote{\texttt{Raytatouille: }}, are removed first.
+Other objects of the document -- such as a mount that you have designed yourself -- remain
+untouched.
+
+\subsection{What is drawn}
+
+\begin{itemize}
+  \item \textbf{Every optical surface} becomes a NURBS surface, named after its \param{id}
+    (e.\,g. \code{L1.S1}). The boundary (aperture) is an exact trim curve: circle or ellipse,
+    possibly with a hole in the middle; rectangles need no trim curve.
+  \item \textbf{Lens edges}: for lenses with two surfaces and circular apertures of equal
+    radius, the edge is drawn as a ruled surface between the two boundary curves. These
+    objects are called \enquote{\textit{Element} edge} (with several, \enquote{edge 2} etc.).
+  \item \textbf{The aperture stop} appears as a ring.
+  \item \textbf{The image surface} (detector) has no aperture of its own in many systems. Then
+    the plugin determines its size from a short trial ray trace: from the extent of the
+    spot plus \SI{25}{\percent} margin, but at least \SI{5}{\percent} of the largest
+    aperture radius of the system -- a sharp focus would otherwise give a surface that could not be seen next to the
+    system.
+\end{itemize}
+
+\subsection{Drawing accuracy}\label{sec:rt-toleranz}
+\index{Drawing tolerance}
+
+The parameter \gui{Drawing tolerance} (default \SI{0.0001}{\milli\metre} =
+\SI{0.1}{\micro\metre}) sets how far the drawn NURBS surface may at most deviate from the
+optical surface. It affects \emph{only the drawing}; rays always run
+on the exact surfaces.
+
+\begin{itemize}
+  \item \textbf{Rotationally symmetric surfaces} (conics, aspheres, axicon, Q-type) with a
+    circular aperture are drawn as surfaces of revolution: the profile is interpolated along
+    its arc length, so that even steep, almost hemispherical lenses are
+    drawn as accurately as flat ones.
+  \item \textbf{Other shapes}, rectangular or elliptical apertures and image surfaces are
+    drawn as bicubic B-spline surfaces over the local x-y plane; the control net is
+    refined until the tolerance is met (6, 10, 18, 34 or 66 control points per
+    direction).
+  \item \textbf{Planes} are exact.
+\end{itemize}
+
+The actual deviation of each surface is in its attribute \param{rtt.nurbs\_error\_mm}
+(visible in the \gui{Properties} dock when you select the surface). Surfaces that exceed the tolerance
+-- typically for non-smooth shapes such as the tip of an axicon -- are named by the
+plugin in the \gui{Plugin log}: \enquote{\texttt{drawn with more than the tolerance (non-smooth
+shapes such as the axicon tip): …}}.
+
+\begin{tipp}
+A larger tolerance (e.\,g. \SI{0.001}{\milli\metre}) makes drawing large systems
+faster and the surfaces lighter, without changing the computation. A smaller one is only worthwhile
+if you reuse the drawn surfaces, e.\,g. export them as STEP for designing a
+mount.
+\end{tipp}
+
+\section{The model tree of the system}\label{sec:rt-modellbaum}
+\index{Model tree!Raytracer}
+
+In the \gui{Model} dock the plugin creates a group structure that follows the tree of the system:
+
+\begin{itemize}
+  \item a top-level group \enquote{\texttt{Raytatouille: }\textit{Name}} -- \textit{Name} is
+    the name of the system from the file or, if this is missing, the file name without extension; a
+    system drawn from the workflow is called \enquote{\textit{Name} (workflow)};
+  \item below it one group per assembly (\code{assembly}) and per element (lens, stop,
+    mirror, detector, \dots), named after the \param{name} of the node, otherwise after its type;
+  \item in the group of an element, its surfaces and lens edges.
+\end{itemize}
+
+So you can use the check boxes of the model tree to hide individual lenses or whole assemblies,
+for instance to look inside a lens. Hiding does not change the computation.
+
+Every drawn surface carries attributes that you see in the \gui{Properties} dock:
+
+\begin{referenz}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Attribute & Meaning \\
+\midrule\endhead
+\param{rtt.surface} & \param{id} of the surface in the system \\
+\param{rtt.location} & location of the surface in the system tree (JSON path, e.\,g. \code{/root/children/1/surfaces/0}) \\
+\param{rtt.kind} & kind of surface according to Raytatouille (e.\,g. stop, detector) \\
+\param{rtt.shape} & shape of the surface according to Raytatouille \\
+\param{rtt.nurbs\_error\_mm} & largest deviation of the drawing in mm \\
+\param{rtt.anchor} & only on the first surface: anchor of the system \\
+\param{rtt.revision} & only on the anchor: number of the system state (\autoref{sec:rt-undo}) \\
+\param{rtt.file} & only on the anchor: path of the loaded file \\
+\param{rtt.workflow} & only on the anchor, if the system comes from the workflow: identifier of its state \\
+\param{rtt.rim} & on lens edges: name of the element \\
+\bottomrule
+\end{referenz}
+
+\begin{warnung}
+Do not change or delete these attributes by hand. The plugin recognises its drawing and
+the current system state by them. If the anchor is missing, the plugin reloads the
+system file at the next action.
+\end{warnung}
+
+\section{Glass catalogues}\label{sec:rt-glaskataloge}
+\index{Glass catalogue}\index{AGF}
+
+Glasses such as \code{N-BK7} or \code{N-SF6} come from glass catalogues in AGF format
+(\datei{*.agf}). A material with a constant refractive index (\code{CONST:1.5168} in the example)
+needs no catalogue.
+
+\subsection{Where the plugin takes the catalogues from}
+
+At every load the plugin uses, in this order and without duplicates:
+\begin{enumerate}
+  \item the files of the \gui{Glass catalogues} list in the panel (group \gui{System});
+  \item all \datei{*.agf} files in the folder of the system file;
+  \item all \datei{*.agf} files in the subfolder \datei{catalogs} next to the system file;
+  \item catalogues stored in the document's node workflow, as far as no file
+    provides them (see below).
+\end{enumerate}
+
+After loading, the \gui{Plugin log} names all catalogues used in a line such as
+\enquote{\texttt{glass catalogues: SCHOTT.agf, OHARA.agf}}; stored catalogues carry the
+suffix \enquote{\texttt{(stored)}}. A catalogue that cannot be read is named in the log with its
+error message (\enquote{\texttt{catalogue …: …}}) and skipped; the others
+are loaded anyway.
+
+\subsection{Adding and removing catalogues}
+
+\begin{schritte}
+  \item Under \gui{Glass catalogues}, click \gui{Add…}.
+  \item Choose one or more AGF files (the filter shows \enquote{Glass catalogues
+    (*.agf *.AGF)}, alternatively \enquote{All files (*)}).
+  \item To remove one, select an entry and click \gui{Remove}.
+  \item Reload the system (\gui{Load system}) so that the changed list takes effect.
+\end{schritte}
+
+\subsection{Catalogues in the document}
+
+The \gui{Glass catalogues} list is a parameter of the panel and is therefore saved with the document
+-- but only as a list of \emph{paths}. So that a document also computes on another
+computer without the AGF files, the node workflow stores the catalogues themselves:
+the Raytracer panel is the \emph{one} place where you specify catalogues. The workflow
+takes over the catalogues listed there (and the \datei{*.agf} next to the system file) and stores
+their contents in the source block of the system at the next check or computation (\gui{Check workflow}, \gui{Run workflow}).
+After that the \datei{.rttf} file computes without the AGF files, and
+the Raytracer panel also uses the stored catalogues if a file is missing.
+
+\begin{tipp}
+If you want to pass on a document that uses glasses from catalogues: create a workflow with
+\gui{Workflow from system}, run \gui{Check workflow} once and
+save the document. The catalogues then travel along in the document.
+\end{tipp}
+
+\subsection{Typical errors with catalogues}
+
+If a glass is missing, \gui{Load system} aborts with a message of the form \enquote{\textit{File}
+\texttt{cannot be used:} \textit{error from Raytatouille}}. If the error message mentions a
+catalogue, the plugin adds the note \enquote{\texttt{Glass catalogues: put the *.agf files
+next to the system file or list them under Glass catalogues.}} Then check:
+\begin{itemize}
+  \item whether the catalogue the glass comes from is in the list or next to the system file;
+  \item whether the log names the catalogue as loaded -- if not, the reason is given there;
+  \item whether the glass name in the system file appears exactly like this in the catalogue.
+\end{itemize}
+
+\section{Source: fields, wavelengths and aperture}\label{sec:rt-quelle}
+
+What shines into the system is set by the system file: the field points (\param{fields}),
+the wavelengths (\param{wavelengths}) with their reference wavelength and their weights, the
+aperture (\param{aperture}) and the position of the object (at infinity or at a finite distance).
+In the node workflow these settings appear in the source block \block{rtt.source}; its
+\gui{Parameters…} shows them for editing (\autoref{sec:rt-workflow}).
+
+In the panel you only choose, for \gui{Trace rays} and \gui{Camera image}, \emph{which} fields and
+wavelengths are computed:
+
+\begin{description}
+  \item[\gui{Field}] \code{0} computes all field points; \code{1}, \code{2}, \dots{} only the
+    first, second, \dots{} field point of the system.
+  \item[\gui{Wavelengths}] \code{all} computes all wavelengths of the system, \code{reference}
+    only the reference wavelength.
+\end{description}
+
+The rays start on a hexapolar grid over the pupil: one ray in the centre and
+rings with 6, 12, 18, \dots{} rays. Therefore only certain numbers of rays are possible --
+1, 7, 19, 37, 61, 91, 127, \dots{} (in general $1 + 3r(r+1)$ for $r$ rings). The plugin takes
+the number of rings whose number of rays is closest to the one set, but at least one
+ring.
+
+\section{Tracing rays}\label{sec:rt-strahlen}
+\index{Raytracer!tracing rays}\index{Ray path}
+
+\gui{Trace rays} traces rays along the ray paths of the system and draws them as
+lines into the views.
+
+\begin{schritte}
+  \item Load a system (\autoref{sec:rt-laden}).
+  \item In the \gui{Trace} group, set:
+    \begin{itemize}
+      \item \gui{Paths}: the names of the ray paths, separated by commas, e.\,g.
+        \code{reference, sample}. Empty: all ray paths of the system.
+      \item \gui{Field} and \gui{Wavelengths} as in \autoref{sec:rt-quelle}.
+      \item \gui{Rays (drawn)}: rays per field and wavelength (default 127, at most
+        20\,000).
+      \item \gui{Colour by}: colouring by \code{wavelength}, \code{field} or \code{path}.
+    \end{itemize}
+  \item Click \gui{Trace rays}.
+\end{schritte}
+
+\subsection{Result}
+
+In the \gui{Results} dock a new run \enquote{\texttt{Trace }\textit{File}} is created
+(\textit{File} is the name of the system file up to the first dot, e.\,g. \code{Trace
+singlet\_optim}). For each ray path it contains a line set \enquote{\texttt{Rays
+}\textit{Path}}, which you can show and hide individually. Every ray is a polyline from
+surface to surface; a ray that gets lost on the way (vignetted, total internal reflection, \dots)
+ends there.
+
+The colouring:
+\begin{referenz}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\gui{Colour by} & Colour map & Value \\
+\midrule\endhead
+\code{wavelength} & viridis & wavelength in nm \\
+\code{field} & plasma & number of the field point (1, 2, \dots) \\
+\code{path} & coolwarm & number of the ray path (1 to the number of ray paths) \\
+\bottomrule
+\end{referenz}
+
+For each ray path the status bar reports how many of the drawn rays reach its end,
+e.\,g. \enquote{\texttt{rays reaching the end of the path – main: 217/217}}. Fewer
+than all means vignetting or other losses.
+
+\subsection{Rays through grating blocks of the workflow}\label{sec:rt-strahlen-workflow}
+\index{Raytracer!rays through gratings}
+
+If a branch of the node workflow leads through a block of a different kind -- a FourierGrating grating
+or a stack (\block{fg.grating}, \block{fg.stack}), an hp-FEM grating --, the
+Raytatouille system alone cannot continue computing there: its ray path ends before the first
+such block and is called \enquote{\textit{Branch}\texttt{ (aim)}}. In this case \gui{Trace rays}
+computes the workflow itself, only with rays (without fields, with the positions of the
+actuators), and draws the rays through all blocks up to the detectors: behind a grating
+every diffraction order that is not too weak.
+
+\begin{itemize}
+  \item \gui{Weakest order drawn} (group \gui{Trace}, default 0.01): a bundle that is weaker
+    than this fraction of the strongest bundle through the same block is not drawn. 0
+    draws every order, including those that end at the next component.
+  \item \gui{Paths} takes the names of the branches (e.\,g.\ \code{Sensor}); per branch a
+    line set \enquote{\texttt{Rays }\textit{Branch}} is created. \gui{Colour by} \code{path} numbers the
+    branches.
+  \item \gui{Quick irradiance} is not available this way -- the camera images are computed by
+    \gui{Run workflow}.
+\end{itemize}
+
+Blocks without a Raytatouille surface that lie on a plane -- such as the stacks E1 and E2 on the
+outer sides of the grating plates -- are drawn by the Raytracer as discs (as large as the nearest
+drawn surface, in the group \gui{Blocks of the workflow}), at their current position with the
+positions of the actuators. The rays also bend there: at E2 they leave the glass of the
+second plate.
+
+The gratings are computed by FourierGrating in the Raytracer's process (the same Python environment);
+what it cannot compute itself is computed by the block's plugin. The exposure head
+\code{belichtungskopf\_frobsy\_fg-4.rttf} takes a few seconds with 127 rays.
+
+\begin{tipp}
+Individual rays can be converted into CAD curves, for instance to measure on them or to
+export them: right-click the line set in the \gui{Results} dock, \gui{Convert to CAD
+curves…}, then in the dialog use \enquote{Every n-th ray} to specify which fraction of rays
+is taken over.
+\end{tipp}
+
+\subsection{Clicking, moving, rotating, hiding and deleting rays}\label{sec:rt-strahlen-objekt}
+
+The computed rays of a run are \emph{one} element in the views: a click on
+any ray selects all rays of this run (highlighted yellow, turquoise under the
+mouse pointer). \gui{Move} and \gui{Rotate} move and rotate them respectively, \keys{Del}
+deletes them -- each undoable --, \gui{Hide} (\keys{H}) hides them and
+\gui{Unhide} (\keys{Shift+H}) shows them again (section~\ref{sec:ergebnis-zeichnungen}).
+
+\begin{hinweis}
+Moving and rotating rays is a pure \emph{display} transformation: the
+rays are not recomputed, and the optical system does not change. This lets you,
+for example, compare two runs side by side. They are saved (\gui{Save…}) and converted into CAD curves
+where they are shown.
+\end{hinweis}
+
+\subsection{Several ray paths}
+
+Systems with beam splitters -- such as an interferometer -- have several ray paths. Without an entry
+under \gui{Paths}, \gui{Trace rays} traces all of them; each ray path gets its own
+line set. An unknown name leads to the message \enquote{\texttt{Unknown path …. Paths of
+this system: …}}, which lists the existing names. If one of several ray paths fails,
+the others are traced anyway; the status bar names the failed one
+(\enquote{\texttt{not traced: …}}), the log the reason.
+
+\subsection{Folded and tilted ray paths}\label{sec:rt-gefaltet}
+\index{Ray path!folded}
+
+Aiming the rays in Raytatouille (\emph{ray aiming}) needs a rotationally symmetric
+ray path. For folded or tilted ray paths (beam splitters, interferometers such as a
+Linnik) the plugin starts the rays itself: on the same hexapolar grid over the
+stop opening, parallel along the field angles (object at infinity) or from the
+object points (object at a finite distance). This is exact if the aperture stop is the
+\emph{first} surface of the ray path, as with an illumination stop. Otherwise the
+plugin reports: \enquote{\texttt{Raytatouille cannot aim rays into this path (…). The plugin can start
+them itself only when the aperture stop is the first surface of the path.}}
+
+These own start rays exist only for field angles with an object at infinity and for
+object heights with a finite object; for other field types a corresponding message appears.
+
+\section{Irradiance on the image surface}\label{sec:rt-bestrahlung}
+\index{Irradiance!Raytracer}\index{Camera image!Raytracer}
+
+The plugin computes the irradiance on the \emph{last surface} of each ray path,
+usually the image surface. The computation is done by Raytatouille: every cell of a grid
+receives the incident ray weight per projected cell area. The result is relative
+(unit \code{W/mm\textsuperscript{2} (rel.)}); the weights of the wavelengths from the system
+are taken into account. Ray paths that end on the same surface are added --
+incoherently, that is without interference.
+
+There are two ways:
+
+\subsection{Fast irradiance with \gui{Trace rays}}
+
+If \gui{Quick irradiance} is switched on in the \gui{Trace} group (default: off),
+\gui{Trace rays} additionally computes a coarse irradiance with few rays:
+\gui{Rays (quick irradiance)} (default 5\,000 per field and wavelength) on a grid of
+\gui{Quick irradiance grid} cells on the long side (default 128). The result appears as
+colour on the surface (\enquote{\texttt{Irradiance }\textit{Surface}} in the run), with a colour bar in
+the views. The status bar names the peak value, e.\,g. \enquote{\texttt{irradiance on IMG
+(peak 1.5e+06)}}.
+
+\subsection{Camera image with \gui{Camera image}}
+
+For a smooth, meaningful image use \gui{Camera image}. It traces many
+rays and shows the result as an image in the \gui{Image} window.
+
+\begin{schritte}
+  \item In the \gui{Trace} group, choose the ray paths, fields and wavelengths
+    (the same parameters as for \gui{Trace rays}).
+  \item In the \gui{Camera image} group, set:
+    \begin{itemize}
+      \item \gui{Rays per field and wavelength} (default 200\,000, from 1\,000 to
+        50\,000\,000). The computing time grows linearly with the number of rays.
+      \item \gui{Pixels (long side)} (default 512). The pixels are square; the sensor is
+        the aperture of the surface (or the size of the image surface determined by the plugin).
+      \item \gui{Also on the surface in 3D} (default: on): the image additionally as colour on the
+        surface in the views.
+    \end{itemize}
+  \item Click \gui{Camera image}.
+\end{schritte}
+
+The \gui{Image} window shows \enquote{\texttt{Camera image }\textit{Surface}} with axes in mm,
+a colour bar and the value under the mouse pointer. \gui{log} switches to a logarithmic scale
+-- useful for seeing faint stray light next to a bright spot. The mouse wheel zooms,
+dragging pans, a double click shows the whole image. The description of the image names the
+surface, the number of rays, the ray paths, fields and wavelengths involved, the
+number of pixels and the pixel size in \si{\micro\metre}.
+
+\begin{hinweis}
+Rays that are not counted -- outside the grid, vignetted or not reaching the
+surface -- are listed by the \gui{Plugin log} per surface and ray path
+(\enquote{\texttt{rays not counted – outside the grid: …, vignetted: …, not reached: …}}).
+Many rays \enquote{outside the grid} usually mean that the image surface is smaller than
+the spot.
+\end{hinweis}
+
+\subsection{Limitations}
+
+\begin{itemize}
+  \item The irradiance is only mapped onto \textbf{plane} last surfaces. On a
+    curved surface of revolution the log reports \enquote{\texttt{irradiance on …: curved surface of
+    revolution – not mapped yet}}. If none of the ray paths ends on a drawn plane
+    surface, \gui{Camera image} aborts with \enquote{\texttt{No camera image: none of the paths
+    ends on a drawn plane surface.}}
+  \item If the last event of a ray path changes the ray weight (e.\,g. a
+    reflecting or absorbing last surface), the plugin computes with recorded
+    ray paths whose memory requirement grows with the number of rays, and limits the computation to
+    80 pupil rings (about 19\,400 rays per field and wavelength). The log points this out.
+\end{itemize}
+
+\section{Rays for the Path Tracer}\label{sec:rt-pathtracer}
+\index{Ray file}
+
+\gui{Rays for the Path Tracer} traces one ray path (\gui{Paths}: exactly one; empty: the
+first) for all fields (or the one chosen in \gui{Field}) and wavelengths (\gui{Wavelengths}) with
+\gui{Rays per field and wavelength} rays (group \gui{Path Tracer}) and writes the rays
+that leave the ray path into the ray file \gui{Ray file} (empty:
+\code{<System>.rays.npz}). Every ray carries a power: field weight $\times$
+wavelength weight $\times$ its weight after the ray path (Fresnel, absorption,
+diffraction efficiency), divided by the number of rays started -- together the fraction of the
+light that leaves the luminaire. The status bar names the number and the fraction. In the Path Tracer the
+file becomes the source (\autoref{sec:pt-leuchte-rtt}).
+
+\section{Optimising with live updating}\label{sec:rt-optimieren}
+\index{Optimisation!Raytracer}\index{Merit function}
+
+\gui{Optimise} starts Raytatouille's optimiser with the variables and the merit function
+(\emph{merit function}) of the system. What is optimised is set in the system file: values with
+\code{\dq{}variable\dq{}: true} are variables; the section \param{optimization} names target quantities
+(\param{operands}, e.\,g. a focal length with target and weight) and further contributions to the
+merit function (\param{generators}, e.\,g. the RMS spot). The panel has no
+parameters for this.
+
+\begin{schritte}
+  \item Load the system.
+  \item Open the \gui{Plot} dock to follow the progress.
+  \item Click \gui{Optimise}.
+  \item Watch the views: after every accepted iteration the changed
+    surfaces and lens edges are redrawn. In the \gui{Plot} dock the curve
+    \enquote{\texttt{Merit function}} ($\log_{10}\varphi$ over the iteration) grows; the status bar
+    shows \enquote{\texttt{iteration }$k$\texttt{: }$\varphi$\texttt{ = …}}.
+  \item Wait for the end -- or abort with \keys{Esc}. Aborting ends with the
+    last accepted state.
+\end{schritte}
+
+At the end the status bar reports the status of the optimiser, the number of iterations and the
+final value of the merit function, in the form \enquote{\textit{Status} \texttt{after }\textit{n}\texttt{ iterations, }$\varphi$\texttt{ = …}}. In the \gui{Results} dock the run is called \enquote{\texttt{Optimisation}}.
+
+The optimised system is a new \emph{system state}. All following actions
+(\gui{Trace rays}, \gui{Camera image}, \gui{Save system}) use it. The whole optimisation is
+one undo step: \menu{Edit,Undo} restores the drawing \emph{and} the system from before
+(\autoref{sec:rt-undo}).
+
+\begin{warnung}
+The optimised state lives in the plugin process. It is not written to the system file until
+you choose \gui{Save system}. If the plugin is restarted or the document is opened again
+later, the plugin loads the system file from disk at the next action -- that is, the
+\emph{non}-optimised state -- and redraws it. Therefore always save an optimisation result
+with \gui{Save system}, or work with a node workflow that keeps the result
+in the document (\autoref{sec:rt-workflow}).
+\end{warnung}
+
+\section{Saving the system}\label{sec:rt-speichern}
+
+\gui{Save system} writes the current system as \datei{.rtt.json}:
+\begin{itemize}
+  \item to the location in \gui{Save as} (group \gui{Optimise}; the file dialog asks for a
+    location for \enquote{Raytatouille system (*.rtt.json)}),
+  \item or, if \gui{Save as} is empty, next to the loaded file. Its name then ends
+    in \datei{.optimised.rtt.json} instead of \datei{.rtt.json}: the file
+    \datei{lens.rtt.json} becomes \datei{lens.optimised.rtt.json}.
+\end{itemize}
+The status bar reports \enquote{\texttt{saved …}} with the full path.
+
+If the document contains a node workflow with the system, \gui{Save system} exports the system
+of the workflow -- including all changes made there.
+
+\section{Undo}\label{sec:rt-undo}
+\index{Undo!Raytracer}
+
+Every action of the plugin is \textbf{one} undo step in \produkt{} (\keys{Ctrl+Z}),
+even if it is aborted or fails. So that the optical system too -- not just
+the drawing -- follows undo, the plugin numbers every system state and
+stores the number in the attribute \param{rtt.revision} of the first surface. If
+\menu{Edit,Undo} undoes an optimisation, the application also restores this attribute,
+and the next action computes again with the system \emph{before} the optimisation.
+\menu{Edit,Redo} restores the optimised state.
+
+With a node workflow, the identifier of the workflow state
+(\param{rtt.workflow}) is used instead of the revision number; an optimisation that writes its result into the workflow
+is undone together with its drawing.
+
+\section{The Raytracer in the node workflow}\label{sec:rt-workflow}
+\index{Node workflow!Raytracer}
+
+The node workflow (\autoref{kap:workflow}) represents an optical system as blocks and
+connections and can compute rays and fields in it, include gratings of other plugins and
+show camera images in display blocks. The Raytracer plays three roles in it:
+
+\begin{enumerate}
+  \item It \textbf{creates workflows} from a system (\gui{Workflow from system}) or from scratch
+    (\gui{New Raytatouille system}).
+  \item It \textbf{draws} the system that the workflow describes and keeps the drawing
+    up to date (\gui{Follow the workflow}, \gui{Update drawing}).
+  \item It is a \textbf{block provider}: the Raytatouille blocks (\code{rtt.*}) are computed in its
+    process.
+\end{enumerate}
+
+\subsection{Workflow from a system}
+
+\begin{schritte}
+  \item Load a system with \gui{Load system}.
+  \item Choose \gui{Workflow from system}.
+  \item The \gui{Node workflow} window opens with the blocks: a source
+    (\block{rtt.source}), sections (\block{rtt.section}, e.\,g. an objective),
+    mirrors, beam splitters, detectors -- and for each ray path of the system a
+    \emph{branch} (\emph{branch}).
+\end{schritte}
+
+The status bar reports the number of blocks, connections and branches. If there already was a workflow
+of the same system, \gui{Workflow from system} takes over your changes to it: positions of the
+blocks, muted blocks, parameters, replaced blocks (with their ports),
+added blocks and connections, representations (transport) of the connections and your own
+branches. The message names what was kept (\enquote{\texttt{kept …}}).
+
+\subsection{A new system without a file}
+
+\gui{New Raytatouille system} creates a system directly in the workflow: a source with
+default settings (mm/\si{\micro\metre}, d-line, entrance pupil \SI{4}{\milli\metre},
+one field point on the axis -- changeable in the source's \gui{Parameters…}), a stop, a
+detector and the branch \code{main}. In between you insert parts from the library
+(\gui{Add block}: \emph{Raytatouille mirror}, \emph{beam splitter}, \emph{lens},
+\emph{detector}), connect their ports and record the branch again. Such a system
+is drawn, computed and saved like an imported one. \menu{Edit,Undo} brings back the
+previous workflow.
+
+\subsection{The workflow is authoritative}
+
+As soon as the workflow contains the system, it is authoritative for the Raytracer:
+\begin{itemize}
+  \item \gui{Trace rays}, \gui{Camera image} and \gui{Optimise} compute with the system that the
+    workflow describes; the glass catalogues travel along.
+  \item \gui{Parameters…} of a Raytatouille block shows one tab per element with the
+    exact data (radii, conic constants, apertures, positions of the surfaces, glasses,
+    interactions), lengths in mm, angles in degrees; the property \enquote{variable} of a
+    value is a check box. Only the values you change are written back.
+  \item Shortly after every change in the workflow the plugin redraws the system
+    (\gui{Follow the workflow} -- the application starts this action itself when the plugin
+    is not computing anything). A half-entered value simply waits for the next change;
+    problems are in the log (\enquote{\texttt{drawing not updated: …}}).
+  \item \gui{Update drawing} draws immediately. Before every computation the system is redrawn anyway
+    if the workflow has changed. Without a workflow the action reports \enquote{\texttt{No
+    node workflow with a system – Workflow from system makes one.}}
+  \item \gui{Optimise} writes its result into the blocks of the workflow.
+  \item \gui{Save system} exports the system of the workflow as \datei{.rtt.json}.
+\end{itemize}
+
+Without a workflow the plugin works with the loaded file as in the previous sections.
+
+\begin{hinweis}
+A workflow from an older version whose blocks do not yet contain the system data is
+not considered authoritative; the plugin then computes with the system file. Run
+\gui{Workflow from system} once to take the data over into the workflow.
+\end{hinweis}
+
+\subsection{Breaking a section up into a group}
+
+An \block{rtt.section} block combines several elements of an assembly, e.\,g. a whole
+objective. In the context menu of such a block the Raytracer offers \gui{Section $\to$ group}:
+the section becomes a group with one block per element (lens group, stop, \dots), each
+with its data and its part of each pass. The light stays the same; the action is one
+undo step. A double click opens the group. Afterwards you can, for example, create a variant of the
+group and replace a lens group in it with an ideal lens (see
+\autoref{kap:workflow}).
+
+\subsection{Raytatouille blocks}
+
+The Raytracer supplies the workflow with the block types \code{rtt.*}: source, section, mirror,
+beam splitter, detector and the new parts \code{rtt.part.*} (mirror, beam splitter, lens,
+stop, detector). The workflow engine (plugin \plugin{Workflow}) asks the Raytracer for
+these types and has them computed in its process; each run is prepared once with the whole
+graph (system from the data of the blocks, glass catalogues of the source). The table of all
+block types with ports and parameters is in \autoref{sec:ref-rt-bloecke}.
+
+\subsection{Fields instead of rays (representation H)}\label{sec:rt-felder}
+\index{Fieldtracing}\index{Representation H}
+
+Every connection of the workflow carries light in a \emph{representation}: \textbf{R} for rays,
+\textbf{H} for fields. Fields are computed by the package \code{fieldtracing}; if it is installed in the plugins' Python,
+the workflow's planner can plan connections as H or execute a connection fixed to H.
+Without \code{fieldtracing} only rays are available.
+
+Fields are needed where rays are not sufficient, above all near a focus. For this the panel
+of the \plugin{Workflow} plugin contains \gui{Field accuracy $\boldsymbol{\varepsilon}$ (H links)} (the permitted
+deviation of a field propagation relative to the peak amplitude, default 0.02) and \gui{Wave
+optics near a focus (automatic)} (default: on): a camera on a connection set to
+\enquote{auto} checks whether the rays cross or focus near it, and then computes
+with fields from the last surface on. After the run the connection shows what was used,
+e.\,g. \textbf{R$\to$H}. Details are in \autoref{kap:workflow}.
+
+\section{Typical workflows}\label{sec:rt-ablaeufe}
+
+\subsection{Optimising a single lens}\label{sec:rt-ablauf-singlet}
+
+The supplied example shows the whole procedure in a few minutes.
+
+\begin{schritte}
+  \item \menu{File,New} -- an empty document.
+  \item Panel \gui{Raytracer}: \gui{System file} $\to$
+    \datei{examples/singlet\_optim.rtt.json} from the plugin's folder.
+  \item \gui{Load system}. The stop (ring), lens \code{L1} with edge and the
+    image surface \code{IMG} appear. The model tree contains \enquote{Raytatouille: Singlet to optimize: …}.
+  \item \gui{Trace rays} with the default values: 127 rays. The focus is still beside the
+    image surface.
+  \item Open the \gui{Plot} dock, \gui{Optimise}. The lens radii and the distance of the image surface
+    change live; the merit function falls.
+  \item \gui{Trace rays} once more: the rays now meet on the image surface.
+  \item \gui{Camera image}: the spot image on \code{IMG} in the \gui{Image} window. Switch on
+    \gui{log} to see the edge of the spot.
+  \item \gui{Save system}: the result is saved as \datei{singlet\_optim.optimised.rtt.json} next to
+    the original file.
+  \item If you do not like the result: \keys{Ctrl+Z} undoes the optimisation; drawing and
+    system are back in their initial state.
+\end{schritte}
+
+\subsection{Analysing a lens with catalogue glass}
+
+\begin{schritte}
+  \item Put the AGF catalogues into the folder of the system file or into its subfolder
+    \datei{catalogs} -- or add them under \gui{Glass catalogues}.
+  \item \gui{Load system}; check in the \gui{Plugin log} which catalogues were loaded.
+  \item \gui{Trace rays} with \gui{Field} = \code{0}, \gui{Wavelengths} = \code{all},
+    \gui{Colour by} = \code{field}: the bundles of the field points can be told apart.
+  \item For the chromatic aberrations: \gui{Colour by} = \code{wavelength} and \gui{Field} = \code{1}
+    (only the axial point).
+  \item \gui{Camera image} with \gui{Field} = \code{2} shows the spot image of the second
+    field point only; with \gui{Wavelengths} = \code{reference} only at the reference wavelength.
+  \item Hide front lenses in the model tree to see the rays inside.
+\end{schritte}
+
+\subsection{An interferometer with several ray paths}
+
+\begin{schritte}
+  \item Load the system. The status bar of \gui{Trace rays} names each ray path with
+    its rays.
+  \item \gui{Colour by} = \code{path}: each arm has its own colour; in the \gui{Results} dock
+    each arm can be shown and hidden individually.
+  \item \gui{Paths} = \textit{name of an arm}: only this arm.
+  \item \gui{Camera image}: arms that end on the same surface are added (incoherently).
+    Interference between the arms is computed by the node workflow (\autoref{kap:workflow}).
+  \item If the plugin reports that it cannot aim into a ray path, check whether the
+    aperture stop is the first surface of this ray path (\autoref{sec:rt-gefaltet}).
+\end{schritte}
+
+\subsection{Building a system in the workflow and passing it on}
+
+\begin{schritte}
+  \item \gui{New Raytatouille system} -- or load an existing system and \gui{Workflow
+    from system}.
+  \item In the \gui{Node workflow} window insert and connect parts; enter their
+    position and data with \gui{Parameters…}. The CAD views show the new system after every change.
+  \item \gui{Check workflow} (plugin \plugin{Workflow}): the workflow checks the system and
+    stores the glass catalogues in the document.
+  \item \gui{Run workflow} computes the display blocks; \gui{Trace rays} and \gui{Camera image}
+    in the Raytracer panel compute with the same system.
+  \item Save the document (\keys{Ctrl+S}). The \datei{.rttf} file contains the system, the
+    catalogues and the last results of the display blocks; it also computes on another
+    computer without the AGF files.
+  \item Anyone who wants to continue editing the system in Raytatouille itself gets it with
+    \gui{Save system} as \datei{.rtt.json}.
+\end{schritte}
+
+\section{Symptoms and remedies}\label{sec:rt-fehler}
+
+\begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Message or observation & Cause and remedy \\
+\midrule\endhead
+\texttt{Choose the optical system first: …} & No \gui{System file} chosen. Choose a file, then \gui{Load system}. \\
+\texttt{The system file does not exist: …} & File moved or deleted (e.\,g. document from another computer). Choose the path again. \\
+\textit{File} \texttt{cannot be used: …} & Raytatouille cannot translate the system, often because of a missing glass. Check the catalogues (\autoref{sec:rt-glaskataloge}); otherwise read Raytatouille's error message. \\
+\texttt{The Python package 'raytatouille' is not installed …} & Install the package in the plugins' Python (\gui{Check environment}). \\
+\texttt{The irradiance needs a newer Raytatouille …} & Update Raytatouille. \\
+\texttt{Unknown path …} & Name under \gui{Paths} misspelt; the message names the existing ones. \\
+\texttt{Raytatouille cannot aim rays into this path …} & Folded or tilted ray path whose first surface is not the aperture stop (\autoref{sec:rt-gefaltet}). \\
+\texttt{No camera image: none of the paths ends on a drawn plane surface.} & The last surface is curved or not drawn. Add a plane image surface to the system. \\
+Camera image almost empty, many rays \enquote{outside the grid} & The image surface is smaller than the spot. Enlarge the aperture of the image surface in the system. \\
+Spot in the camera image smaller than one pixel & Increase \gui{Pixels (long side)} or define the image surface with a smaller aperture. \\
+Camera image noisy & Increase \gui{Rays per field and wavelength}. \\
+After opening a document the optimisation result is gone & The optimised state was only in the plugin process; the plugin has reloaded the file. Choose \gui{Save system} before closing or work with a workflow. \\
+\texttt{The node workflow needs the Python package rtt\_fusion …} & Install \code{rtt-fusion} in the plugins' Python. \\
+\texttt{A new system needs a newer RTT-Fusion …}, \texttt{Section $\to$ group needs a newer RTT-Fusion …} & Update RTT-Fusion. \\
+\texttt{The system of the node workflow is not valid: …} & A value in the workflow does not give a valid system. Check the last change or revert it with \keys{Ctrl+Z}. \\
+\texttt{Section $\to$ group needs a node workflow made from a system …} & First \gui{Workflow from system}. \\
+An element is marked inactive in CAD but is computed anyway & The attribute \param{sim.inactive} is not yet evaluated by the Raytracer; the log names such elements (\enquote{\texttt{marked inactive in CAD but still traced …}}). \\
+\bottomrule
+\end{referenz}
+
+\section{Limits}\label{sec:rt-grenzen}
+
+\begin{itemize}
+  \item Elements cannot yet be switched off for the computation. Objects with the
+    attribute \param{sim.inactive} (shown grey in the model tree) are computed anyway
+    and only named in the log.
+  \item Optical parameters (radii, thicknesses) cannot be edited via the CAD geometry,
+    only in the system file or in the node workflow.
+  \item The irradiance is only mapped onto plane last surfaces.
+  \item The results of the panel actions (rays, camera images, optimisation curve) are
+    not saved in the document; the results of the display blocks of the
+    node workflow are saved.
+\end{itemize}

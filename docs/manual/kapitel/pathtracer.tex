@@ -281,7 +281,7 @@ Material neu oder ergänzen Sie die Tabelle.
 Statt in der Tabelle kann ein Material auch im Knoten-Workflow entstehen: aus einer BSDF-Datei,
 aus einem Modell oder als Mischung. Das ist der Weg für Materialien aus Simulationen (z.\,B. eine
 raue Oberfläche aus SpeckleBem) und für gemessene Daten. Das Kontextmenü des Workflow-Editors
-(\gui{Add block}, Gruppe \gui{Path Tracer}) bietet vier Blöcke, alle nur mit Datenanschlüssen vom
+(\gui{Add block}, Gruppe \gui{Path Tracer}) bietet acht Blöcke, alle nur mit Datenanschlüssen vom
 Typ \code{bsdf}:
 
 \begin{referenz}{@{}>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}X@{}}
@@ -1017,7 +1017,7 @@ Rechnung bricht mit Speichermangel ab & \gui{Processes} verringern (NumPy-Kern) 
 
 \begin{itemize}
   \item Keine kontinuierlichen Spektren und Farben: Gerechnet wird mit einzelnen Linien.
-  \item Keine gemessenen Materialien (BRDF-Daten).
+  \item Gemessene Materialien nur als tabellierte BSDF (\code{.bsdf}-Datei, Art \code{tabulated}).
   \item Quellen und Kameras dürfen nicht in Glas liegen.
   \item Ergebnisse werden nicht mit dem Dokument gespeichert; dafür gibt es \gui{Also write to
     file}.

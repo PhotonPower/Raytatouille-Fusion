@@ -1,0 +1,1208 @@
+% Chapter: The FourierGrating plugin (diffraction gratings, RCWA / Fourier modal method)
+% Sources: python/plugins/fouriergrating/ (fg_*.py, plugin.json, README.md), CHANGELOG.md,
+% docs/adr/0010-multi-plugin-workflow.md
+\chapter{Diffraction gratings with FourierGrating}\label{kap:fouriergrating}
+\index{FourierGrating}\index{Diffraction grating}\index{RCWA}
+
+The plugin \plugin{FourierGrating} computes the diffraction of light by periodic structures:
+line gratings, crossed gratings, layer stacks with lamellae, profiles or arbitrarily shaped
+inclusions. It connects \produkt{} with the kernel \emph{FourierGrating}, an
+implementation of rigorous coupled-wave analysis (RCWA, also called the Fourier modal method)
+and of the differential method. Everything you set for a grating -- structure,
+materials, layers, illumination -- is in the \gui{Plugin} panel; the results appear as
+tables, bars, curves and images in the result windows of the application.
+
+This chapter describes the plugin from the user's point of view: first the grating model with its
+coordinates, then materials, layers and illumination, then the calculations (single calculation,
+scan, effort estimate, optimisation), the near field, layers from CAD bodies and the grating as a block
+in the node workflow. It closes with step-by-step workflows, typical errors and the
+limits of the plugin. The complete list of all parameters with default values and value ranges
+is in the appendix, \autoref{kap:plugin-fouriergrating}.
+
+\section{Overview}\label{sec:fg-ueberblick}
+
+\subsection{What the plugin can do}
+
+\begin{itemize}
+  \item \textbf{Single calculation} (\gui{Solve}): the diffraction efficiency of every reflected and
+    transmitted order, the sums $\Sigma R$ and $\Sigma T$, the absorption and the
+    energy balance.
+  \item \textbf{Scan} (\gui{Scan}): the same quantities over lists or ranges of the wavelength,
+    the angles of incidence, the polarisation and over any numerical value of the configuration
+    (sweep), as curves.
+  \item \textbf{Effort estimate} (\gui{Estimate}): number of calculations, matrix size and rough
+    memory requirement, before you start a large calculation.
+  \item \textbf{Optimisation} (\gui{Optimise}): choose layer thicknesses, lamella edges, periods or other
+    numbers of the configuration such that a weighted sum of efficiencies becomes maximal or
+    minimal -- with the exact gradients of FourierGrating.
+  \item \textbf{Littrow angle} (\gui{Set Littrow angle}): the angle of incidence at which a
+    reflected order runs back into the direction of incidence.
+  \item \textbf{Near field} (\gui{Near field}): the electromagnetic field in and at the grating as
+    images and curves.
+  \item \textbf{Layers from CAD bodies} (\gui{Layer from CAD bodies}, \gui{Check CAD layers}):
+    a unit cell drawn in the CAD as a grating layer.
+  \item \textbf{Configuration files} (\gui{Load configuration}, \gui{Save configuration}): read and
+    write the JSON format of FourierGrating, without loss.
+  \item \textbf{Blocks for the node workflow}: the grating \block{fg.grating} and the layer stack
+    \block{fg.stack}, which diffract or filter rays and fields in the optical setup.
+\end{itemize}
+
+\subsection{Requirements}\label{sec:fg-voraussetzungen}
+\index{fouriergrating (Python package)}
+
+The plugin is installed with the application (plugin identifier \code{fg}, name
+\plugin{FourierGrating}). In the Python environment of the plugins it needs the packages
+\code{numpy}, \code{scipy} and \code{fouriergrating} in version 0.18 or newer. The button
+\gui{Create environment…} in \menu{Plugins,Settings…} installs them (see
+\autoref{kap:installation} and \autoref{kap:plugins}). If the package \code{fouriergrating} is missing,
+every computing action reports:
+
+\begin{lstlisting}
+The FourierGrating plugin needs the Python package fouriergrating in the plugin environment
+(pip install fouriergrating, or the wheel of the FourierGrating repo).
+\end{lstlisting}
+
+Loading and saving configurations, editing in the panel, \gui{Estimate} and
+\gui{Set Littrow angle} also work without the package. Two functions have further
+requirements:
+
+\begin{itemize}
+  \item \gui{Layer from CAD bodies} and \gui{Check CAD layers} need a \code{fouriergrating}
+    with CAD slicer (a build with \code{FG\_ENABLE\_NURBFORGE}, see the file \datei{docs/cad.md}
+    of FourierGrating). Without it the layer is created but not checked.
+  \item The workflow blocks \block{fg.grating} and \block{fg.stack} are only provided by the plugin
+    if the package \code{rtt-fusion} is installed with remote blocks (module
+    \code{rtt\_fusion.graph.remote}).
+\end{itemize}
+
+\subsection{Where to find the plugin}
+
+\begin{itemize}
+  \item The menu \menu{Plugins,FourierGrating} contains all actions (sorted alphabetically by their
+    internal name).
+  \item In the tool column the plugin forms its own group \gui{FourierGrating} with one
+    button per action.
+  \item In the \gui{Plugin} dock, select \gui{FourierGrating} at the top; below it are the parameters,
+    at the bottom the buttons of the actions and \gui{Reset parameters} (resets all parameters to their
+    default values).
+  \item Two actions apply to a single block of the node workflow. They are not in the menu
+    but in the context menu of a grating or stack block in the node editor
+    (\autoref{sec:fg-block}).
+\end{itemize}
+
+The parameters are saved with the document (per plugin). A changed parameter marks
+the document as modified, but is not an undo step.
+
+\subsection{Layout of the panel}\label{sec:fg-panel}
+
+The panel is divided into groups. At the very top, without a frame of their own, are the two lists
+\gui{Materials} and \gui{Layers (bottom to top)}, below them the group boxes in this
+order:
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Group & Contents \\
+\midrule
+\endhead
+(no group) & \gui{Materials} (list of materials), \gui{Layers (bottom to top)} (layer stack) \\
+\gui{File} & \gui{Configuration} (file to load), \gui{Save as} (file to save) \\
+\gui{Structure} & \gui{Dimension}, \gui{Solver}, \gui{Orders Nx}, \gui{Orders Nz}, \gui{Period x},
+  \gui{Period z}, \gui{Superstrate}, \gui{Substrate}, \gui{Solve: also write CSV} \\
+\gui{Incidence} & \gui{$\lambda$ / \si{\micro\metre}}, \gui{$\varphi$ / deg}, \gui{$\psi$ / deg},
+  \gui{$\delta$ / deg}, \gui{Littrow order} \\
+\gui{Scan} & \gui{x axis}, \gui{Orders from efficiency}, \gui{At most curves}, \gui{Also write CSV} \\
+\gui{Near field} & \gui{Show}, \gui{y from}, \gui{y to}, \gui{Horizontal cut at y},
+  \gui{Vertical cut at z (2D)}, \gui{Points x}, \gui{Points y}, \gui{Points z (2D)}, \gui{Periods},
+  \gui{Also write .npz} \\
+\gui{Optimisation} & \gui{Goal}, \gui{Objective L = $\Sigma$ weight $\cdot$ efficiency},
+  \gui{Parameters}, \gui{Iterations}, \gui{Apply the optimum to the panel} \\
+\gui{CAD layer} & \gui{Bodies}, \gui{Bodies drawn in}, \gui{STEP file}, \gui{Around the bodies},
+  \gui{RCWA slices per band}, \gui{Preview at height}, \gui{Preview SVG} \\
+\gui{Advanced} & \gui{Further settings (JSON)}: all remaining keys of the configuration \\
+\bottomrule
+\end{referenz}
+
+If you move the mouse over a field, a tooltip shows its short description. Invalid
+entries (such as malformed JSON or a wrong table cell) are marked red and block
+the actions until they are corrected.
+
+\subsection{Where the results appear}
+
+Every computing action creates a new result set in the \gui{Results} dock (for example
+\enquote{FourierGrating $\lambda$ = 0.6328 \si{\micro\metre}}). Result sets can be
+shown and hidden, compared and deleted; they are saved with the document. The
+individual results end up, depending on their kind, in
+
+\begin{itemize}
+  \item the \gui{Table} window (order table, parameters of the optimisation, bands and findings of the
+    CAD check),
+  \item the \gui{Plot} window (bars of the efficiencies, curves of the scan and of the optimisation,
+    horizontal near-field cut of a 1D grating),
+  \item the \gui{Image} window (near-field cuts as colour images),
+  \item the \gui{Plugin log} dock (sums, energy balance, warnings, steps of the optimisation) and
+  \item the status bar (a summary after the action has finished).
+\end{itemize}
+
+An error that you can fix yourself -- a missing file, an unknown material --
+appears as a message box with the text of the plugin. All other errors are listed with
+details in the \gui{Plugin log}. You cancel a running action with the \gui{Cancel} button in the
+status bar.
+
+\begin{hinweis}
+A single FourierGrating calculation that is already running cannot be interrupted
+midway. \gui{Optimise} checks for cancellation between two evaluations; for \gui{Solve},
+\gui{Scan} and \gui{Near field}, \gui{Cancel} only takes effect when the calculation returns -- or the
+application terminates the plugin process after a few seconds. Therefore estimate large calculations
+beforehand with \gui{Estimate} (\autoref{sec:fg-estimate}).
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{The grating model}\label{sec:fg-modell}
+\index{Grating model}
+
+\subsection{Coordinates and layering}\label{sec:fg-koordinaten}
+
+FourierGrating describes a grating as a stack of layers between two half-spaces:
+
+\begin{itemize}
+  \item The \textbf{y axis} is the stacking direction. At the bottom lies the \textbf{substrate}
+    ($y < 0$), at the top the \textbf{superstrate}. The layers lie in between; the lowest one starts
+    at $y = 0$.
+  \item Light is incident \textbf{from above}, from the superstrate. Reflected orders run
+    back into the superstrate (side \code{R}), transmitted ones into the substrate (side \code{T}).
+  \item The structure is periodic in \textbf{x} with the period $\Lambda_x$ (\gui{Period x}),
+    for a crossed grating (2D) additionally in \textbf{z} with $\Lambda_z$ (\gui{Period z}).
+  \item All lengths are in micrometres (\si{\micro\metre}), all angles in degrees.
+\end{itemize}
+
+This convention applies throughout the plugin: in the panel, in the configuration files, for the near field
+(\gui{y from}/\gui{y to} count from the bottom edge of the stack) and for the CAD layers (there
+the CAD axis $+Z$ becomes the stacking direction $y$, see \autoref{sec:fg-cad}).
+
+\subsection{Dimension: line gratings and crossed gratings}
+
+\gui{Dimension} chooses between
+\begin{description}
+  \item[\code{1D}] a line grating: periodic in x only, infinitely extended and constant in z.
+    The orders carry one index $n$.
+  \item[\code{2D}] a crossed grating: periodic in x and z. The orders carry two indices
+    $(n, m)$; \gui{Period z} must then be greater than zero.
+\end{description}
+
+Lamella and isotropic profile layers of a line grating are also allowed in a 2D stack;
+they are then constant in z.
+
+\subsection{Fourier orders and matrix size}\label{sec:fg-ordnungen}
+\index{Fourier orders}\index{Truncation}
+
+The method expands field and material in Fourier series. \gui{Orders Nx} and \gui{Orders Nz}
+determine how many terms are retained: from $-N_x$ to $+N_x$ in x and from $-N_z$ to
+$+N_z$ in z. The number of Fourier terms is
+\[
+  n_f = 2N_x + 1 \quad\text{(1D)}, \qquad n_f = (2N_x + 1)(2N_z + 1) \quad\text{(2D)},
+\]
+and the matrix of the eigenvalue problem has the size $n = 4 n_f$. Computing time and memory grow
+with $n^3$ and $n^2$ respectively -- a 2D grating with $N_x = N_z = 10$ has $n = 1764$, a 1D grating with
+$N_x = 10$ only $n = 84$.
+
+\begin{tipp}
+Check the convergence: compute with $N_x$, then with a clearly larger value (for example
+twice as large). If the efficiencies you are interested in no longer change in the digits you need,
+the smaller value is sufficient. Metallic lamellae in TM polarisation converge slowly and
+need many orders.
+\end{tipp}
+
+The default values are $N_x = 10$ and $N_z = 0$, the allowed range is 0 to 200.
+
+\subsection{Solution methods}\label{sec:fg-solver}
+\index{Differential method}
+
+\gui{Solver} selects the method:
+\begin{description}
+  \item[\code{rcwa}] the RCWA (Fourier modal method): every layer is divided in y into slices
+    of constant structure, and an eigenvalue problem is solved in each slice. For
+    lamella and homogeneous layers this is exact; profiles are approximated by slices.
+    The number of slices is controlled by the key \code{rcwa} under \gui{Advanced}
+    (\code{\{\textquotedbl{}rcwa\textquotedbl{}: \{\textquotedbl{}slices\textquotedbl{}: 60\}\}}) or by \code{slices} of the individual profile layer.
+  \item[\code{rk}] the differential method: the field is integrated through the layer with an implicit
+    Runge--Kutta method. It is suited to continuously varying
+    profiles. Settings (tableau, tolerance) are also under \gui{Advanced}
+    (key \code{rk}).
+\end{description}
+
+\subsection{Superstrate and substrate}
+
+\gui{Superstrate} and \gui{Substrate} name the materials of the two half-spaces -- via their
+name in the material list (default: \code{air} and \code{glass}). A name that is missing
+from the list leads to a message from FourierGrating when computing.
+
+\begin{warnung}
+The superstrate must be lossless (real refractive index), because the light is incident from it.
+FourierGrating checks this when loading the configuration.
+\end{warnung}
+
+\subsection{Grating equation and orders}\label{sec:fg-gittergleichung}
+\index{Grating equation}
+
+For a plane wave from the superstrate with the refractive index $\nu$ at the polar angle $\varphi$
+(measured against the y axis, i.e.\ against the surface normal) and the azimuth $\psi$ (measured against
+x), the x component of the normalised wave vector of order $n$ is
+\[
+  \alpha_n = \nu \sin\varphi \cos\psi + n\,\frac{\lambda}{\Lambda_x},
+\]
+in 2D additionally $\gamma_m = \nu \sin\varphi \sin\psi + m\,\lambda/\Lambda_z$. An order
+propagates in a medium with the refractive index $n_\text{M}$ only if
+$\alpha_n^2 + \gamma_m^2 < n_\text{M}^2$; otherwise it is evanescent and carries no power away.
+This is why the number of rows in the order table depends on $\lambda$, $\Lambda$ and the angles,
+and why an order can be missing at some points of a scan.
+
+% ---------------------------------------------------------------------------------------------
+\section{Materials}\label{sec:fg-materialien}
+\index{Material (FourierGrating)}\index{Refractive index}
+
+The list \gui{Materials} contains all materials to which the superstrate, substrate and layers
+refer. By default it contains \code{air} ($n = 1$) and \code{glass} ($n = 1.5$).
+
+\subsection{Editing materials}
+
+The list has the buttons \gui{Add} (new entry), \gui{Edit…} (opens the entry in an
+\gui{Edit entry} dialog), \gui{Remove}, $\uparrow$ and $\downarrow$ (change order). An
+entry has these fields:
+
+\begin{description}
+  \item[\gui{Name}] the name by which layers, superstrate and substrate refer to the material.
+    The name is case-sensitive.
+  \item[\gui{Given as}] \code{n} -- the complex refractive index $n + \mathrm{i}k$ from the fields
+    \gui{n} and \gui{k}; \code{json} -- any other form that FourierGrating knows, as JSON in the
+    field \gui{Material as JSON (json)}.
+  \item[\gui{n}, \gui{k}] real and imaginary part of the refractive index. $k > 0$ means absorption.
+    If $k = 0$, the material is stored as a real number, otherwise as a pair \code{[n, k]}.
+\end{description}
+
+\subsection{Further material forms (JSON)}
+
+With \gui{Given as} = \code{json} you enter the material as it would appear in the configuration file
+under its name. FourierGrating knows, among others (format according to its documentation
+\datei{docs/config\_format.md}):
+
+\begin{itemize}
+  \item a complete permittivity tensor (\code{eps\_tensor}) for anisotropic materials,
+  \item principal-axis values with Euler angles (\code{eps\_principal}, \code{euler\_deg}),
+  \item dispersive models that are evaluated at every wavelength of a scan: Sellmeier,
+    Cauchy, Drude--Lorentz and tables.
+\end{itemize}
+
+An example: fused silica according to Sellmeier.
+
+\begin{lstlisting}
+{ "n": { "sellmeier": { "A": 1.0, "B": [0.6961663, 0.4079426, 0.8974794],
+                        "C_um2": [0.00467914826, 0.0135120631, 97.9340025] } } }
+\end{lstlisting}
+
+The plugin passes materials that you enter as JSON unchanged to FourierGrating; when
+a file is loaded, all materials that are not a simple refractive index automatically end up in this
+form in the panel.
+
+\begin{hinweis}
+\gui{Set Littrow angle} needs the refractive index of the superstrate as a number. If the superstrate is given
+as JSON, the action reports \enquote{the superstrate … needs a refractive index n (not JSON)}.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{The layer stack}\label{sec:fg-schichten}
+\index{Layer stack}\index{Lamellar grating}
+
+The list \gui{Layers (bottom to top)} describes the layers between substrate and superstrate --
+\textbf{from bottom to top}: the first entry lies directly on the substrate, the last one borders on
+the superstrate. This is also the counting of the JSON pointers: \code{/layers/0} is the lowest
+layer. With $\uparrow$ and $\downarrow$ you move a layer within the stack. An empty stack
+is allowed: FourierGrating then computes the plane interface between superstrate and substrate.
+
+Every entry has a \gui{Type}; the remaining fields apply depending on the type.
+
+\subsection{Homogeneous layer}
+
+\gui{Type} = \code{homogeneous}: a plane layer of thickness \gui{Thickness} (in
+\si{\micro\metre}) made of the material \gui{Material (homogeneous)}. Use it to build coatings,
+intermediate layers and cover layers.
+
+\subsection{Lamellar layer}\label{sec:fg-lamellen}
+
+\gui{Type} = \code{lamellar1d}: a layer of thickness \gui{Thickness} that consists in x of lamellae
+of different materials -- the classic binary grating. The lamellae are listed in the
+table \gui{Lamellae (lamellar1d)} with the columns \gui{from x} (start of the lamella in
+\si{\micro\metre}) and \gui{material}. Each lamella extends from its \gui{from x} to the
+\gui{from x} of the next row, the last one up to \gui{End (lamellar1d)}. You add rows with
+\gui{Add row} and delete them with \gui{Remove row}.
+
+A grating with period \qty{1}{\micro\metre} whose first half is glass and second half is air:
+
+\begin{center}
+\begin{tabular}{rl}
+\toprule
+\gui{from x} & \gui{material} \\
+\midrule
+0.0 & glass \\
+0.5 & air \\
+\bottomrule
+\end{tabular}
+\qquad \gui{End (lamellar1d)} = 1.0
+\end{center}
+
+In the configuration file this becomes \code{\textquotedbl{}breakpoints\_um\textquotedbl{}: [0.0, 0.5, 1.0]} and
+\code{\textquotedbl{}materials\textquotedbl{}: [\textquotedbl{}glass\textquotedbl{}, \textquotedbl{}air\textquotedbl{}]}.
+
+\begin{warnung}
+The edges must start at 0 and end exactly at the period $\Lambda_x$: the first row has
+\gui{from x} = 0, \gui{End} is equal to \gui{Period x}. FourierGrating does \textbf{not}
+check this. If you change the period without adjusting \gui{End}, the result is wrong
+without any message.
+\end{warnung}
+
+\subsection{Profiles and further layer types (JSON)}\label{sec:fg-profile}
+\index{Profile grating}
+
+\gui{Type} = \code{json}: any other FourierGrating layer, entered in the field
+\gui{Layer as JSON (type json)} exactly as it would appear in the configuration file under
+\code{layers}. According to the format description of FourierGrating there are, among others:
+
+\begin{description}
+  \item[\code{profile1d}] a continuous surface profile of a line grating between two
+    materials (\code{below}, \code{above}) with the depth \code{depth\_um}. Shapes:
+    \code{sinus}, \code{triangle} (triangle with its apex at \code{apex\_x\_um}) and
+    \code{points} (nodes \code{x\_um}, \code{y\_um}, piecewise linear).
+  \item[\code{profile2d}] a profile of a crossed grating (\code{egg\_crate}, \code{sinus\_x}).
+  \item[\code{polygon2d}] a layer of a crossed grating with polygonal or rectangular
+    inclusions in a background material.
+  \item[\code{contour2d}] inclusions with curved boundaries: circles, ellipses, polygons,
+    NURBS contours, also with holes.
+  \item[\code{cad}] bodies from a STEP file, which FourierGrating divides into bands -- this
+    layer is created for you by the plugin (\autoref{sec:fg-cad}).
+\end{description}
+
+A sinusoidal relief grating in aluminium under air, \qty{0.2}{\micro\metre} deep:
+
+\begin{lstlisting}
+{ "type": "profile1d", "shape": "sinus", "depth_um": 0.2,
+  "below": "al", "above": "air", "slices": 0, "factorization": "auto" }
+\end{lstlisting}
+
+The plugin does not check the content of a JSON entry itself; errors are reported by FourierGrating when
+computing (\enquote{FourierGrating: …}). Invalid JSON marks the field red.
+
+\begin{tipp}
+When you load a configuration file with such layers, the panel shows them as entries of
+type \code{json}; only homogeneous and lamellar layers in exactly the simple form appear as
+fields. When saving, every layer is written again exactly as it was.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{Illumination and polarisation}\label{sec:fg-beleuchtung}
+\index{Polarisation}\index{Angle of incidence}
+
+The group \gui{Incidence} describes the incident plane wave:
+
+\begin{description}
+  \item[\gui{$\lambda$ / \si{\micro\metre}}] the vacuum wavelength in micrometres
+    (default 0.6328, the line of the HeNe laser).
+  \item[\gui{$\varphi$ / deg}] the polar angle of incidence against the surface normal (the
+    y axis). $\varphi = 0$ is normal incidence.
+  \item[\gui{$\psi$ / deg}] the azimuth of the plane of incidence against the x axis. $\psi = 0$: the
+    plane of incidence is perpendicular to the grating lines of a line grating (classical
+    mounting); $\psi \neq 0$: conical incidence.
+  \item[\gui{$\delta$ / deg}] the polarisation angle: \code{0} is s polarisation (TE),
+    \code{90} p polarisation (TM).
+\end{description}
+
+\subsection{Number, list or range}\label{sec:fg-scan-syntax}
+
+Each of the four fields accepts one of three forms:
+
+\begin{center}
+\begin{tabularx}{\linewidth}{ll>{\raggedright\arraybackslash}X}
+\toprule
+Form & Input & Meaning \\
+\midrule
+Number & \code{0.6328} & one value \\
+List & \code{0.5, 0.6, 0.7} & the values given \\
+Range & \code{0.5:0.7:21} & from 0.5 to 0.7 in 21 equal steps (both ends included) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Always write decimal numbers in these fields with a point. Separate a list with
+commas, a range with colons in the order \code{from:to:steps}.
+
+Several lists and ranges result in a scan over the \textbf{Cartesian product}: three
+wavelengths and two polarisations are six calculation points. \gui{Scan} computes all points;
+\gui{Solve}, \gui{Near field} and \gui{Optimise} compute only the \textbf{first} point (the first
+wavelength, the first angle, the first polarisation).
+
+\begin{hinweis}
+An empty field omits the key from the configuration. FourierGrating then uses its
+own default. You should always specify the wavelength.
+\end{hinweis}
+
+\section{Littrow mounting}\label{sec:fg-littrow}
+\index{Littrow mounting}
+
+In the Littrow mounting a reflected diffraction order runs back exactly into the direction of
+incidence -- typical for gratings in laser resonators and spectrometers. For the order $n$ we then have
+$\alpha_n = -\alpha_0$, i.e.
+\[
+  \sin\varphi = -\frac{n\,\lambda}{2\,\Lambda_x\,\nu\,\cos\psi}.
+\]
+Here $\nu$ is the refractive index of the superstrate, $\lambda$ the first wavelength and $\psi$ the first
+azimuth of the panel.
+
+\begin{schritte}
+  \item In the group \gui{Incidence}, enter the desired order under \gui{Littrow order}
+    (default $-1$, allowed $-50$ to $50$).
+  \item Choose \menu{Plugins,FourierGrating,Set Littrow angle} or the button of the same name.
+  \item The plugin writes the angle into the field \gui{$\varphi$ / deg} (with ten significant
+    digits) and reports it in the status bar, for example \enquote{$\varphi$ = 18.4454\si{\degree} (Littrow, order -1)}.
+\end{schritte}
+
+Example: $\lambda = \qty{0.6328}{\micro\metre}$, $\Lambda_x = \qty{1}{\micro\metre}$, air
+($\nu = 1$), $\psi = 0$, order $-1$: $\sin\varphi = 0.3164$, hence
+$\varphi \approx \ang{18.45}$.
+
+The action reports an error if \gui{Period x} is not greater than zero, if the superstrate
+is not given as a refractive index, or if the order has no Littrow angle (order 0 or
+$|\sin\varphi| > 1$; the message names the value).
+
+\begin{tipp}
+\gui{Set Littrow angle} overwrites the field \gui{$\varphi$ / deg} with a single number; a
+range entered there before is gone afterwards.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{Computing}\label{sec:fg-rechnen}
+
+\subsection{Single calculation: Solve}\label{sec:fg-solve}
+\index{Diffraction efficiency}
+
+\gui{Solve} computes the configuration of the panel for the first point of the illumination and shows the
+efficiencies of all orders that propagate in the superstrate or substrate.
+
+\begin{schritte}
+  \item Set up structure, materials, layers and illumination.
+  \item Choose \menu{Plugins,FourierGrating,Solve} or the \gui{Solve} button in the panel.
+  \item The status bar shows \enquote{solving …}, and after the end a summary of the form (the numbers here only as an example)
+    \enquote{FourierGrating: $\Sigma$R 0.0400, $\Sigma$T 0.9600, A 0.0000 (8 orders)}.
+\end{schritte}
+
+The result consists of
+
+\begin{description}
+  \item[Table \enquote{Orders}] in the \gui{Table} window, one row per order with the columns
+    \code{side} (\code{R} reflected, \code{T} transmitted), \code{n}, \code{m} (always 0 in 1D),
+    \code{efficiency}, \code{s part} and \code{p part}. The efficiency is the fraction of the incident
+    power that the order carries away; \code{s part} and \code{p part} split it between the two
+    polarisations of the diffracted wave (in isotropic media).
+  \item[Bars \enquote{Efficiency per order}] in the \gui{Plot} window: one bar per order,
+    labelled \code{R 0}, \code{R -1}, \code{T 1} etc. (in 2D \code{R 1,0}).
+  \item[Log line] in the \gui{Plugin log}: $\Sigma R$, $\Sigma T$, the absorption $A$ and,
+    if FourierGrating provides it, the energy balance; before it every warning from FourierGrating
+    (\enquote{warning: …}).
+\end{description}
+
+The result set is named after the wavelength, for example \enquote{FourierGrating $\lambda$ = 0.6328
+\si{\micro\metre}}; for a list the whole list appears in the name, but only
+the first point is computed.
+
+\paragraph{Energy balance.} For a lossless grating (all $k = 0$),
+$\Sigma R + \Sigma T = 1$ and $A = 0$ must hold. If the sum deviates noticeably, the calculation has not
+converged or is set up incorrectly (too few orders, too few slices, wrong
+lamella edges). With absorbing materials $A = 1 - \Sigma R - \Sigma T > 0$.
+
+\paragraph{Writing as CSV.} If \gui{Solve: also write CSV} (group \gui{Structure}) contains a
+file, \gui{Solve} additionally writes the order table there -- with the columns
+\code{side, n, m, efficiency, eff\_s, eff\_p}. The log reports \enquote{\dots{} orders written to
+\dots}. Leave the field empty if you do not want a file.
+
+\subsection{Parameter scan: Scan}\label{sec:fg-scan}
+\index{Scan (FourierGrating)}\index{Sweep}
+
+\gui{Scan} computes \emph{all} points of the lists and ranges in the group \gui{Incidence} and
+of a sweep -- in parallel, in FourierGrating -- and shows the efficiencies as curves.
+
+\paragraph{What is scanned.}
+\begin{itemize}
+  \item The four fields of the illumination: every list or every range (\autoref{sec:fg-scan-syntax}).
+    Several varying quantities result in the Cartesian product.
+  \item A \textbf{sweep} over any number of the configuration, for example a layer thickness.
+    You enter it under \gui{Advanced} in \gui{Further settings (JSON)}:
+\begin{lstlisting}
+{ "sweep": { "parameter": "/layers/0/thickness_um",
+             "values": { "from": 0.1, "to": 0.3, "steps": 11 } } }
+\end{lstlisting}
+    \code{parameter} is a JSON pointer into the configuration (\autoref{sec:fg-zeiger}),
+    \code{values} a number, a list or a range. The sweep values run one after another, the
+    points of each value in parallel.
+\end{itemize}
+
+If there is only a single point, \gui{Scan} reports: \enquote{the scan has a single point – give a
+list or a range for $\lambda$, an angle or a sweep}.
+
+\paragraph{The curves.} The \gui{Plot} window shows
+\begin{itemize}
+  \item $\Sigma R$ and $\Sigma T$ over the x axis,
+  \item every order whose efficiency reaches the value \gui{Orders from efficiency} somewhere
+    (default 0.01), as a curve of its own, named \code{R 0}, \code{T -1} (in 2D \code{R 1,0}).
+\end{itemize}
+
+The x axis is selected by \gui{x axis}: \code{auto} takes the quantity with the most values (in a tie
+$\lambda$ first); \code{lambda\_um}, \code{phi\_deg}, \code{psi\_deg}, \code{delta\_deg} or
+\code{sweep\_value} force a particular one. If the chosen quantity does not vary, the plugin reports
+which quantities vary. Every \emph{further} varying quantity produces curves of its own; its value
+appears in the curve name, for example \code{R 0 ($\delta$ = 90)} or \code{$\Sigma$T ($\varphi$ = 10, sweep =
+0.2)} -- for the sweep, the name of the sweep parameter appears there.
+
+An order that is evanescent at some points (\autoref{sec:fg-gittergleichung}) has no
+points there; its curve has a gap or starts later.
+
+\paragraph{Too many curves.} The plugin does not show more than \gui{At most curves} (default 24) curves;
+it takes the first ones and writes a warning to the log (\enquote{raise 'Orders from
+efficiency' or 'At most curves'}). Increase \gui{Orders from efficiency} to hide weak orders,
+or \gui{At most curves}.
+
+\paragraph{Writing as CSV.} \gui{Also write CSV} in the group \gui{Scan} writes every order at
+every point as a row -- in the format of the file \datei{efficiencies.csv} of FourierGrating, with complex
+columns (amplitudes) split into \code{\_re} and \code{\_im}. The status bar gives the number of
+rows.
+
+The summary in the status bar reads, for example, \enquote{21 points, 6 curves over $\lambda$ /
+\si{\micro\metre}}.
+
+\begin{tipp}
+To compare s and p polarisation, enter the list
+\code{0, 90} under \gui{$\delta$ / deg} and scan over $\lambda$: you get every curve twice, with
+\code{($\delta$ = 0)} and \code{($\delta$ = 90)} in the name.
+\end{tipp}
+
+\subsection{Estimating the effort: Estimate}\label{sec:fg-estimate}
+\index{Memory requirement}
+
+\gui{Estimate} does not compute anything, but estimates from the configuration how large a calculation will be.
+The status bar shows, for example,
+
+\begin{center}
+\code{21 solve(s) $\cdot$ matrix size n = 84 $\cdot$ memory roughly 1.3 MiB (rule of thumb)}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Calculations}: number of scan points (product of the lengths of the four illumination fields) times
+    number of sweep values.
+  \item \textbf{Matrix size} $n = 4 n_f$ (\autoref{sec:fg-ordnungen}).
+  \item \textbf{Memory} according to a rule of thumb from GUI-FourierGrating: simultaneously computed
+    points $\times\, 12\, n^2 \times 16$ bytes. At most as many points run simultaneously as
+    the computer has cores.
+\end{itemize}
+
+If the estimate exceeds 70\,\% of the main memory, the log contains a warning: \enquote{the
+estimated memory is \dots{} of the RAM – fewer orders (Nx, Nz) or fewer parallel scan points
+(threads.scan under Advanced)}. \gui{Scan} and \gui{Optimise} also check this before starting and
+warn in the log; they compute nevertheless.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Example & $n_f$ & $n$ & Memory per point \\
+\midrule
+1D, $N_x = 10$ & 21 & 84 & \qty{1.3}{MiB} \\
+1D, $N_x = 20$ & 41 & 164 & \qty{4.9}{MiB} \\
+2D, $N_x = N_z = 10$ & 441 & 1764 & \qty{570}{MiB} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+According to this rule, a 2D scan with $N_x = N_z = 10$ on eight cores therefore needs about
+\qty{4.5}{GiB}.
+
+\begin{hinweis}
+The estimate is a warning, not a prediction. With the Runge--Kutta method, many slices
+or the GPU, the actual requirement can differ greatly. You limit the number of parallel scan points
+under \gui{Advanced} with \code{\{\textquotedbl{}threads\textquotedbl{}: \{\textquotedbl{}scan\textquotedbl{}: 2\}\}}.
+\end{hinweis}
+
+\subsection{Optimising: Optimise}\label{sec:fg-optimieren}
+\index{Optimisation (grating)}\index{L-BFGS-B}
+
+\gui{Optimise} searches for values of selected numbers of the configuration -- layer thicknesses,
+lamella edges, periods -- that maximise or minimise a merit function. The method is
+L-BFGS-B (from \code{scipy}) with the exact gradients that FourierGrating provides via the adjoint
+method: one optimisation step costs about 1.3 to 2.5 calculations, independent of the number
+of parameters. The calculation is done at the first point of the illumination.
+
+\paragraph{The merit function.} The table \gui{Objective L = $\Sigma$ weight $\cdot$ efficiency}
+determines which efficiencies count:
+\[
+  L = \sum_\text{rows} w \cdot \eta(\text{side}, n, m).
+\]
+Each row has the columns \gui{side} (\code{R} or \code{T}), \gui{n}, \gui{m} (0 in 1D) and
+\gui{weight} ($w$, default 1). Rows with the same order are added together. \gui{Goal} selects
+\code{maximise} (default) or \code{minimise}.
+
+Examples:
+\begin{itemize}
+  \item Maximum efficiency of the $-1$st reflected order: one row \code{R, -1, 0, 1}.
+  \item As little back reflection as possible: one row \code{R, 0, 0, 1}, \gui{Goal} = \code{minimise}.
+  \item Strengthen one order and weaken another: \code{R, -1, 0, 1} and \code{R, 0, 0, -1},
+    \gui{Goal} = \code{maximise}.
+\end{itemize}
+
+\paragraph{The parameters.}\label{sec:fg-zeiger}
+\index{JSON pointer}
+The table \gui{Parameters} names the numbers that may be changed, each with a lower and
+upper bound. The column \gui{JSON pointer} addresses the number in the configuration (notation according to
+RFC 6901: starting with \code{/}, list elements by their number starting from 0):
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Pointer & Meaning \\
+\midrule
+\code{/layers/0/thickness\_um} & thickness of the lowest layer \\
+\code{/layers/1/breakpoints\_um/1} & second lamella edge of the second layer \\
+\code{/period\_um/x} & period in x \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For a lamellar layer, \code{breakpoints\_um/0} is the edge at 0 and the last edge is the
+period; optimise the edges in between. Before starting, the plugin checks that every pointer exists in
+the configuration, is a number there and that the start value lies between \gui{lower} and
+\gui{upper}; otherwise it reports the reason (for example \enquote{/layers/0/thickness\_um = 0.1 lies outside
+its bounds [0.2, 0.5]}).
+
+\paragraph{Further settings.} \gui{Iterations} (default 50) limits the iterations of
+L-BFGS-B. \gui{Apply the optimum to the panel} (default on) writes the optimum into the
+panel after the end.
+
+\paragraph{Procedure and results.}
+\begin{itemize}
+  \item In the \gui{Plot} window the curve \enquote{objective L} grows over the number of evaluations,
+    live during the calculation. The status bar shows the current value \enquote{L = …}.
+  \item \gui{Cancel} ends the search after the running evaluation; the result is the best
+    point found so far.
+  \item At the end the \gui{Table} window shows the table \enquote{Parameters} with the columns
+    \code{parameter}, \code{start}, \code{optimum}, \code{lower}, \code{upper}.
+  \item The log gives $L$ at the start and at the optimum, the number of evaluations and the message
+    of the optimiser; the status bar shows, for example, \enquote{L 0.3121 $\to$ 0.6842, applied to the panel}
+    (with \enquote{(stopped)} if you cancelled).
+\end{itemize}
+
+\begin{tipp}
+A gradient method finds a \emph{local} optimum near the start. Try
+different start values, or first get an overview of the merit function with a sweep (\gui{Scan}).
+Tight bounds keep the structure manufacturable.
+\end{tipp}
+
+\begin{hinweis}
+The optimum is written into the panel as a new configuration, as if you had loaded it. This
+also applies to a cancelled run (provided at least one evaluation took place). If you want to keep the
+initial state, save the configuration beforehand with \gui{Save configuration} or
+switch off \gui{Apply the optimum to the panel}.
+\end{hinweis}
+
+% ---------------------------------------------------------------------------------------------
+\section{Near field}\label{sec:fg-nahfeld}
+\index{Near field}
+
+\gui{Near field} computes the electromagnetic field in the grating and its surroundings at the first
+point of the illumination and shows two cuts:
+
+\begin{description}
+  \item[Vertical cut] in the x-y plane, over \gui{Periods} periods in x and from \gui{y from}
+    to \gui{y to} in y -- as an image in the \gui{Image} window. For a 2D grating it lies at
+    $z$ = \gui{Vertical cut at z (2D)}.
+  \item[Horizontal cut] at the height \gui{Horizontal cut at y}: for a 1D grating a
+    curve over x in the \gui{Plot} window, for a 2D grating an image in the x-z plane.
+\end{description}
+
+The height $y = 0$ is the bottom edge of the stack (boundary to the substrate); negative values lie in the
+substrate, values above the stack thickness in the superstrate.
+
+\subsection{The settings}
+
+\begin{description}
+  \item[\gui{Show}] the quantity displayed:
+    \begin{itemize}
+      \item \code{|E|$^2$}, \code{|H|$^2$}: squared magnitude of the electric and magnetic
+        field respectively,
+      \item \code{Sy (power flow)}: the energy flow in y (Poynting vector),
+      \item \code{|Ex|} to \code{|Hz|}: the magnitude of a component,
+      \item \code{Re Ex} to \code{Re Hz}: the real part of a component (snapshot of the wave),
+      \item \code{material}: the material distribution -- to check the geometry.
+    \end{itemize}
+    Magnitudes appear with the colour map \code{inferno}, real parts and \code{Sy} with
+    \code{coolwarm} and a scale symmetric about zero, the material with \code{viridis}.
+  \item[\gui{y from}, \gui{y to}] range of the vertical cut in y (default $-0.2$ to
+    $0.5$ \si{\micro\metre}).
+  \item[\gui{Horizontal cut at y}] height of the horizontal cut (default 0.1 \si{\micro\metre}).
+  \item[\gui{Vertical cut at z (2D)}] position of the vertical cut of a crossed grating (default 0).
+  \item[\gui{Points x}, \gui{Points y}, \gui{Points z (2D)}] resolution (default 400, 300, 200).
+  \item[\gui{Periods}] how many periods in x (and z) are shown (default 2).
+  \item[\gui{Also write .npz}] writes all quantities of both cuts with their axes to a
+    NumPy file (\autoref{sec:fg-dateien}).
+\end{description}
+
+The normalisation is that of FourierGrating: the incident wave has $|E_\text{inc}| = 1$, the
+magnetic field is given as $Z_0 H$. The image description in the \gui{Image} window states it.
+
+\begin{hinweis}
+The values of the group \gui{Near field} only get into the configuration file if the loaded
+file had a \code{nearfield} block or you have set a value different from the default.
+Further keys of the block (\code{quantities}, \code{reconstruction}, \code{field}) are
+under \gui{Advanced}.
+\end{hinweis}
+
+If a quantity is missing from the result of FourierGrating, the plugin reports \enquote{the near field has no
+\dots{} (add it to nearfield.quantities under Advanced)}.
+
+\begin{tipp}
+Before a long calculation, look at the vertical cut with \gui{Show} = \code{material}:
+it shows immediately whether lamellae, profiles or CAD bodies lie where you expect them.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{Layers from CAD bodies}\label{sec:fg-cad}
+\index{CAD layer}\index{STEP}
+
+Complicated unit cells -- slanted flanks, undercuts, several materials --
+are most conveniently drawn in the CAD. The plugin writes the bodies as a STEP file and creates a
+layer of type \code{cad}, which FourierGrating divides into bands when computing.
+
+\subsection{Drawing the bodies}
+
+\begin{itemize}
+  \item Draw the bodies of \textbf{one} unit cell as closed bodies (shells,
+    see \autoref{kap:modellieren}).
+  \item The CAD axis $+Z$ is the stacking direction (y of FourierGrating), $+X$ the grating direction
+    x. For a 2D grating the second period is correspondingly the third axis.
+  \item You choose the unit with \gui{Bodies drawn in}: \si{\micro\metre} or \code{mm}
+    (default micrometres).
+  \item Every body needs a material: the attribute \code{material} of the body (see
+    \autoref{kap:organisieren}) or, if it is missing, its name -- provided it matches a material of the
+    material list. A body without a matching material is rejected with a message
+    that names the available materials.
+\end{itemize}
+
+\subsection{Creating the layer}
+
+\begin{schritte}
+  \item Select the bodies in the viewport and, in the group \gui{CAD layer},
+    press \gui{Use selection} next to \gui{Bodies}. The field shows the names of the bodies.
+  \item Under \gui{STEP file}, choose the file to which the bodies are written. The layer
+    refers to this file by its absolute path.
+  \item Choose \gui{Around the bodies}: the material between the bodies, \code{superstrate}
+    (default) or \code{substrate}.
+  \item Under \gui{RCWA slices per band}, set into how many slices each band is divided for the
+    RCWA (default 30).
+  \item Choose \menu{Plugins,FourierGrating,Layer from CAD bodies}.
+\end{schritte}
+
+The plugin writes the bodies (in the selected order) as STEP, appends a layer of type
+\code{json} with the entry \code{\textquotedbl{}type\textquotedbl{}: \textquotedbl{}cad\textquotedbl{}} at the \textbf{top} of the stack and checks it
+immediately (like \gui{Check CAD layers}). The status bar reports, for example, \enquote{3 bodies in
+zelle.step, cad layer 2 added (top); 4 bands, 0 errors, 0 warnings}. With $\uparrow$/$\downarrow$
+you move the layer to its place in the stack.
+
+If the installed \code{fouriergrating} has no CAD slicer, the layer is created nevertheless;
+the log reports \enquote{not checked: this fouriergrating has no CAD slicer …}.
+
+\subsection{Checking: Check CAD layers}
+
+\gui{Check CAD layers} runs the geometry check of FourierGrating for every \code{cad} layer of the
+stack and shows in the \gui{Table} window
+
+\begin{description}
+  \item[\enquote{Bands}] the division into bands: layer, \code{y from / }\si{\micro\metre}, \code{y to / }\si{\micro\metre},
+    kind of band (homogeneous, extrusion, cut) and the area fractions per material;
+  \item[\enquote{Findings}] (only if there are any) the findings: layer, severity (\code{error}
+    or \code{warning}), code, message and location in \si{\micro\metre}.
+\end{description}
+
+The status bar summarises: \enquote{N bands, E errors, W warnings}, with the addition
+\enquote{– not usable} if the layer cannot be computed in this form.
+
+If \gui{Preview SVG} contains a file, the check additionally writes the cut of the
+first \code{cad} layer at the height \gui{Preview at height} there -- an image that you can open in any
+browser.
+
+% ---------------------------------------------------------------------------------------------
+\section{Configuration files}\label{sec:fg-dateien}
+\index{Configuration file (FourierGrating)}
+
+\subsection{Loading and saving}
+
+FourierGrating stores a grating as a JSON file. The plugin reads and writes this format in such a way
+that loading and saving again results in the same file: even the order of the keys is
+preserved.
+
+\begin{description}
+  \item[\gui{Load configuration}] reads the file from \gui{Configuration} (group \gui{File}) into the
+    panel. Structure, illumination, materials, layers and near-field settings are replaced;
+    the settings of scan, optimisation and CAD layer remain. The status bar gives the
+    number of materials and layers (\enquote{(some as JSON)} if layers appear
+    as JSON).
+  \item[\gui{Save configuration}] writes the configuration of the panel to the file from
+    \gui{Save as} -- or, if this field is empty, to the file from \gui{Configuration}.
+\end{description}
+
+\begin{warnung}
+If \gui{Save as} is empty, \gui{Save configuration} overwrites the loaded file without asking.
+Choose a new file under \gui{Save as} if you want to keep the original.
+\end{warnung}
+
+\subsection{Further settings (Advanced)}\label{sec:fg-advanced}
+
+The panel shows as fields only those parts of a configuration that are edited most often.
+Everything else -- solver options (\code{rcwa}, \code{rk}, \code{backend}, \code{precision},
+\code{threads}, \dots), a \code{sweep}, the output (\code{output}), further keys of
+\code{incidence}, \code{truncation} and \code{nearfield} -- is kept unchanged as a JSON object in
+\gui{Further settings (JSON)} of the group \gui{Advanced}. When saving, it is inserted into the
+configuration again. The meaning of these keys is described in the format documentation of
+FourierGrating (\datei{docs/config\_format.md} there).
+
+An example with more RCWA slices and at most four parallel scan points:
+
+\begin{lstlisting}
+{ "rcwa": { "slices": 60 }, "threads": { "scan": 4 } }
+\end{lstlisting}
+
+\begin{hinweis}
+Keys such as \code{dimension}, \code{solver}, \code{truncation.Nx} or \code{period\_um.z} that the
+loaded file did not have are only written by the plugin if you have set them to a value
+different from the default. This way a file that you only load and save again remains unchanged.
+\end{hinweis}
+
+\subsection{Exported files}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Field & Action & Contents \\
+\midrule
+\endhead
+\gui{Save as} & \gui{Save configuration} & configuration of FourierGrating (JSON, indented) \\
+\gui{Solve: also write CSV} & \gui{Solve} & order table: \code{side, n, m, efficiency, eff\_s, eff\_p} \\
+\gui{Also write CSV} (\gui{Scan}) & \gui{Scan} & every order at every point as in \datei{efficiencies.csv} \\
+\gui{Also write .npz} & \gui{Near field} & all quantities of both cuts with axes and metadata \\
+\gui{STEP file} & \gui{Layer from CAD bodies} & the selected bodies as STEP \\
+\gui{Preview SVG} & \gui{Check CAD layers} & cut of the first \code{cad} layer \\
+\bottomrule
+\end{referenz}
+
+The exact columns and field names are given in the appendix (\autoref{kap:plugin-fouriergrating}).
+
+% ---------------------------------------------------------------------------------------------
+\section{The grating as a block in the workflow}\label{sec:fg-block}
+\index{Grating block}\index{Jones table}
+
+In the node workflow (\autoref{kap:workflow}) blocks describe an optical setup -- sources,
+lenses, mirrors, cameras. The FourierGrating plugin provides two block types with which a
+rigorously computed grating or a layer stack becomes part of such a setup:
+
+\begin{description}
+  \item[\block{fg.grating}] a periodic sample that passes on every desired diffraction order as a channel
+    of its own -- a beam splitter whose outputs are the orders. It has an input
+    \code{in} and an output \code{out} (\enquote{orders}) and takes the place of a mirror
+    or a plate. In older documents the type was called \block{fusion.grating}; such documents
+    are still loaded.
+  \item[\block{fg.stack}] a laterally infinite stack of homogeneous layers between two
+    media -- coating, filter, mirror layers --, computed exactly for every ray direction
+    (FourierGrating with $N = 0$), with light from both sides (inputs and outputs \code{front\_in},
+    \code{front\_out}, \code{back\_in}, \code{back\_out}).
+\end{description}
+
+The workflow engine sends the evaluation of these blocks to the process of the FourierGrating
+plugin.
+Ports, parameters and their meaning are given in the appendix (\autoref{sec:fg-ref-bloecke}) and in
+\autoref{kap:workflow-bloecke}.
+
+\subsection{Jones table or configuration}
+
+A grating block knows two ways of describing the effect of the grating:
+
+\begin{itemize}
+  \item a \textbf{Jones table}: for every order the power-normalised Jones matrices over
+    wavelength and direction of incidence, computed in advance (parameter \param{table}); the block then
+    needs no FourierGrating kernel;
+  \item a \textbf{FourierGrating configuration}: the block builds the table itself, matched to
+    the incident rays -- around their wavelength and the range of their direction cosines
+    $\sigma$, with a margin and nodes at the spacing \gui{$\sigma$ step of the table} (group
+    \gui{Ray path}). For a field (representation H) it computes every plane wave of the spectrum.
+\end{itemize}
+
+If a block holds a Jones table, this is used and not the configuration.
+
+\subsection{The configuration is stored in the document}
+
+Since RTT-Fusion W75 a grating or stack block holds its configuration itself
+(parameter \param{config}). An \datei{.rttf} document thus computes on every computer without further
+files. Older blocks that still refer to a file (parameter \param{fouriergrating})
+receive its contents as soon as \gui{Check workflow} or \gui{Run workflow} can read the file; the
+path is then cleared.
+
+You switch between panel and block with two actions in the \textbf{context menu of the block} in the
+node editor (\maus{right-click} on the block):
+
+\begin{description}
+  \item[\gui{Store panel configuration in block}] The configuration of the panel becomes that of the block.
+    The block then no longer refers to a file; a Jones table of a grating block is
+    discarded (it would otherwise be used instead of the configuration). The status bar reports the number
+    of materials and layers and, if applicable, \enquote{its Jones table is dropped}.
+  \item[\gui{Load block configuration into panel}] shows the configuration of the block in the panel. There
+    you can edit it, examine it with \gui{Solve}, \gui{Scan} and \gui{Optimise} and write it back with
+    \gui{Store panel configuration in block}. The field \gui{Configuration} is
+    cleared in the process so that \gui{Save configuration} does not accidentally overwrite an unrelated file.
+\end{description}
+
+A block that only has a Jones table has no configuration; \gui{Load block
+configuration into panel} then reports \enquote{… holds no FourierGrating configuration}. Both
+actions also work for blocks in groups (in the active variant).
+
+\subsection{The block dialog}
+
+A \maus{double-click} on the block opens its dialog. If the block has a configuration,
+the dialog shows its most important numbers as fields that you can change directly -- regardless of whether the
+configuration came from the panel, from an embedded file or with the document (the plugin
+describes its blocks after every change of the workflow, when a document is opened and when it
+starts; it must be running for this):
+
+\begin{description}
+  \item[\gui{Grating}] \gui{Period x} (in 2D also \gui{Period z}) and
+    \gui{Fourier orders Nx ($-$N … N)} (in 2D also \gui{Nz});
+  \item[\gui{Layers}] per layer \gui{Layer $i$ (type): thickness} and for lamellae
+    \gui{Layer $i$ (type): lamella edges} -- the layers counted from 1;
+  \item[\gui{Materials}] per material \gui{Name: n} or \gui{Name: n, k}.
+\end{description}
+
+Next to these are the settings of the block itself: position (\param{point}, \param{normal}, \param{grating\_\allowbreak vector}), the side passed on (\param{side}: \code{reflected} or
+\code{transmitted}), the selection of orders (\param{orders}, empty: all), the table resolution
+(\gui{Ray path}) and the settings of the field path (\gui{Field path}).
+
+\begin{tipp}
+For a stack block, save in the panel a configuration with exclusively homogeneous
+layers, from bottom (substrate, back of the block) to top (superstrate, front, in the
+direction of \param{normal}). The stack block rejects a lamellar or profile layer: it belongs in
+an \block{fg.grating}.
+\end{tipp}
+
+% ---------------------------------------------------------------------------------------------
+\section{Step-by-step workflows}\label{sec:fg-ablaeufe}
+
+\subsection{The first calculation: a glass surface}\label{sec:fg-ablauf-erste}
+
+This calculation checks whether the plugin and its environment work, and has a known
+result: the Fresnel reflection of glass.
+
+\begin{schritte}
+  \item Open the \gui{Plugin} dock and select \gui{FourierGrating} at the top.
+  \item Press \gui{Reset parameters}. The panel now contains the default values: air over
+    glass ($n = 1.5$), no layers, $\lambda = 0.6328$ \si{\micro\metre}, normal incidence.
+  \item Press \gui{Solve}.
+  \item The \gui{Table} window shows the order table. The order \code{R 0} has the efficiency
+    $((1.5-1)/(1.5+1))^2 = 0.04$, \code{T 0} the remainder $0.96$; without a grating the other orders are
+    zero.
+  \item The \gui{Plugin log} shows $\Sigma R = 0.04$, $\Sigma T = 0.96$ and an absorption $A$ of (almost) zero.
+\end{schritte}
+
+If instead the message about the missing package \code{fouriergrating} appears, set up the
+environment (\autoref{sec:fg-voraussetzungen}).
+
+\subsection{A binary reflection grating}\label{sec:fg-ablauf-lamellen}
+
+A lamellar grating of glass on glass, \qty{0.3}{\micro\metre} deep, period
+\qty{1}{\micro\metre}, duty cycle 0.5.
+
+\begin{schritte}
+  \item In \gui{Structure}, set \gui{Period x} = 1 and leave \gui{Orders Nx} = 10.
+  \item Under \gui{Layers (bottom to top)}, add a layer with \gui{Add} and open
+    it with \gui{Edit…}.
+  \item Choose \gui{Type} = \code{lamellar1d}, \gui{Thickness} = 0.3.
+  \item In \gui{Lamellae (lamellar1d)}, enter two rows: \code{0.0 glass} and
+    \code{0.5 air}. Set \gui{End (lamellar1d)} = 1.0. Close the dialog.
+  \item Press \gui{Solve}. The table now shows efficiencies in the orders $\pm 1$ and
+    higher; $\Sigma R + \Sigma T = 1$ (lossless).
+  \item Check the convergence: set \gui{Orders Nx} = 20 and compute again. The
+    efficiencies should only change in the last digits.
+\end{schritte}
+
+\subsection{Spectrum of an order in both polarisations}
+
+\begin{schritte}
+  \item Starting from the grating of the previous section: under \gui{$\lambda$ /
+    \si{\micro\metre}} enter the range \code{0.4:0.8:41} and under \gui{$\delta$ / deg} the list
+    \code{0, 90}.
+  \item Press \gui{Estimate}: 82 calculations, matrix size 84.
+  \item Leave \gui{x axis} at \code{auto} (the wavelength has the most values) and press
+    \gui{Scan}.
+  \item The \gui{Plot} window shows $\Sigma R$, $\Sigma T$ and all orders above 1\,\% -- each
+    twice, with \code{($\delta$ = 0)} and \code{($\delta$ = 90)}.
+  \item If you want to process the numbers further, choose a file under \gui{Also write CSV}
+    and scan again.
+\end{schritte}
+
+The orders $\pm 1$ vanish in the superstrate as soon as $\lambda > \Lambda_x$ (at normal
+incidence in air): their curves end there.
+
+\subsection{Optimising a Littrow grating}\label{sec:fg-ablauf-optimieren}
+
+Goal: as much light as possible in the $-1$st reflected order under Littrow incidence, by choosing
+depth and lamella width.
+
+\begin{schritte}
+  \item Build the lamellar grating from \autoref{sec:fg-ablauf-lamellen}, one wavelength
+    (\code{0.6328}), \gui{$\delta$} = \code{90}.
+  \item Set \gui{Littrow order} = $-1$ and choose \gui{Set Littrow angle}. $\varphi$
+    becomes \ang{18.4454}.
+  \item Run \gui{Solve} once and note the efficiency of \code{R -1}.
+  \item In \gui{Objective L = $\Sigma$ weight $\cdot$ efficiency}, enter one row:
+    \gui{side} \code{R}, \gui{n} \code{-1}, \gui{m} \code{0}, \gui{weight} \code{1}. \gui{Goal}
+    remains \code{maximise}.
+  \item In \gui{Parameters}, enter two rows:
+    \code{/layers/0/thickness\_um} with the bounds 0.05 and 0.8, and
+    \code{/layers/0/breakpoints\_um/1} with the bounds 0.2 and 0.8.
+  \item Press \gui{Optimise}. Follow the curve \enquote{objective L} in the \gui{Plot}.
+  \item After the end, the optimised values are in the table \enquote{Parameters} and -- with
+    \gui{Apply the optimum to the panel} -- in the panel. \gui{Solve} confirms the result.
+\end{schritte}
+
+\begin{hinweis}
+If the optimisation changes a lamella edge, the end (\gui{End}) stays at the period.
+If you optimise the period itself (\code{/period\_um/x}), the plugin does \emph{not} adjust the lamella edges
+-- the last edge would be wrong afterwards (\autoref{sec:fg-lamellen}). Optimise
+the period only for layers without lamellae, or include the last edge as a further parameter
+with the same bounds.
+\end{hinweis}
+
+\subsection{Sweeping a layer thickness}
+
+\begin{schritte}
+  \item Set all illumination fields to single numbers.
+  \item Enter under \gui{Advanced}:
+
+\begin{lstlisting}
+{ "sweep": { "parameter": "/layers/0/thickness_um",
+             "values": { "from": 0.05, "to": 0.5, "steps": 46 } } }
+\end{lstlisting}
+  \item Choose \gui{x axis} = \code{sweep\_value} (or \code{auto}) and press \gui{Scan}.
+  \item The curves show the efficiencies over the layer thickness; the x axis carries the name of the
+    parameter.
+\end{schritte}
+
+Afterwards remove the sweep from \gui{Advanced} again, otherwise every further scan includes it.
+
+\subsection{Viewing the near field of a grating}
+
+\begin{schritte}
+  \item Set up the grating and check the efficiencies with \gui{Solve}.
+  \item In the group \gui{Near field}, choose \gui{Show} = \code{material} and press
+    \gui{Near field}. The image shows the geometry over two periods.
+  \item Adjust \gui{y from}/\gui{y to} so that the stack and some superstrate and substrate
+    are visible -- for a depth of \qty{0.3}{\micro\metre} about $-0.2$ to $0.6$.
+  \item Choose \gui{Show} = \code{|E|$^2$} and compute again. For a snapshot of the
+    wave, take \code{Re Ez} (s polarisation in 1D) or \code{Re Hz} (p polarisation).
+  \item For evaluation in Python, choose a file under \gui{Also write .npz}.
+\end{schritte}
+
+\subsection{Computing a unit cell from the CAD}
+
+\begin{schritte}
+  \item Create the materials in the panel, e.g.\ \code{si} with $n = 3.88$, $k = 0.02$.
+  \item Draw the bodies of a unit cell (unit micrometres, stacking direction $+Z$,
+    grating direction $+X$), e.g.\ a box from $x = 0$ to $0.4$ and $z = 0$ to $0.3$.
+  \item Give every body the attribute \code{material} with the material name -- or name
+    the body like the material.
+  \item Select the bodies, press \gui{Use selection} next to \gui{Bodies} and choose
+    a \gui{STEP file}.
+  \item Press \gui{Layer from CAD bodies}. The table \enquote{Bands} shows the division;
+    a table \enquote{Findings} appears only if there are problems.
+  \item Set the period to match the drawn cell and compute with \gui{Solve}.
+\end{schritte}
+
+\subsection{Transferring a configuration into a grating block}
+
+This is how you bring a grating that you have built in GUI-FourierGrating or in the panel into the
+node workflow:
+
+\begin{schritte}
+  \item Load the configuration: choose a file under \gui{Configuration}, \gui{Load configuration}
+    -- or build it in the panel.
+  \item In the node editor, create a block \block{fg.grating} (or replace a mirror
+    with \gui{Replace with}), see \autoref{kap:workflow}.
+  \item \maus{Right-click} on the block, \gui{Store panel configuration in block}.
+  \item In the block dialog (\maus{double-click}), set position, grating vector, side and orders.
+  \item Check and compute the workflow with \gui{Check workflow} and \gui{Run workflow}.
+\end{schritte}
+
+To change it later: \maus{right-click}, \gui{Load block configuration into panel}, edit, then again
+\gui{Store panel configuration in block}.
+
+% ---------------------------------------------------------------------------------------------
+\section{Typical errors and messages}\label{sec:fg-fehler}
+
+\begin{referenz}{>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}X}
+\toprule
+Message & Cause and remedy \\
+\midrule
+\endhead
+\code{The FourierGrating plugin needs the Python package fouriergrating …} & Package missing in the
+  plugin environment: \gui{Create environment…} or \code{pip install fouriergrating}. \\
+\code{Choose the configuration first: File $\to$ Configuration.} & \gui{Load configuration} without a file:
+  choose a file under \gui{Configuration}. \\
+\code{Choose where to save: File $\to$ Save as.} & \gui{Save configuration} without a target. \\
+\code{The panel does not give a valid configuration: …} & A field of the illumination cannot be
+  read (e.g.\ comma instead of point, \code{0,5:0,7:21}), or a table is incomplete. \\
+\code{FourierGrating: …} & Message from the kernel, for example an unknown material name, a
+  lossy superstrate or a faulty JSON layer. The text usually names the
+  JSON pointer. \\
+\code{the scan has a single point …} & \gui{Scan} without a list, range or sweep. \\
+\code{… does not vary in this scan (varying: …)} & The chosen \gui{x axis} does not vary. \\
+\code{no objective terms – add a row (side, n, m, weight)} & Table of the merit function empty. \\
+\code{no parameters – add a row (JSON pointer, lower, upper)} & Parameter table empty. \\
+\code{… is not in the configuration} & JSON pointer wrong, e.g.\ layer does not exist or
+  typo in the key. \\
+\code{… lies outside its bounds […]} & Start value outside the bounds: widen the bounds or change the value
+  in the panel. \\
+\code{Littrow needs a period x > 0} & \gui{Period x} is 0. \\
+\code{order … has no Littrow angle here …} & Order 0 or $|\sin\varphi| > 1$: different order or
+  shorter wavelength. \\
+\code{Choose the bodies first: …} & \gui{Layer from CAD bodies} without bodies. \\
+\code{body … has no material …} & Body without the attribute \code{material} and without a matching name. \\
+\code{No cad layer – add one with Layer from CAD bodies (or as JSON).} & \gui{Check CAD layers}
+  without a \code{cad} layer. \\
+\code{this fouriergrating has no CAD slicer …} & \code{fouriergrating} without
+  \code{FG\_ENABLE\_NURBFORGE}. \\
+\code{The document has no node workflow.} / \code{The block … is gone …} & Block action while the
+  workflow is missing or the block has been deleted. \\
+\bottomrule
+\end{referenz}
+
+\begin{warnung}
+The most common silent source of error is lamella edges that do not end at the period
+(\autoref{sec:fg-lamellen}). After every change of the period, check the field \gui{End} -- or
+look at the geometry with \gui{Near field} and \gui{Show} = \code{material}.
+\end{warnung}
+
+% ---------------------------------------------------------------------------------------------
+\section{Limits}\label{sec:fg-grenzen}
+
+\begin{itemize}
+  \item \gui{Solve}, \gui{Near field} and \gui{Optimise} compute only the first point of an
+    illumination list; the near field of a sweep applies to its first value.
+  \item A running FourierGrating calculation cannot be interrupted
+    (\autoref{sec:fg-ueberblick}); estimate large calculations beforehand.
+  \item The memory estimate is a rule of thumb and can be considerably off.
+  \item The panel shows only homogeneous and lamellar layers and materials with a refractive index as
+    fields; everything else you edit as JSON. The plugin does not check JSON entries itself.
+  \item Lamella edges are not checked against the period.
+  \item The optimisation finds local optima; the parameters must be numbers of the configuration.
+  \item CAD layers need a \code{fouriergrating} with CAD slicer. The layer refers to the
+    STEP file by its absolute path.
+  \item The workflow blocks exist only with an installed \code{rtt-fusion} that supports remote
+    blocks; without the plugin the workflow engine computes a grating block itself, with the same
+    result.
+\end{itemize}

@@ -1,0 +1,130 @@
+\chapter{Troubleshooting}\label{kap:fehlersuche}
+\index{Troubleshooting}
+
+This appendix collects problems that occur in practice, with their cause and the
+remedy. Most problems concern not the CAD program itself but the
+Python environment in which the plugins calculate. A first diagnosis is almost always provided by
+\menu{Plugins,Settings...} $\to$ \gui{Check environment}.
+
+\section{Installation and start}
+
+\paragraph{macOS: \enquote{The app cannot be opened because the developer cannot be
+verified}.}
+The app is not signed. Open it the first time with a \maus{right-click} $\to$
+\gui{Open} or allow it under \gui{System Settings} $\to$ \gui{Privacy \&
+Security}. After that it starts normally (\autoref{kap:installation}).
+
+\paragraph{Windows: SmartScreen warns about the installer.}
+The installer is not signed either. Choose \gui{More info}
+$\to$ \gui{Run anyway}.
+
+\paragraph{Windows: menu bar and labels are hardly legible.}
+In versions before 18~November~2026, dark text on a dark background appeared on Windows with a light
+system theme. Install a current version; it uses a dark colour palette regardless
+of the system theme.
+
+\paragraph{After the start the plugins are missing from the tool column.}
+\begin{itemize}
+  \item At the bottom of \menu{Plugins,Settings...} it says which plugins were not
+    loaded and for what reason.
+  \item Plugins from your own folders are loaded only if they are signed or
+    developer mode is switched on (\autoref{kap:plugin-verwaltung}). The bundled
+    plugins do not need a signature.
+  \item A plugin may be hidden via \menu{Plugins,Show in the side panels}; its
+    actions are then available only in the menu \menu{Plugins}.
+\end{itemize}
+
+\section{Python environment}\index{Python environment}
+
+\paragraph{\enquote{cannot start Python (\dots)}.}
+The interpreter entered does not exist or cannot be started. Enter a valid interpreter under
+\menu{Plugins,Settings...} or create a new environment with
+\gui{Create environment...}.
+
+\paragraph{Windows: a click on \gui{Create environment...} opens the Microsoft Store
+or fails immediately.}
+On Windows there are placeholders \datei{python.exe} in the folder \datei{WindowsApps} that only
+open the Store. The application skips them, but then possibly finds no Python at all.
+Install Python from \url{https://www.python.org/downloads/} and tick
+\gui{Add python.exe to PATH} while doing so. Python~3.13 is recommended because pre-built packages
+of all computing packages exist for it.
+
+\paragraph{\gui{Check environment} shows red crosses.}
+Below the list is the \code{pip} command that installs the missing packages. Copy
+it into a terminal (Windows: Command Prompt) and run it. Then run
+\gui{Check environment} again. A line such as \enquote{version 0.1.0 installed, >=0.2 needed} means
+that a package is too old; then \code{pip install -U} with the package name helps.
+
+\paragraph{\code{pip} tries to compile and fails.}
+There is no pre-built package (wheel) for the chosen Python version. This happens mainly with
+very new Python versions. Use Python~3.10 to 3.13. Without a compiler,
+\code{rtt-fusion} and \code{photonpower-fieldtracing} install from the source package without their
+C++ parts; they then calculate correctly, but considerably more slowly.
+
+\paragraph{\enquote{ModuleNotFoundError: No module named \dots} in the log.}
+A package is missing from the environment that the plugin uses. Check whether the environment
+you installed into is really the one entered under
+\menu{Plugins,Settings...} -- it is easy to install into a different Python from the one the plugins
+run with. The safest way is the full path of the interpreter:
+\begin{lstlisting}
+"<environment>\Scripts\python.exe" -m pip install <package>      (Windows)
+<environment>/bin/python -m pip install <package>                (macOS, Linux)
+\end{lstlisting}
+
+\section{Calculating}
+
+\paragraph{The workflow aborts with a message about glass catalogues.}
+The message reads something like \enquote{the system's glasses come from the glass catalogue(s) \dots,
+which are not loaded \dots; add the .agf file under Glass catalogues in the Raytracer panel and
+run again}. The optical system uses glasses from an AGF catalogue that is neither readable nor
+saved in the document -- typical when a file is opened on another
+computer. Enter the \datei{.agf} file in the Raytracer panel under \gui{Glass catalogues} and
+start \gui{Check workflow} or \gui{Run workflow}. The catalogue is then saved in the document,
+and the file will in future calculate without it as well (\autoref{kap:raytracer}).
+
+\paragraph{A display block reports \enquote{dark -- the light focuses into less than a pixel}.}
+The light hits the camera in a spot smaller than one pixel; the image remains
+black. Reduce the field of view of the camera, increase the resolution, or set
+the connection to fields (H) or \code{auto}, so that the workflow calculates with
+fields instead of rays near the focus (\autoref{kap:workflow}).
+
+\paragraph{A calculation takes a very long time.}
+\begin{itemize}
+  \item Progress and intermediate steps are shown in the log of the plugin dock. Press \keys{Esc}
+    to cancel.
+  \item Check whether the C++ parts of the computing packages are installed (packages from PyPI for
+    Python~3.10--3.13 contain them).
+  \item Fewer rays or samples and a smaller image resolution often shorten the
+    calculation drastically without changing the result qualitatively.
+  \item In the workflow, unchanged blocks are not recalculated. Change only what is necessary,
+    and save the document: the results of the display blocks are saved as well
+    and are not recalculated the next time it is opened.
+  \item If a display still shows the old result after an update (e.\,g.\ an empty image
+    calculated by a version that has since been fixed), choose \gui{Recompute} in the context menu of the
+    block: it is recalculated together with everything behind it.
+\end{itemize}
+
+\paragraph{\enquote{plugin '\dots' stopped (exit code \dots)}.}
+The Python process of the plugin has been terminated, for example by an error in a
+computing package or by too little memory. The program itself keeps running; only this action
+is lost. The lines before it in the log usually name the cause. On the next call
+the plugin restarts.
+
+\section{Files}
+
+\paragraph{A file cannot be opened: newer version.}
+The file was saved with a newer version of the program whose format this version
+does not know. Update the program (\menu{Help,Check for updates...}).
+
+\paragraph{STEP import: faces are missing or open.}
+On import the faces are sewn into bodies. If edges in the original model are too far
+apart, they remain open. Check the model in the original program, or export
+it from there with higher accuracy (\autoref{kap:dateien}).
+
+\section{Crash}\index{Crash report}
+
+If the program crashes, it writes a crash report on this computer -- nothing is
+sent. On the next start it points this out. Attach the report when you report the
+problem on
+\url{https://github.com/PhotonPower/Raytatouille-Fusion/issues}, and describe
+what you were doing at the time.
