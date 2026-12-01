@@ -6,6 +6,12 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Fixed
+- **EHT with the reference mirror scanned** (RTT-Fusion #170): `eht.evaluate` takes the parameter
+  `scanned` (sample / reference) like the white-light blocks – scanning the reference by +d acts
+  as moving the sample by −d; without it Δ read 360° − Δ and the heights changed sign. *Scan the
+  reference mirror* of the white-light plugin sets it on the EHT evaluation too.
+
 ### Added
 - **hp-FEM plugin: block `hpfem.thermoelastic`** – the thermoelastic deformation of a laser-heated
   sample (Linnik micro-dilatometer): steady, axisymmetric, a stack of layers; input the heating

@@ -489,7 +489,7 @@ def switch_scan(model: dict, sweep: dict, to: str, sample_id: str = "", referenc
     model["links"] = [lk for lk in model["links"] if list(lk.get("from") or []) != [sweep.get("id"), "drive"]]
     _link(model, str(sweep["id"]), "drive", str(target["id"]), "drive")
     for n in model["nodes"]:
-        if n.get("type") in (kli_blocks.HEIGHT_MAP, kli_blocks.UNCERTAINTY, kli_blocks.SENSITIVITY):
+        if n.get("type") in (kli_blocks.HEIGHT_MAP, kli_blocks.UNCERTAINTY, kli_blocks.SENSITIVITY, "eht.evaluate"):
             n.setdefault("params", {})["scanned"] = to
     return sample, target
 

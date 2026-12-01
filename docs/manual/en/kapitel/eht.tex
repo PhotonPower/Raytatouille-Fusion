@@ -58,7 +58,9 @@ polariser delivers them; \code{topography}; \code{setup}): sample \code{gold\_ba
 $|d_p/d_s|$, $\arg(d_p/d_s)$), scan (step, margin). \block{eht.evaluate} (inputs \code{scans},
 \code{calibration}, \code{setup}; outputs \code{psi}, \code{delta}, \code{height}, \code{raw\_height},
 \code{materials}, \code{diagram}): \param{calibration} \code{normal}, \code{model} or \code{none},
-the standard (\param{normal}, \param{normal\_layers}).
+the standard (\param{normal}, \param{normal\_layers}); \param{scanned} \code{reference} when the z-scan
+moves the reference mirror instead of the sample (otherwise $\Delta$ would read $360^\circ - \Delta$ and the
+height would change sign; \gui{Scan the reference mirror} of the white-light plugin sets it).
 
 \section{Layer thicknesses, samples from files}\label{sec:eht-schichten}
 
