@@ -271,6 +271,26 @@ as_radians = MetaResult("polariser.pose_by_pol[5]", [0.0, math.pi / 2], list(sca
 psi_rad = eht_blocks.evaluate({"calibration": "model"}, as_radians, None, setup)[0]
 psi_deg = eht_blocks.evaluate({"calibration": "model"}, scans, None, setup)[0]
 assert np.array_equal(psi_rad.image.values, psi_deg.image.values, equal_nan=True)
+# the reference mirror scanned instead of the sample (#170): its frame at +d is the sample's at −d;
+# with scanned = reference the same Ψ, Δ and heights, without it Δ reads 360° − Δ
+mirrored = MetaResult(scans.parameter, list(scans.values), [
+    MetaResult(i.parameter, [-v for v in i.values], list(i.results), list(i.measures)) for i in scans.results],
+    list(scans.measures))
+by_sample = eht_blocks.evaluate({"calibration": "model"}, scans, None, setup)
+by_reference = eht_blocks.evaluate({"calibration": "model", "scanned": "reference"}, mirrored, None, setup)
+for k in (0, 1):
+    assert np.allclose(by_reference[k].image.values, by_sample[k].image.values, equal_nan=True, atol=1e-9)
+assert np.allclose(by_reference[2].heights, by_sample[2].heights, equal_nan=True, atol=1e-9)
+unaware = eht_blocks.evaluate({"calibration": "model"}, mirrored, None, setup)[1].image.values
+d_ok = by_sample[1].image.values
+ok = np.isfinite(unaware) & np.isfinite(d_ok) & (np.abs(d_ok - 180) > 1)
+assert np.allclose((unaware[ok] + d_ok[ok]) % 360.0, 0.0, atol=1e-6) or np.allclose(
+    (unaware[ok] + d_ok[ok]) % 360.0, 360.0, atol=1e-6)
+try:
+    eht_blocks.evaluate({"calibration": "model", "scanned": "both"}, scans, None, setup)
+    raise AssertionError("scanned both")
+except eht_blocks.BlockError:
+    pass
 swapped = MetaResult("polariser", [90.0, 0.0], list(scans.results)[::-1], [0.0, 0.0])
 assert np.array_equal(eht_blocks.evaluate({"calibration": "model"}, swapped, None, setup)[0].image.values,
                       psi_deg.image.values, equal_nan=True)

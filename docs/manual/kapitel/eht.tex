@@ -58,7 +58,9 @@ Polarisators sie liefert; \code{topography}; \code{setup}): Probe \code{gold\_ba
 $|d_p/d_s|$, $\arg(d_p/d_s)$), Scan (Schritt, Rand). \block{eht.evaluate} (Eingänge \code{scans},
 \code{calibration}, \code{setup}; Ausgänge \code{psi}, \code{delta}, \code{height}, \code{raw\_height},
 \code{materials}, \code{diagram}): \param{calibration} \code{normal}, \code{model} oder \code{none},
-das Normal (\param{normal}, \param{normal\_layers}).
+das Normal (\param{normal}, \param{normal\_layers}); \param{scanned} \code{reference}, wenn der z-Scan
+den Referenzspiegel fährt statt der Probe (sonst erschiene $\Delta$ als $360^\circ - \Delta$ und die Höhe mit
+umgekehrtem Vorzeichen; \gui{Scan the reference mirror} des Weißlicht-Plugins setzt ihn).
 
 \section{Schichtdicken, Proben aus Dateien}\label{sec:eht-schichten}
 

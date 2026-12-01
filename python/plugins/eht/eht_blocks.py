@@ -189,8 +189,11 @@ def _evaluate_scan(ctx, node, socket, inputs):
     return {"scans": scans, "topography": topo, "setup": setup}[socket]
 
 
-def _stacks(result, what: str):
-    """(z nm, frames p, frames s, extent) of a scans result (polariser 0° and 90° around z-scans)."""
+def _stacks(result, what: str, scanned: str = "sample"):
+    """(z nm, frames p, frames s, extent) of a scans result (polariser 0° and 90° around z-scans).
+    z is the sample's position against the reference: scanning the reference mirror by +d acts
+    as moving the sample by −d (`scanned` "reference"), else Δ reads 360° − Δ and the heights flip
+    (RTT-Fusion #170)."""
     inner = list(getattr(result, "results", None) or [])
     values = [float(v) for v in getattr(result, "values", [])]
     if len(inner) != 2 or not all(hasattr(r, "results") for r in inner):
@@ -204,6 +207,10 @@ def _stacks(result, what: str):
         raise BlockError(f"{what}: the p and s scans have different positions")
     fp = np.stack([np.asarray(i.values, dtype=float) for i in p.results])
     fs = np.stack([np.asarray(i.values, dtype=float) for i in s.results])
+    if scanned == "reference":
+        z = -z
+    elif scanned != "sample":
+        raise BlockError(f"scanned {scanned!r}: sample or reference")
     order = np.argsort(z)
     return z[order], fp[order], fs[order], tuple(p.results[0].extent)
 
@@ -226,7 +233,8 @@ def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
             regions = em.parse_regions(params.get("regions", ""))
         except em.ModelError as e:
             raise BlockError(str(e)) from None
-    z, fp, fs, ext = _stacks(scans, "Scans")
+    scanned = str(params.get("scanned", "sample"))
+    z, fp, fs, ext = _stacks(scans, "Scans", scanned)
     mode = str(params.get("calibration", "normal"))
     notes = []
     try:
@@ -234,7 +242,7 @@ def evaluate(params: dict, scans, calibration=None, setup: dict | None = None):
             if calibration is None:
                 raise BlockError("calibration normal: connect the scans of the normal (an eht.scan of a uniform "
                                  "sample) to Calibration – or choose model or none")
-            zc, cp, cs_, _ = _stacks(calibration, "Calibration")
+            zc, cp, cs_, _ = _stacks(calibration, "Calibration", scanned)
             normal = em.Region("normal", str(params.get("normal", "quartz")), layers_of(params.get("normal_layers", "")))
             stack, sub = normal.stack()
             rp, rs = em.fresnel(stack, sub, np.array([np.cos(np.radians(angle))]), np.array([lam]))
@@ -375,6 +383,9 @@ def node_types() -> list:
                                            data_out("materials", "result", "materials"),
                                            data_out("diagram", "result", "Ψ–Δ diagram"),
                                            data_out("thickness", "height_map", "layer thickness")), (
+            ParamSpec("scanned", "choice", "sample", options=("sample", "reference"), label="Scanned",
+                      description="the block the z-scan moves: the sample, or the reference mirror (as in the "
+                                  "instrument; White-light interferometry's Scan the reference mirror sets it)"),
             ParamSpec("calibration", "choice", "normal", options=("normal", "model", "given", "none"),
                       label="Calibration of V",
                       description="normal: from the scans of a normal at Calibration (Eq. 19); model: the instrument "
