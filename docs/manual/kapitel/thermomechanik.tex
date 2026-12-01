@@ -1,0 +1,141 @@
+\chapter{Thermomechanik der Probe}\label{kap:thermomechanik}
+\index{Thermomechanik}\index{Dilatometer}
+
+Das Plugin \plugin{hp-FEM} bietet neben dem Gitterblock zwei Blöcke für die Verformung einer Probe
+durch Wärme und Schrumpf an: \block{hpfem.thermoelastic} für eine laserbeheizte, seitlich
+unbegrenzte Probe aus Schichten und \block{hpfem.bonded\_part} für ein Bauteil auf einer Klebschicht.
+Beide rechnen mit hp-FEM achsensymmetrisch -- erst die Wärmeleitung, dann die Elastizität mit der
+thermischen Dehnung -- und geben die Verformung der Oberfläche als Höhenkarte aus. Über den Eingang
+\code{height} des Probenspiegels (Abschnitt~\ref{sec:tm-messarm}) wird daraus die Messung eines
+Weißlicht-Interferometers: die Kette Heizung $\to$ Verformung $\to$ Interferogramm in einem
+Workflow. Anlass ist ein Linnik-Mikro-Dilatometer mit einem Heizlaser im Messarm.
+
+Die Blöcke brauchen RTT-Fusion ab 0.9 (\block{hpfem.bonded\_part} ab 0.10, Thermoreflexion und
+\block{material.curing} ab 0.11) und hp-FEM ab 0.7,
+für modulierte Heizung ab 0.8 -- beides über \gui{Upgrade packages\dots} in den Einstellungen der
+Plugins.
+
+\section{Die laserbeheizte Probe}\label{sec:tm-thermoelastic}
+
+\block{hpfem.thermoelastic} beschreibt die Probe als Stapel von Schichten (\param{stack}, von oben
+nach unten; die letzte, mit Dicke 0, ist das Substrat bis in die Tiefe des Rechengebiets). Je
+Schicht: Wärmeleitfähigkeit, Ausdehnungskoeffizient, Elastizitätsmodul, Querkontraktionszahl, für
+modulierte Heizung die Wärmekapazität $\rho c$, dazu nach Bedarf Schrumpf und Brechzahl. Vorgabe
+ist ein Siliziumsubstrat.
+
+Die Heizung kommt als Bild der Bestrahlungsstärke am Eingang \code{heating} -- etwa von einem
+Detektor im Heizpfad (Abschnitt~\ref{sec:tm-heizpfad}) -- oder ohne ihn als Gauß-Fleck aus
+\param{spot\_power} und \param{spot\_radius}. Der Block mittelt das Bild in Ringen um seinen
+Leistungsschwerpunkt; der absorbierte Anteil \param{absorptance} geht als Wärmestrom in die
+Oberfläche. Der Rand des Rechengebiets ist die Wärmesenke, der Boden eingespannt.
+
+\paragraph{Ausgänge.} \code{height} (Verschiebung der Oberfläche zum Licht als Höhenkarte auf dem
+Raster des Heizbilds), \code{temperature} (Temperaturerhöhung der Oberfläche), \code{profile}
+(Verschiebung und Temperatur über dem Radius) und \code{report} (absorbierte Leistung,
+Spitzentemperatur, Verschiebung in der Mitte, Größe der Rechnung).
+
+\paragraph{Modulierte Heizung.} Mit \param{frequency} $> 0$ ist das Heizbild die Amplitude einer
+modulierten Heizung. hp-FEM rechnet dann die komplexe Temperaturamplitude, die Elastizität
+quasistatisch; \code{height} und \code{temperature} sind Amplituden, \code{height\_phase} und
+\code{temperature\_phase} die Phasenverzögerungen in Grad (positiv: die Antwort folgt der Heizung
+später). Über die Frequenz wählt man die Tiefe, aus der das Signal stammt: die thermische
+Diffusionslänge $\mu = \sqrt{2\kappa/(\rho c\,\omega)}$ -- in Silizium 0,17\,mm bei 1\,kHz,
+1,7\,mm bei 10\,Hz; der Bericht nennt sie je Schicht. Jede Schicht braucht dafür $\rho c$.
+
+\paragraph{Lunker.} \param{defects} nimmt einen zylindrischen Hohlraum auf der Achse unter dem
+Fleck auf (Tiefe seiner Oberkante, Höhe, Radius). Seine Wände leiten keine Wärme und tragen keine
+Spannung. Beispiel: Ein Lunker mit 50\,µm Radius und 20\,µm Höhe, 20\,µm unter einem 10-mW-Fleck
+(Radius 50\,µm) auf Silizium, hebt die Mitte stationär von 0,118 auf 0,135\,nm; bei 1\,kHz die
+Amplitude von 0,046 auf 0,061\,nm. Mehrere Lunker oder einer neben der Achse brauchen eine
+3D-Rechnung, die noch fehlt.
+
+\paragraph{Schrumpf.} Je Schicht ein freier linearer Schrumpf \param{shrinkage} ($s > 0$ schrumpft),
+etwa eines aushärtenden Lacks; der Eingang \code{shrinkage} (ein Bild von $s$) ersetzt den Wert der
+obersten Schicht durch ein Profil. Schrumpf und Heizung addieren sich; Schrumpf nur stationär.
+
+\paragraph{Durchsichtige Schichten.} Hat eine obere Schicht eine Brechzahl
+(\param{refractive\_index}, dazu \param{thermo\_optic} $= dn/dT$), gibt der Block die Verschiebung
+jeder Grenzfläche aus (\code{interfaces}, oben $=$ \code{height}) und die Änderung des optischen
+Wegs durch die Schichten, $\Delta(\mathrm{OPL}) = \sum [n\,\Delta t + (dn/dT)\int\Delta T\,dz]$
+(\code{optical\_path}, mm). Für Polymere und Kleber zählt dieser Anteil neben der Oberfläche.
+
+\section{Ein gefügtes Bauteil}\label{sec:tm-bonded}
+
+\block{hpfem.bonded\_part} rechnet ein zylindrisches Bauteil (\param{part}) auf einer Klebschicht
+(\param{adhesive}) auf dem Substrat (\param{substrate}). Lasten: die Heizung der
+Bauteiloberseite, der Schrumpf der Schichten, eine gleichförmige Temperaturänderung
+(\param{temperature\_change}, etwa das Abkühlen von der Härtungstemperatur). Ausgänge: die
+Höhenkarte von oben, \code{residual} (Oberseite des Bauteils ohne ihren Hub) und \code{motion} mit
+dem Hub, der Restverformung und dem Hub über dem Substrat. Der Boden des Rechengebiets gleitet
+(\param{support} \code{sliding}), so dehnt sich ein Substrat aus einem Stoff frei aus; die Kippung
+eines Bauteils braucht eine 3D-Rechnung.
+
+\section{Verformung im Messarm}\label{sec:tm-messarm}
+\index{Höhenkarte!am Spiegel}
+
+Der Spiegelblock \block{rtt.mirror} hat den Dateneingang \code{height}: Eine Höhenkarte -- die
+Verformung aus \block{hpfem.thermoelastic} oder eine gemessene Topografie -- liegt dann als
+zusätzliche Form auf seiner Fläche, in den lokalen Koordinaten der Fläche mit der Mitte auf dem
+Scheitel plus \param{height\_offset}. Höhen zeigen zum Licht; eine gleichförmige Höhe $h$ wirkt wie
+der um $h$ zum Licht verschobene Spiegel. Das Raster deckt die ganze Öffnung der Fläche, außerhalb
+der Karte gilt 0 oder der Randwert (\param{height\_outside}); Karten mit Lücken werden
+abgelehnt. Die Karte wird je Sweep einmal ausgewertet, ein z-Scan der Probe fährt sie mit.
+
+\section{Thermoreflexion}\label{sec:tm-thermoreflexion}
+\index{Thermoreflexion}
+
+Die Temperatur der Probe ändert ihren Reflexionsgrad, $R = R_0\,(1 + C_\mathrm{TR}\,\Delta T)$. Der
+Spiegelblock hat dafür den Eingang \code{temperature} (eine Temperaturkarte, Datentyp
+\code{temperature\_map}, etwa der Ausgang \code{temperature\_map} von \block{hpfem.thermoelastic})
+und den Koeffizienten \param{thermoreflectance} $C_\mathrm{TR}$ (1/K). Jeder Strahl, der an der
+Fläche reflektiert, wird mit $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ an seinem Auftreffpunkt
+gewichtet; die Karte liegt wie die Höhenkarte (\param{height\_offset}). Es ändert sich nur der
+Betrag, nicht die Phase: Im Interferogramm ändert eine reine Reflexionsänderung den Kontrast, nicht
+die gemessene Höhe. So lässt sich der Temperaturkanal eines Mikro-Dilatometers mit derselben
+Kamera simulieren -- (heiß $-$ kalt)/(kalt $\cdot\,C_\mathrm{TR}$) ergibt die Temperaturkarte --,
+und das Übersprechen auf die Höhenmessung prüfen. $C_\mathrm{TR}$ gilt unabhängig von Winkel,
+Apertur und Polarisation; eine temperaturabhängige Reflexionsphase fehlt noch.
+
+\section{Härtung lichthärtender Polymere}\label{sec:tm-haertung}
+\index{Härtung}
+
+\block{material.curing} rechnet aus dem Bild des Härtungslichts auf der Probe (W/mm²) und der
+Belichtungszeit punktweise den Umsatz und den Schrumpf: Dosis $D = E\,t$, Umsatz
+$p = p_\mathrm{max}\,(1 - e^{-(D - D_0)/D_c})$ über der Schwellendosis $D_0$, Schrumpf
+$s = s_\mathrm{max}\,p/p_\mathrm{max}$. Der Ausgang \code{shrinkage} geht direkt an den Eingang
+\code{shrinkage} von \block{hpfem.thermoelastic}. Das ist ein Formmodell: Ohne Daten des Harzes
+(Umsatzkurve, Endschrumpf, Modul) sind die Vorgaben Platzhalter; Abschwächung in der Tiefe,
+Sauerstoffinhibierung und der Übergang flüssig $\to$ fest fehlen.
+
+\section{Der Heizpfad als zweite Lichtquelle}\label{sec:tm-heizpfad}
+
+Ein Raytatouille-System hat eine Lichtquelle mit einer Liste von Wellenlängen. Der Heizlaser
+(etwa 808\,nm aus einer Faser) ist deshalb ein \emph{zweites System} im selben Workflow, mit eigener
+Quelle; Elemente, die beide Pfade nutzen (Dichroit, Objektiv), stehen in beiden Systemen. Ein
+Detektor in der Probenebene des Heizpfads liefert das Bild für \code{heating}. Licht verschiedener
+Quellen interferiert nicht, und jeder Detektor gehört zu einer Quelle. Das zweite System wird
+heute aus Python angelegt (RTT-Fusion \code{add\_raytatouille}); die Raytracer-Ansicht zeigt das
+erste System.
+
+\section{Rauschen der Kamera}\label{sec:tm-rauschen}
+\index{Kamerarauschen}
+
+\block{analysis.camera\_noise} macht aus einem Bild der Bestrahlungsstärke das Signal einer Kamera
+nach dem linearen Modell von EMVA 1288: Photonen aus Belichtungszeit, Pixelfläche und Wellenlänge,
+Quantenausbeute, Dunkelstrom, Schrotrauschen, Ausleserauschen, Sättigung und Quantisierung, auf
+Wunsch gemittelt über mehrere Bilder (\param{seed} macht es reproduzierbar). Ausgänge: das Bild in
+Elektronen oder Digitalwerten, die Standardabweichung je Pixel und ein Bericht mit
+Signal-Rausch-Verhältnis und Nachweisgrenze. So wird aus dem systematischen Fehler einer
+Simulation eine Aussage, ob sich ein Signal -- etwa das eines Lunkers -- vom Rauschen abhebt.
+
+\section{Grenzen}\label{sec:tm-grenzen}
+
+\begin{itemize}
+  \item Achsensymmetrisch: Lunker neben der Achse und die Kippung eines Bauteils brauchen 3D.
+  \item Linear-thermoelastisch, Stoffwerte unabhängig von der Temperatur; Schrumpf ohne den Übergang
+    flüssig $\to$ fest (Verschiebungen brauchbar, Spannungen überschätzt).
+  \item Durchsichtige Schichten: die Ausgänge des Blocks; zwei Reflexe im Messarm sind noch nicht
+    modelliert.
+  \item Heizpfad: Strahlform je Quelle, die Faserquelle und Streulicht des Heizlasers auf der Kamera
+    fehlen noch.
+\end{itemize}

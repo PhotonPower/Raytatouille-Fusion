@@ -490,7 +490,7 @@ except ImportError:
     sys.exit(77)
 catalogue = [e["type"] for e in plugin.blocks()]  # with RTT-Fusion 0.8 also hpfem.thermoelastic
 assert catalogue[0] == "hpfem.grating" and plugin.blocks()[0]["representations"] == ["R"]
-assert catalogue[1:] in ([], ["hpfem.thermoelastic"])
+assert catalogue[1:] in ([], ["hpfem.thermoelastic"], ["hpfem.thermoelastic", "hpfem.bonded_part"])
 block_job, _ = hpfem_block.for_block(coarse, Path.cwd())
 reg = builtin_registry()
 evaluators = optics.register(reg)

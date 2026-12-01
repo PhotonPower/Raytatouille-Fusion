@@ -6,6 +6,15 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Added
+- **Manual: thermomechanics of the sample** (both languages) – the blocks `hpfem.thermoelastic`
+  (steady and modulated heating, a void, shrinkage, transparent layers) and `hpfem.bonded_part`,
+  the height input of `rtt.mirror`, the heating path as a second light source and the camera noise
+  block `analysis.camera_noise`, thermoreflectance at the mirror and the curing model
+  `material.curing`; entries in the block appendix.
+- **hp-FEM plugin offers `hpfem.bonded_part`** (a part on an adhesive layer) when RTT-Fusion has it
+  (0.10).
+
 ## [1.6.0] - 2026-12-01
 
 ### Fixed

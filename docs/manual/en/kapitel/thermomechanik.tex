@@ -1,0 +1,138 @@
+\chapter{Thermomechanics of the Sample}\label{kap:thermomechanik}
+\index{Thermomechanics}\index{Dilatometer}
+
+Besides the grating block, the \plugin{hp-FEM} plugin offers two blocks for the deformation of a
+sample by heat and shrinkage: \block{hpfem.thermoelastic} for a laser-heated, laterally unbounded
+sample of layers and \block{hpfem.bonded\_part} for a part on an adhesive layer. Both compute with
+hp-FEM in axial symmetry -- first the heat conduction, then the elasticity with the thermal strain
+-- and give the deformation of the surface as a height map. Through the input \code{height} of the
+sample mirror (Section~\ref{sec:tm-messarm}) it becomes the measurement of a white-light
+interferometer: the chain heating $\to$ deformation $\to$ interferogram in one workflow. The
+occasion is a Linnik micro-dilatometer with a heating laser in the measuring arm.
+
+The blocks need RTT-Fusion from 0.9 (\block{hpfem.bonded\_part} from 0.10, thermoreflectance and
+\block{material.curing} from 0.11) and hp-FEM from 0.7,
+for modulated heating from 0.8 -- both through \gui{Upgrade packages\dots} in the plugin settings.
+
+\section{The Laser-Heated Sample}\label{sec:tm-thermoelastic}
+
+\block{hpfem.thermoelastic} describes the sample as a stack of layers (\param{stack}, from the top
+down; the last one, of thickness 0, is the substrate down to the depth of the computed domain).
+Per layer: thermal conductivity, expansion coefficient, Young's modulus, Poisson's ratio, for
+modulated heating the heat capacity $\rho c$, and as needed shrinkage and refractive index. The
+default is a silicon substrate.
+
+The heating comes as an image of the irradiance at the input \code{heating} -- for example from a
+detector in the heating path (Section~\ref{sec:tm-heizpfad}) -- or, without it, as a Gaussian spot
+from \param{spot\_power} and \param{spot\_radius}. The block averages the image in rings about its
+power centroid; the absorbed share \param{absorptance} enters the surface as a heat flux. The
+boundary of the computed domain is the heat sink, its bottom is clamped.
+
+\paragraph{Outputs.} \code{height} (displacement of the surface towards the light as a height map on
+the grid of the heating image), \code{temperature} (temperature rise of the surface),
+\code{profile} (displacement and temperature over the radius) and \code{report} (absorbed power,
+peak temperature, displacement at the centre, size of the computation).
+
+\paragraph{Modulated heating.} With \param{frequency} $> 0$ the heating image is the amplitude of a
+modulated heating. hp-FEM then computes the complex temperature amplitude, the elasticity
+quasi-statically; \code{height} and \code{temperature} are amplitudes, \code{height\_phase} and
+\code{temperature\_phase} the phase lags in degrees (positive: the response follows the heating
+later). The frequency selects the depth the signal comes from: the thermal diffusion length
+$\mu = \sqrt{2\kappa/(\rho c\,\omega)}$ -- in silicon 0.17\,mm at 1\,kHz, 1.7\,mm at 10\,Hz; the
+report gives it per layer. Every layer needs $\rho c$ for this.
+
+\paragraph{Voids.} \param{defects} takes a cylindrical cavity on the axis below the spot (depth of
+its top, height, radius). Its walls conduct no heat and carry no stress. Example: a void of
+50\,µm radius and 20\,µm height, 20\,µm below a 10\,mW spot (radius 50\,µm) on silicon, lifts the
+centre from 0.118 to 0.135\,nm in the steady state; at 1\,kHz the amplitude from 0.046 to
+0.061\,nm. Several voids or one beside the axis need a 3D computation, which is still missing.
+
+\paragraph{Shrinkage.} Per layer a free linear shrinkage \param{shrinkage} ($s > 0$ shrinks), for
+example of a curing coating; the input \code{shrinkage} (an image of $s$) replaces the value of the
+top layer by a profile. Shrinkage and heating add up; shrinkage only in the steady state.
+
+\paragraph{Transparent layers.} If a top layer has a refractive index (\param{refractive\_index},
+plus \param{thermo\_optic} $= dn/dT$), the block gives the displacement of every interface
+(\code{interfaces}, the top one $=$ \code{height}) and the change of the optical path through the
+layers, $\Delta(\mathrm{OPL}) = \sum [n\,\Delta t + (dn/dT)\int\Delta T\,dz]$ (\code{optical\_path},
+mm). For polymers and adhesives this part counts besides the surface.
+
+\section{A Bonded Part}\label{sec:tm-bonded}
+
+\block{hpfem.bonded\_part} computes a cylindrical part (\param{part}) on an adhesive layer
+(\param{adhesive}) on the substrate (\param{substrate}). Loads: heating of the part's top, the
+shrinkage of the layers, a uniform temperature change (\param{temperature\_change}, for example
+cooling down from the curing temperature). Outputs: the height map seen from above,
+\code{residual} (the part's top without its stroke) and \code{motion} with the stroke, the
+residual deformation and the stroke over the substrate. The bottom of the computed domain slides
+(\param{support} \code{sliding}), so a substrate of one material expands freely; the tilt of a part
+needs a 3D computation.
+
+\section{Deformation in the Measuring Arm}\label{sec:tm-messarm}
+\index{Height map!on a mirror}
+
+The mirror block \block{rtt.mirror} has the data input \code{height}: a height map -- the
+deformation from \block{hpfem.thermoelastic} or a measured topography -- then lies on its surface
+as an additional shape, in the local coordinates of the surface with its centre on the vertex plus
+\param{height\_offset}. Heights point towards the light; a uniform height $h$ acts like the mirror
+moved by $h$ towards the light. The grid covers the whole aperture of the surface, beyond the map
+the height is 0 or the edge value (\param{height\_outside}); maps with holes are refused. The map
+is evaluated once per sweep; a z-scan of the sample carries it along.
+
+\section{Thermoreflectance}\label{sec:tm-thermoreflexion}
+\index{Thermoreflectance}
+
+The temperature of the sample changes its reflectance, $R = R_0\,(1 + C_\mathrm{TR}\,\Delta T)$.
+The mirror block has the input \code{temperature} for it (a temperature map, data type
+\code{temperature\_map}, for example the output \code{temperature\_map} of
+\block{hpfem.thermoelastic}) and the coefficient \param{thermoreflectance} $C_\mathrm{TR}$ (1/K).
+Every ray that reflects at the surface is weighted with $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ at its
+hit point; the map lies like the height map (\param{height\_offset}). Only the magnitude changes,
+not the phase: in the interferogram a pure change of reflectance alters the contrast, not the
+measured height. This simulates the temperature channel of a micro-dilatometer with the same
+camera -- (hot $-$ cold)/(cold $\cdot\,C_\mathrm{TR}$) gives the temperature map -- and checks its
+cross-talk onto the height measurement. $C_\mathrm{TR}$ is taken as independent of angle, aperture
+and polarisation; a temperature-dependent phase of the reflection is still missing.
+
+\section{Curing of Light-Curing Polymers}\label{sec:tm-haertung}
+\index{Curing}
+
+\block{material.curing} computes from the image of the curing light on the sample (W/mm²) and the
+exposure time the conversion and the shrinkage point by point: dose $D = E\,t$, conversion
+$p = p_\mathrm{max}\,(1 - e^{-(D - D_0)/D_c})$ above the threshold dose $D_0$, shrinkage
+$s = s_\mathrm{max}\,p/p_\mathrm{max}$. The output \code{shrinkage} goes straight to the input
+\code{shrinkage} of \block{hpfem.thermoelastic}. It is a form model: without data of the resin
+(conversion curve, final shrinkage, modulus) the defaults are placeholders; attenuation in depth,
+oxygen inhibition and the transition liquid $\to$ solid are missing.
+
+\section{The Heating Path as a Second Light Source}\label{sec:tm-heizpfad}
+
+A Raytatouille system has one light source with one list of wavelengths. The heating laser (for
+example 808\,nm from a fibre) is therefore a \emph{second system} in the same workflow, with its own
+source; elements both paths use (dichroic, objective) appear in both systems. A detector in the
+sample plane of the heating path delivers the image for \code{heating}. Light of different sources
+does not interfere, and every detector belongs to one source. The second system is set up from
+Python today (RTT-Fusion \code{add\_raytatouille}); the Raytracer view shows the first system.
+
+\section{Camera Noise}\label{sec:tm-rauschen}
+\index{Camera noise}
+
+\block{analysis.camera\_noise} turns an image of the irradiance into the signal of a camera after
+the linear model of EMVA 1288: photons from exposure time, pixel area and wavelength, quantum
+efficiency, dark current, shot noise, read noise, saturation and quantisation, if wanted averaged
+over several frames (\param{seed} makes it reproducible). Outputs: the image in electrons or digital
+numbers, the standard deviation per pixel and a report with signal-to-noise ratio and detection
+limit. This turns the systematic error of a simulation into the statement whether a signal -- such
+as that of a void -- stands out from the noise.
+
+\section{Limits}\label{sec:tm-grenzen}
+
+\begin{itemize}
+  \item Axisymmetric: voids beside the axis and the tilt of a part need 3D.
+  \item Linear thermoelastic, material data independent of the temperature; shrinkage without the
+    transition liquid $\to$ solid (displacements usable, stresses overestimated).
+  \item Transparent layers: the block's outputs; two reflections in the measuring arm are not yet
+    modelled.
+  \item Heating path: beam shape per source, the fibre source and stray light of the heating laser on
+    the camera are still missing.
+\end{itemize}
