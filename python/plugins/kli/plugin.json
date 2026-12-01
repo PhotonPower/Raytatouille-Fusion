@@ -1,9 +1,9 @@
 {
   "id": "kli",
   "name": "White-light interferometry",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "entry": "kli_plugin:WhiteLightPlugin",
-  "requires": ["numpy", "rtt_fusion>=0.7.0 (rtt-fusion)"],
+  "requires": ["numpy", "rtt_fusion>=0.7.1 (rtt-fusion)"],
   "description": "Short-coherence (white-light) interferometry in the node workflow: the height map from the scan of a sample (envelope or phase), correlograms, comparison with the sample's topography; actions set the spectrum, the topography and the scan. The optics is computed by the Raytracer's blocks."
 }
