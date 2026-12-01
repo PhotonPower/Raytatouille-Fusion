@@ -102,6 +102,7 @@ Dialog nicht direkt zeigt.
 \block{fusion.convert} & conversion & Workflow & Umwandlung \\
 \block{analysis.camera\_image} & analysis & Workflow & Kamerabild \\
 \block{analysis.camera\_noise} & analysis & Workflow & Kamerarauschen \\
+\block{material.curing} & data & Workflow & Härtung \\
 \block{biooptomd.layer} & data & Workflow & BioOptoMD-Daten \\
 \block{pathtracer.bsdf\_file} & data & Path Tracer & BSDF aus Datei \\
 \block{pathtracer.bsdf\_analytic} & data & Path Tracer & BSDF aus Modell \\
@@ -252,7 +253,9 @@ Ein Spiegel eines Raytatouille-Systems (eine reflektierende Fläche). Licht komm
 \textbf{Licht:} \code{in} (ein, RHGS); \code{out} (aus, RHGS).\\
 \textbf{Daten:} \code{drive} (ein, \code{drive}); \code{height} (ein, \code{height\_map}; ab
 RTT-Fusion 0.9): eine Höhenkarte auf der Fläche, Höhen zum Licht, Lage \param{height\_offset},
-außerhalb 0 oder Randwert (\param{height\_outside}); \autoref{sec:tm-messarm}.
+außerhalb 0 oder Randwert (\param{height\_outside}); \autoref{sec:tm-messarm}. \code{temperature} (ein,
+\code{temperature\_map}; ab RTT-Fusion 0.11) mit \param{thermoreflectance}: Thermoreflexion,
+\autoref{sec:tm-thermoreflexion}.
 
 \textbf{Ports:} \code{front} (ein \code{in}, aus \code{out}).
 
@@ -911,6 +914,19 @@ Nachweisgrenze).
 \param{quantum\_efficiency}, \param{full\_well\_e}, \param{read\_noise\_e},
 \param{dark\_current\_e\_s}, \param{unit}, \param{bits}, \param{electrons\_per\_dn},
 \param{offset\_dn}, \param{frames}, \param{noise}, \param{seed}.
+
+\subsection{\block{material.curing}}\label{sec:block-material-curing}\index{material.curing@\texttt{material.curing} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} Workflow (RTT-Fusion ab 0.11)
+
+Härtungsmodell: Umsatz und Schrumpf aus der Dosis des Härtungslichts; \autoref{sec:tm-haertung}.
+
+\textbf{Daten:} \code{irradiance} (ein, \code{result}: Bild in W/mm²); \code{conversion},
+\code{shrinkage} (aus, Bilder), \code{report}.
+
+\textbf{Parameter:} \param{exposure\_s}, \param{characteristic\_dose\_mj\_cm2},
+\param{threshold\_dose\_mj\_cm2}, \param{max\_conversion}, \param{final\_shrinkage},
+\param{shrinkage\_kind}, \param{intensity\_exponent}, \param{reference\_irradiance\_mw\_cm2}.
 
 \subsection{\block{biooptomd.layer}}\label{sec:block-biooptomd-layer}\index{biooptomd.layer@\texttt{biooptomd.layer} (Block)}
 

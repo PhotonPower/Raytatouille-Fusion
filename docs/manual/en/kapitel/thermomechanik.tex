@@ -10,7 +10,8 @@ sample mirror (Section~\ref{sec:tm-messarm}) it becomes the measurement of a whi
 interferometer: the chain heating $\to$ deformation $\to$ interferogram in one workflow. The
 occasion is a Linnik micro-dilatometer with a heating laser in the measuring arm.
 
-The blocks need RTT-Fusion from 0.9 (\block{hpfem.bonded\_part} from 0.10) and hp-FEM from 0.7,
+The blocks need RTT-Fusion from 0.9 (\block{hpfem.bonded\_part} from 0.10, thermoreflectance and
+\block{material.curing} from 0.11) and hp-FEM from 0.7,
 for modulated heating from 0.8 -- both through \gui{Upgrade packages\dots} in the plugin settings.
 
 \section{The Laser-Heated Sample}\label{sec:tm-thermoelastic}
@@ -77,6 +78,32 @@ as an additional shape, in the local coordinates of the surface with its centre 
 moved by $h$ towards the light. The grid covers the whole aperture of the surface, beyond the map
 the height is 0 or the edge value (\param{height\_outside}); maps with holes are refused. The map
 is evaluated once per sweep; a z-scan of the sample carries it along.
+
+\section{Thermoreflectance}\label{sec:tm-thermoreflexion}
+\index{Thermoreflectance}
+
+The temperature of the sample changes its reflectance, $R = R_0\,(1 + C_\mathrm{TR}\,\Delta T)$.
+The mirror block has the input \code{temperature} for it (a temperature map, data type
+\code{temperature\_map}, for example the output \code{temperature\_map} of
+\block{hpfem.thermoelastic}) and the coefficient \param{thermoreflectance} $C_\mathrm{TR}$ (1/K).
+Every ray that reflects at the surface is weighted with $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ at its
+hit point; the map lies like the height map (\param{height\_offset}). Only the magnitude changes,
+not the phase: in the interferogram a pure change of reflectance alters the contrast, not the
+measured height. This simulates the temperature channel of a micro-dilatometer with the same
+camera -- (hot $-$ cold)/(cold $\cdot\,C_\mathrm{TR}$) gives the temperature map -- and checks its
+cross-talk onto the height measurement. $C_\mathrm{TR}$ is taken as independent of angle, aperture
+and polarisation; a temperature-dependent phase of the reflection is still missing.
+
+\section{Curing of Light-Curing Polymers}\label{sec:tm-haertung}
+\index{Curing}
+
+\block{material.curing} computes from the image of the curing light on the sample (W/mm²) and the
+exposure time the conversion and the shrinkage point by point: dose $D = E\,t$, conversion
+$p = p_\mathrm{max}\,(1 - e^{-(D - D_0)/D_c})$ above the threshold dose $D_0$, shrinkage
+$s = s_\mathrm{max}\,p/p_\mathrm{max}$. The output \code{shrinkage} goes straight to the input
+\code{shrinkage} of \block{hpfem.thermoelastic}. It is a form model: without data of the resin
+(conversion curve, final shrinkage, modulus) the defaults are placeholders; attenuation in depth,
+oxygen inhibition and the transition liquid $\to$ solid are missing.
 
 \section{The Heating Path as a Second Light Source}\label{sec:tm-heizpfad}
 

@@ -10,7 +10,8 @@ thermischen Dehnung -- und geben die Verformung der Oberfläche als Höhenkarte 
 Weißlicht-Interferometers: die Kette Heizung $\to$ Verformung $\to$ Interferogramm in einem
 Workflow. Anlass ist ein Linnik-Mikro-Dilatometer mit einem Heizlaser im Messarm.
 
-Die Blöcke brauchen RTT-Fusion ab 0.9 (\block{hpfem.bonded\_part} ab 0.10) und hp-FEM ab 0.7,
+Die Blöcke brauchen RTT-Fusion ab 0.9 (\block{hpfem.bonded\_part} ab 0.10, Thermoreflexion und
+\block{material.curing} ab 0.11) und hp-FEM ab 0.7,
 für modulierte Heizung ab 0.8 -- beides über \gui{Upgrade packages\dots} in den Einstellungen der
 Plugins.
 
@@ -79,6 +80,32 @@ Scheitel plus \param{height\_offset}. Höhen zeigen zum Licht; eine gleichförmi
 der um $h$ zum Licht verschobene Spiegel. Das Raster deckt die ganze Öffnung der Fläche, außerhalb
 der Karte gilt 0 oder der Randwert (\param{height\_outside}); Karten mit Lücken werden
 abgelehnt. Die Karte wird je Sweep einmal ausgewertet, ein z-Scan der Probe fährt sie mit.
+
+\section{Thermoreflexion}\label{sec:tm-thermoreflexion}
+\index{Thermoreflexion}
+
+Die Temperatur der Probe ändert ihren Reflexionsgrad, $R = R_0\,(1 + C_\mathrm{TR}\,\Delta T)$. Der
+Spiegelblock hat dafür den Eingang \code{temperature} (eine Temperaturkarte, Datentyp
+\code{temperature\_map}, etwa der Ausgang \code{temperature\_map} von \block{hpfem.thermoelastic})
+und den Koeffizienten \param{thermoreflectance} $C_\mathrm{TR}$ (1/K). Jeder Strahl, der an der
+Fläche reflektiert, wird mit $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ an seinem Auftreffpunkt
+gewichtet; die Karte liegt wie die Höhenkarte (\param{height\_offset}). Es ändert sich nur der
+Betrag, nicht die Phase: Im Interferogramm ändert eine reine Reflexionsänderung den Kontrast, nicht
+die gemessene Höhe. So lässt sich der Temperaturkanal eines Mikro-Dilatometers mit derselben
+Kamera simulieren -- (heiß $-$ kalt)/(kalt $\cdot\,C_\mathrm{TR}$) ergibt die Temperaturkarte --,
+und das Übersprechen auf die Höhenmessung prüfen. $C_\mathrm{TR}$ gilt unabhängig von Winkel,
+Apertur und Polarisation; eine temperaturabhängige Reflexionsphase fehlt noch.
+
+\section{Härtung lichthärtender Polymere}\label{sec:tm-haertung}
+\index{Härtung}
+
+\block{material.curing} rechnet aus dem Bild des Härtungslichts auf der Probe (W/mm²) und der
+Belichtungszeit punktweise den Umsatz und den Schrumpf: Dosis $D = E\,t$, Umsatz
+$p = p_\mathrm{max}\,(1 - e^{-(D - D_0)/D_c})$ über der Schwellendosis $D_0$, Schrumpf
+$s = s_\mathrm{max}\,p/p_\mathrm{max}$. Der Ausgang \code{shrinkage} geht direkt an den Eingang
+\code{shrinkage} von \block{hpfem.thermoelastic}. Das ist ein Formmodell: Ohne Daten des Harzes
+(Umsatzkurve, Endschrumpf, Modul) sind die Vorgaben Platzhalter; Abschwächung in der Tiefe,
+Sauerstoffinhibierung und der Übergang flüssig $\to$ fest fehlen.
 
 \section{Der Heizpfad als zweite Lichtquelle}\label{sec:tm-heizpfad}
 

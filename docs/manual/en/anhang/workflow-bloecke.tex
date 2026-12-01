@@ -102,6 +102,7 @@ dialog does not show directly.
 \block{fusion.convert} & conversion & Workflow & conversion \\
 \block{analysis.camera\_image} & analysis & Workflow & camera image \\
 \block{analysis.camera\_noise} & analysis & Workflow & camera noise \\
+\block{material.curing} & data & Workflow & curing \\
 \block{biooptomd.layer} & data & Workflow & BioOptoMD data \\
 \block{pathtracer.bsdf\_file} & data & Path Tracer & BSDF from file \\
 \block{pathtracer.bsdf\_analytic} & data & Path Tracer & BSDF from model \\
@@ -253,7 +254,8 @@ A mirror of a Raytatouille system (one reflecting surface). Light comes in throu
 \textbf{Data:} \code{drive} (in, \code{drive}); \code{height} (in, \code{height\_map}; from
 RTT-Fusion 0.9): a height map on the surface, heights towards the light, placed by
 \param{height\_offset}, beyond it 0 or the edge value (\param{height\_outside});
-\autoref{sec:tm-messarm}.
+\autoref{sec:tm-messarm}. \code{temperature} (in, \code{temperature\_map}; from RTT-Fusion 0.11) with
+\param{thermoreflectance}: thermoreflectance, \autoref{sec:tm-thermoreflexion}.
 
 \textbf{Ports:} \code{front} (in \code{in}, out \code{out}).
 
@@ -912,6 +914,19 @@ detection limit).
 \param{quantum\_efficiency}, \param{full\_well\_e}, \param{read\_noise\_e},
 \param{dark\_current\_e\_s}, \param{unit}, \param{bits}, \param{electrons\_per\_dn},
 \param{offset\_dn}, \param{frames}, \param{noise}, \param{seed}.
+
+\subsection{\block{material.curing}}\label{sec:block-material-curing}\index{material.curing@\texttt{material.curing} (block)}
+
+\textbf{Category:} \code{data} \quad \textbf{Provider:} Workflow (RTT-Fusion from 0.11)
+
+Curing model: conversion and shrinkage from the dose of the curing light; \autoref{sec:tm-haertung}.
+
+\textbf{Data:} \code{irradiance} (in, \code{result}: image in W/mm²); \code{conversion},
+\code{shrinkage} (out, images), \code{report}.
+
+\textbf{Parameters:} \param{exposure\_s}, \param{characteristic\_dose\_mj\_cm2},
+\param{threshold\_dose\_mj\_cm2}, \param{max\_conversion}, \param{final\_shrinkage},
+\param{shrinkage\_kind}, \param{intensity\_exponent}, \param{reference\_irradiance\_mw\_cm2}.
 
 \subsection{\block{biooptomd.layer}}\label{sec:block-biooptomd-layer}\index{biooptomd.layer@\texttt{biooptomd.layer} (block)}
 
