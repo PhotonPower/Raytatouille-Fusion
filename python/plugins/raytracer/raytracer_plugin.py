@@ -8,6 +8,10 @@
 * **Optimise** – Raytatouille's optimiser; the changed surfaces are redrawn after every accepted
   iteration and the merit function grows in the plot dock.
 * **Save system** – writes the current (e.g. optimised) system.
+* **Add light source / Remove light source** – a further Raytatouille system with its own source
+  (e.g. a heating laser) in the node workflow (RTT-Fusion ``add_raytatouille``, #176); every light
+  source's system is drawn in a group of its own, and Trace rays / Camera image take the paths of
+  all of them. Optimise and Save system work on the first one.
 
 The optical system is the source of truth. The CAD geometry is derived from it; every state of
 the system the plugin creates gets a revision number, stored as the attribute ``rtt.revision``
@@ -18,10 +22,12 @@ continues with the system of that revision.
 from __future__ import annotations
 
 import glob
+import hashlib
 import importlib
 import json
 import math
 import os
+import re
 import warnings
 from pathlib import Path
 
@@ -37,6 +43,19 @@ except ImportError:  # reported when an action runs
     rt = None
 
 TOP_GROUP_PREFIX = "Raytatouille: "
+#: `_entities` / `_erase`: the drawing of every light source (`source` None: the first one)
+_ALL = object()
+
+
+def source_prefix(name: str, system_file: str = "") -> str:
+    """The prefix of a further light source's block ids (RTT-Fusion `add_raytatouille`): `name`,
+    else the system file's name without ".rtt.json"; characters other than letters, digits and _
+    become _, and it ends with _ ("heating laser" -> "heating_laser_"). "" if nothing is left."""
+    text = str(name or "").strip()
+    if not text and system_file:
+        text = Path(system_file).name.removesuffix(".json").removesuffix(".rtt")
+    text = re.sub(r"[^A-Za-z0-9_]+", "_", text).strip("_")
+    return text + "_" if text else ""
 
 
 def rings_for(rays: int) -> int:
@@ -127,6 +146,16 @@ class RaytracerPlugin(Plugin):
                                                  "(hexapolar pupil, the next possible number)"),
         "export_file": Param.file("", filter="Ray file (*.rays.npz)", save=True, label="Ray file",
                                   group="Path Tracer", description="Empty: <system>.rays.npz"),
+        "source_file": Param.file("", filter="Raytatouille system (*.rtt.json *.json)",
+                                  label="System of the light source", group="Further light source",
+                                  description="A further Raytatouille system with its own source, wavelengths, "
+                                              "fields and paths (e.g. a heating laser): Add light source puts it "
+                                              "into the node workflow. Its glass catalogues: the list above and "
+                                              "*.agf next to this file"),
+        "source_name": Param.text("", label="Name", group="Further light source",
+                                  description="Prefix of its block ids (letters, digits, _), e.g. heat_; empty: "
+                                              "from the file name. Remove light source removes the source of "
+                                              "this name"),
     }
 
     def __init__(self):
@@ -158,11 +187,36 @@ class RaytracerPlugin(Plugin):
                 loaded.append(f)
             except Exception as e:  # noqa: BLE001 - a broken catalogue should not stop the others
                 ctx.log(f"catalogue {f}: {e}")
+        further = []  # the catalogues of further light sources (Add light source)
+        for f in self._source_catalogue_files(ctx):
+            if f in loaded or f in further:
+                continue
+            try:
+                lib.add_catalog(f)
+                further.append(f)
+            except Exception as e:  # noqa: BLE001 - the workflow's check reports it, too
+                ctx.log(f"catalogue {f}: {e}")
         stored = self._stored_catalogues(ctx, lib)
-        if loaded or stored:
-            ctx.log("glass catalogues: " + ", ".join([Path(f).name for f in loaded] + stored))
+        if loaded or stored or further:
+            ctx.log("glass catalogues: " + ", ".join([Path(f).name for f in loaded + further] + stored))
         self.catalogue_paths = loaded  # written into the workflow for the engine (ADR 0010)
+        self._library_further = self._source_catalogue_files(ctx)
         return lib
+
+    @staticmethod
+    def _source_catalogue_files(ctx) -> list[str]:
+        """The glass catalogue files (`rtt_catalogs`) the further light sources of the workflow name
+        (their blocks carry `rtt_source`); the first source's are the panel's."""
+        try:
+            nodes = (ctx.workflow().get("model") or {}).get("nodes", [])
+        except Exception:  # noqa: BLE001 - no workflow
+            return []
+        out: list[str] = []
+        for node in nodes:
+            params = node.get("params", {})
+            if node.get("type") == "rtt.source" and params.get("rtt_source") is not None:
+                out += [str(f) for f in params.get("rtt_catalogs") or [] if f]
+        return list(dict.fromkeys(out))
 
     @staticmethod
     def _stored_catalogues(ctx, lib) -> list[str]:
@@ -184,30 +238,30 @@ class RaytracerPlugin(Plugin):
             out += [f"{c.get('file')} (stored)" for c in missing if c.get("name") in set(lib.catalogs())]
         return out
 
-    def _entities(self, ctx) -> list[dict]:
+    def _entities(self, ctx, source=_ALL) -> list[dict]:
+        """The plugin's entities: of every light source, or of one (`source` None: the first one –
+        also the system of a file –, else a further source's id, attribute ``rtt.source``)."""
         keys = ("rtt.surface", "rtt.rim", "rtt.block")
-        return [e for e in ctx.entities() if any(k in e["attributes"] for k in keys)]
+        out = [e for e in ctx.entities() if any(k in e["attributes"] for k in keys)]
+        if source is _ALL:
+            return out
+        return [e for e in out if e["attributes"].get("rtt.source") == source]
 
-    def _anchor(self, ctx) -> dict | None:
-        for e in self._entities(ctx):
+    def _anchor(self, ctx, source=None) -> dict | None:
+        for e in self._entities(ctx, source):
             if e["attributes"].get("rtt.anchor"):
                 return e
         return None
 
     def _current(self, ctx):
         """The system to compute with. With a node workflow that holds the system (ADR Nachtrag 1)
-        the system the workflow makes – the drawing follows it (redrawn when the workflow changed);
-        else the revision CAD shows (follows undo / redo), loaded if needed."""
-        made = self._workflow_system(ctx)
+        the system the workflow makes – the drawing follows it (redrawn when the workflow changed),
+        every further light source in a group of its own; else the revision CAD shows (follows
+        undo / redo), loaded if needed."""
+        made = self._workflow_systems(ctx)
         if made is not None:
-            system, stamp = made
-            anchor = self._anchor(ctx)
-            if anchor is None or anchor["attributes"].get("rtt.workflow") != stamp:
-                ctx.progress(0.02, "drawing the system of the workflow …")
-                self.detector_half = None
-                self._draw(ctx, system, self._compile(system), {"rtt.workflow": stamp},
-                           (system.name or "workflow") + " (workflow)")
-            return system, 0
+            self._draw_workflow(ctx, made)
+            return made[0][1], 0
         anchor = self._anchor(ctx)
         if anchor is not None:
             rev = int(anchor["attributes"].get("rtt.revision", 0))
@@ -219,9 +273,39 @@ class RaytracerPlugin(Plugin):
         rev = int(anchor["attributes"].get("rtt.revision", 0))
         return self.revisions[rev], rev
 
+    def _draw_workflow(self, ctx, made) -> None:
+        """Draws the system of every light source of the workflow whose stamp changed, each in a
+        group of its own ("<system> (workflow)", "<system> – <source> (workflow)"), and removes the
+        drawings of sources that are gone."""
+        for source, system, stamp in made:
+            anchor = self._anchor(ctx, source)
+            if anchor is not None and anchor["attributes"].get("rtt.workflow") == stamp:
+                continue
+            ctx.progress(0.02, "drawing the system of the workflow …" if source is None
+                         else f"drawing the system of the light source {source} …")
+            kept = self.detector_half  # the first system's (Optimise redraws with it)
+            self.detector_half = None
+            title = (system.name or "workflow") + ("" if source is None else f" – {source}") + " (workflow)"
+            self._draw(ctx, system, self._compile(system), {"rtt.workflow": stamp}, title, source=source)
+            if source is not None:
+                self.detector_half = kept
+        present = {source for source, _, _ in made}
+        for gone in {e["attributes"].get("rtt.source") for e in self._entities(ctx)} - present:
+            self._erase(ctx, gone)
+
     def _workflow_system(self, ctx):
-        """(system, stamp) made from the document's workflow, or None (no workflow with a
-        Raytatouille system, or no RTT-Fusion). Kept while the workflow's data stay the same."""
+        """(system, stamp) of the first light source made from the document's workflow, or None
+        (no workflow with a Raytatouille system, or no RTT-Fusion) – `_workflow_systems`."""
+        made = self._workflow_systems(ctx)
+        return None if made is None else self._made
+
+    def _workflow_systems(self, ctx):
+        """[(source, system, stamp)] of every light source of the document's workflow: the first
+        system (source None), then each further one (RTT-Fusion `add_raytatouille`, its blocks carry
+        `rtt_source`; with an RTT-Fusion that has `system_from_model(model, source)`), or None (no
+        workflow with a Raytatouille system, or no RTT-Fusion). A stamp changes with the system the
+        workflow makes of that source (and the planes of its blocks of other kinds), so each source
+        is redrawn on its own. Kept while the workflow's data stay the same."""
         wf = ctx.workflow()
         model = wf.get("model") if isinstance(wf, dict) else None
         if not model or not any("rtt_system" in n.get("params", {}) for n in model.get("nodes", [])):
@@ -247,7 +331,8 @@ class RaytracerPlugin(Plugin):
             return None
         def data(body: dict) -> list:  # what the system depends on, also inside groups (and actuators)
             out = [[n.get("id"), {k: n.get("params", {}).get(k)
-                                  for k in ("rtt", "runs", "rtt_system", "rtt_tree", "rtt_paths", "rtt_new")},
+                                  for k in ("rtt", "runs", "rtt_system", "rtt_tree", "rtt_paths", "rtt_new",
+                                            "rtt_source", "rtt_catalogs")},
                     n.get("variant"), {v: data(b) for v, b in (n.get("variants") or {}).items()},
                     [n.get("params"), n.get("muted")] if n.get("type") == "fusion.actuator" else None,
                     {k: v for k, v in n.get("params", {}).items()  # where a block of another kind lies
@@ -255,23 +340,62 @@ class RaytracerPlugin(Plugin):
                    for n in body.get("nodes", [])]
             return out + [body.get("branches"), (body.get("meta") or {}).get("branches")]
 
-        stamp = str(abs(hash(json.dumps(data(model), sort_keys=True))))
-        cached = getattr(self, "_made", None)
-        if cached is not None and cached[1] == stamp:
-            return cached
+        stamp = self._stamp(data(model))
+        cached = getattr(self, "_made_all", None)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
         registry, _ = self._registry(fg)
         made = io.model_from_dict(model, registry)
         self._actuate(ctx, made)
         self._planes = self._block_planes(fg, made, registry)
-        d = importer.system_from_model(made)
-        if self.library is None:
+        self._plane_sources = plane_sources = {name: self._source_of_block(made, name)
+                                               for name, _, _ in self._planes}
+        if self.library is None or getattr(self, "_library_further", None) != self._source_catalogue_files(ctx):
             self.library = self._library(ctx, ctx.params.get("system") or "")
-        try:
-            system = rt.System.from_json(json.dumps(d))
-        except rt.RaytatouilleError as e:
-            raise UserError(f"The system of the node workflow is not valid:\n{e}") from e
-        self._made = (system, stamp)
-        return self._made
+        out = []
+        for source in [None, *self._further_sources(importer, made)]:
+            try:
+                d = importer.system_from_model(made) if source is None else importer.system_from_model(made, source)
+                system = rt.System.from_json(json.dumps(d))
+            except (ValueError, rt.RaytatouilleError) as e:
+                if source is None:
+                    if isinstance(e, rt.RaytatouilleError):
+                        raise UserError(f"The system of the node workflow is not valid:\n{e}") from e
+                    raise
+                ctx.log(f"light source {source}: its system is not drawn – {e}")
+                continue
+            planes = [p for p in self._planes if plane_sources.get(p[0]) == source]
+            out.append((source, system, self._stamp([d, planes])))
+        self._made = (out[0][1], out[0][2])
+        self._made_all = (stamp, out)
+        return out
+
+    @staticmethod
+    def _stamp(value) -> str:
+        return hashlib.sha1(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    @staticmethod
+    def _further_sources(importer, model) -> list[str]:
+        """The ids of the further light sources of a model (RTT-Fusion #176: the source block of a
+        system imported with `add_raytatouille` carries its own id as `rtt_source`), in the order of
+        the blocks; [] with an RTT-Fusion before it."""
+        key = getattr(importer, "SOURCE_PARAM", None)
+        if key is None:
+            return []
+        out = []
+        for n in model.nodes.values():
+            mark = n.params.get(key)
+            if n.type_id == "rtt.source" and mark is not None and str(mark) not in out:
+                out.append(str(mark))
+        return out
+
+    @staticmethod
+    def _source_of_block(model, unrolled: str):
+        """The light source a block of the unrolled graph belongs to (its model block's
+        `rtt_source`; None: the first)."""
+        node = model.nodes.get(unrolled.split("@")[0].split("/")[0])
+        mark = None if node is None else node.params.get("rtt_source")
+        return None if mark is None else str(mark)
 
     @staticmethod
     def _block_planes(fg, model, registry) -> list[tuple[str, list, list]]:
@@ -471,20 +595,13 @@ class RaytracerPlugin(Plugin):
             return f"{system.name or Path(path).name}: {count} surfaces"
         return None
 
-    def _draw(self, ctx, system, compiled, anchor_attributes: dict, title: str) -> int:
-        """Draws a system (replaces the drawing before): NURBS derived from the exact surfaces
-        (exact -> NURBS, never back), in groups after the model tree. Returns the surface count."""
-        # remove the previous drawing (entities, then its groups, innermost first)
-        for e in self._entities(ctx):
-            ctx.remove(e["id"])
-        groups = ctx.groups()
-        tops = [g["id"] for g in groups if g["parent"] == 0 and g["name"].startswith(TOP_GROUP_PREFIX)]
-        doomed, frontier = [], tops
-        while frontier:
-            doomed += frontier
-            frontier = [g["id"] for g in groups if g["parent"] in frontier]
-        for gid in reversed(doomed):
-            ctx.remove_group(gid)
+    def _draw(self, ctx, system, compiled, anchor_attributes: dict, title: str, source=_ALL) -> int:
+        """Draws a system (replaces the drawing before: of every light source, or with `source` that
+        source's only – None the first, else a further source's id, written as ``rtt.source`` on
+        every entity): NURBS derived from the exact surfaces (exact -> NURBS, never back), in groups
+        after the model tree. Returns the surface count."""
+        self._erase(ctx, source)
+        mark = {} if source is _ALL or source is None else {"rtt.source": source}
 
         # model tree: assemblies and elements of the rtt node tree
         top = ctx.add_group(TOP_GROUP_PREFIX + title)
@@ -510,7 +627,7 @@ class RaytracerPlugin(Plugin):
             L = layouts[i]
             element_location = locations[i].rsplit("/surfaces/", 1)[0]
             attributes = {"rtt.surface": L.id, "rtt.location": locations[i], "rtt.kind": L.kind,
-                          "rtt.shape": L.shape, "rtt.nurbs_error_mm": float(f"{face.max_error:.3g}")}
+                          "rtt.shape": L.shape, "rtt.nurbs_error_mm": float(f"{face.max_error:.3g}"), **mark}
             if k == 0:
                 attributes.update({"rtt.anchor": True, **anchor_attributes})
             ctx.add(face.geometry, L.id, attributes, group=group_for(element_location))
@@ -520,21 +637,52 @@ class RaytracerPlugin(Plugin):
             location = locations[element.first_surface].rsplit("/surfaces/", 1)[0]
             for n, rim in enumerate(rtt_nurbs.rim_faces(compiled, element)):
                 ctx.add(rim, f"{element.name} edge" + (f" {n + 1}" if n else ""),
-                        {"rtt.rim": element.name}, group=group_for(location))
+                        {"rtt.rim": element.name, **mark}, group=group_for(location))
         if "rtt.workflow" in anchor_attributes:
-            self._draw_block_planes(ctx, layouts, top)
+            self._draw_block_planes(ctx, layouts, top, None if source is _ALL else source)
         if coarse:
             ctx.log("drawn with more than the tolerance (non-smooth shapes such as the axicon tip): "
                     + ", ".join(coarse))
         return len(layouts)
 
-    def _draw_block_planes(self, ctx, layouts, top: int) -> None:
-        """The planes of the workflow's blocks without a Raytatouille surface (`_block_planes`) as
-        discs, as large as the aperture of the nearest drawn surface (the stack on a grating's
-        substrate: the grating's), in a group of their own."""
-        planes = getattr(self, "_planes", [])
+    def _erase(self, ctx, source=_ALL) -> None:
+        """Removes the drawing of every light source, or of one (`_entities`): its entities, then
+        the top groups ("Raytatouille: …") that held them and every such group left empty,
+        innermost first."""
+        doomed_entities = self._entities(ctx, source)
+        groups = ctx.groups()
+        parent = {g["id"]: g["parent"] for g in groups}
+        ours = {g["id"] for g in groups if g["parent"] == 0 and g["name"].startswith(TOP_GROUP_PREFIX)}
+
+        def top_of(gid: int) -> int:
+            seen = set()
+            while gid and parent.get(gid, 0) != 0 and gid not in seen:
+                seen.add(gid)
+                gid = parent[gid]
+            return gid
+
+        tops = {top_of(int(e.get("group") or 0)) for e in doomed_entities} & ours
+        for e in doomed_entities:
+            ctx.remove(e["id"])
+        gone = {e["id"] for e in doomed_entities}
+        used = {top_of(int(e.get("group") or 0)) for e in ctx.entities() if e["id"] not in gone}
+        tops |= ours if source is _ALL else ours - used  # also groups a broken drawing left empty
+        doomed, frontier = [], list(tops)
+        while frontier:
+            doomed += frontier
+            frontier = [g["id"] for g in groups if g["parent"] in frontier]
+        for gid in reversed(doomed):
+            ctx.remove_group(gid)
+
+    def _draw_block_planes(self, ctx, layouts, top: int, source=None) -> None:
+        """The planes of the workflow's blocks without a Raytatouille surface (`_block_planes`) of
+        one light source as discs, as large as the aperture of the nearest drawn surface (the stack
+        on a grating's substrate: the grating's), in a group of their own."""
+        model_source = getattr(self, "_plane_sources", {})
+        planes = [p for p in getattr(self, "_planes", []) if model_source.get(p[0]) == source]
         if not planes:
             return
+        mark = {} if source is None else {"rtt.source": source}
         group = ctx.add_group("Blocks of the workflow", top)
         for name, point, normal in planes:
             near = min(layouts, key=lambda L: float(np.linalg.norm(np.asarray(L.translation) - point)), default=None)
@@ -544,7 +692,42 @@ class RaytracerPlugin(Plugin):
                 radius = float(a.get("radius") or max(a.get("half_width_x", 0), a.get("half_width_y", 0),
                                                        a.get("semi_axis_x", 0), a.get("semi_axis_y", 0)) or 5.0)
             ctx.add(rtt_nurbs.plane_disc(point, normal, radius, name), name,
-                    {"rtt.block": name, "rtt.kind": "block plane"}, group=group)
+                    {"rtt.block": name, "rtt.kind": "block plane", **mark}, group=group)
+
+    # ------------------------------------------------------------------ paths of the light sources
+    def _systems(self, ctx) -> tuple[list, int]:
+        """([(source, system, compiled)] of every light source – the first (also a system file),
+        then the further ones of the workflow –, the revision of the first)."""
+        system, rev = self._current(ctx)
+        made = self._workflow_systems(ctx) if rev == 0 else None
+        pairs = [(source, s) for source, s, _ in made] if made else [(None, system)]
+        return [(source, s, self._compile(s)) for source, s in pairs], rev
+
+    @staticmethod
+    def _chosen_paths(systems, wanted: list[str], aim: bool = False) -> list:
+        """[(source, system, compiled, paths)] of the paths named (each in the system of the light
+        source that has it; with `aim` a branch through a block of another kind as its "(aim)"
+        path), or every path of every source (a system without paths: its first, 0)."""
+        if not wanted:
+            return [(src, s, c, list(c.path_names) or [0]) for src, s, c in systems]
+        chosen: dict = {src: [] for src, _, _ in systems}
+        unknown = []
+        for name in wanted:
+            for src, _, c in systems:
+                names = list(c.path_names)
+                if name in names:
+                    chosen[src].append(name)
+                    break
+                if aim and f"{name} (aim)" in names:
+                    chosen[src].append(f"{name} (aim)")
+                    break
+            else:
+                unknown.append(name)
+        if unknown:
+            known = ", ".join(str(n) for _, _, c in systems for n in c.path_names)
+            raise UserError(f"Unknown path {', '.join(unknown)}. Paths of "
+                            f"{'this system' if len(systems) == 1 else 'the light sources'}: {known}")
+        return [(src, s, c, chosen[src]) for src, s, c in systems if chosen[src]]
 
     # ------------------------------------------------------------------ rays for the Path Tracer
     @action("Rays for the Path Tracer", description="Traces the path and writes the rays that leave it – "
@@ -557,16 +740,13 @@ class RaytracerPlugin(Plugin):
         normalised so that the powers add up to the share of the launched light that leaves the
         path (its efficiency)."""
         _require_rt()
-        system, rev = self._current(ctx)
-        compiled = self._compile(system)
+        systems, rev = self._systems(ctx)
         p = ctx.params
-        names = list(compiled.path_names)
         wanted = [n.strip() for n in p["path"].split(",") if n.strip()]
         if len(wanted) > 1:
             raise UserError("Rays for the Path Tracer: choose one path (parameter Paths) – the light that leaves it")
-        path = wanted[0] if wanted else (names[0] if names else 0)
-        if wanted and path not in names:
-            raise UserError(f"Unknown path {path}. Paths of this system: {', '.join(names)}")
+        _, system, compiled, chosen = self._chosen_paths(systems if wanted else systems[:1], wanted)[0]
+        path = chosen[0]
         import json as _json
         fields_json = _json.loads(system.to_json()).get("fields", {}).get("points", [{}]) or [{}]
         field_weights = [float(f.get("weight", 1.0)) for f in fields_json]
@@ -618,41 +798,44 @@ class RaytracerPlugin(Plugin):
     @action("Trace rays", description="Rays along the path as lines; irradiance on the image surface")
     def trace(self, ctx):
         _require_rt()
-        system, rev = self._current(ctx)
-        compiled = self._compile(system)
+        systems, rev = self._systems(ctx)
         p = ctx.params
-        names = list(compiled.path_names)
         wanted = [n.strip() for n in p["path"].split(",") if n.strip()]
-        wanted = [f"{n} (aim)" if n not in names and f"{n} (aim)" in names else n for n in wanted]  # a branch
-        unknown = [n for n in wanted if n not in names]
-        if unknown:
-            raise UserError(f"Unknown path {', '.join(unknown)}. Paths of this system: {', '.join(names)}")
-        paths = wanted or names or [0]  # empty: every path
+        chosen = self._chosen_paths(systems, wanted, aim=True)  # empty: every path of every source
         fields = None if p["fields"] == 0 else [p["fields"] - 1]
-        wls = range(len(compiled.wavelengths_um)) if p["wavelengths"] == "all" else [None]
         self._warn_inactive(ctx)
-        if any(str(n).endswith(" (aim)") for n in paths):  # a branch through a grating (another kind of block)
-            return self._trace_workflow(ctx, compiled, [str(n).removesuffix(" (aim)") for n in paths])
+        if any(str(n).endswith(" (aim)") for *_, paths in chosen for n in paths):
+            # a branch through a grating (another kind of block)
+            return self._trace_workflow(ctx, [(c, [str(n).removesuffix(" (aim)") for n in paths])
+                                              for _, _, c, paths in chosen])
 
         run = ctx.result_set(f"Trace {Path(self.loaded_from or 'system').name.split('.')[0]}")
         summary, failed = [], []
-        irradiance: dict[int, dict] = {}  # last surface -> accumulated grid of every path ending there
-        for k, path in enumerate(paths):
-            ctx.check_cancel()
-            label = path if isinstance(path, str) else "path"
-            try:
-                n_ok, n_total, last = self._draw_rays(ctx, system, compiled, run, path, label, k, fields, wls)
-                summary.append(f"{label}: {n_ok}/{n_total}")
-                if p["irradiance"]:
-                    self._irradiance(ctx, system, compiled, path, fields, wls, last, irradiance,
-                                     rings=rings_for(p["irradiance_rays"]), pixels=p["grid"])
-            except UserError as e:
-                if len(paths) == 1:
-                    raise
-                failed.append(label)
-                ctx.log(f"path {label}: {e}")
+        # per light source: last surface -> accumulated grid of every path ending there
+        irradiance: dict = {}
+        count = sum(len(paths) for *_, paths in chosen)
+        k = -1
+        for source, system, compiled, paths in chosen:
+            wls = range(len(compiled.wavelengths_um)) if p["wavelengths"] == "all" else [None]
+            for path in paths:
+                k += 1
+                ctx.check_cancel()
+                label = path if isinstance(path, str) else "path"
+                try:
+                    n_ok, n_total, last = self._draw_rays(ctx, system, compiled, run, path, label, k, fields, wls,
+                                                          count=count)
+                    summary.append(f"{label}: {n_ok}/{n_total}")
+                    if p["irradiance"]:
+                        self._irradiance(ctx, system, compiled, path, fields, wls, last,
+                                         irradiance.setdefault(source, {}), rings=rings_for(p["irradiance_rays"]),
+                                         pixels=p["grid"], source=source)
+                except UserError as e:
+                    if count == 1:
+                        raise
+                    failed.append(label)
+                    ctx.log(f"path {label}: {e}")
         fields_on = []
-        for acc in irradiance.values():
+        for acc in (a for per_source in irradiance.values() for a in per_source.values()):
             values = acc["grid"].reshape(-1)  # values[j * width + i]: i along u (x), j along v (y)
             ctx.field(run, f"Irradiance {acc['surface']}", acc["entity"], values, acc["nx"], acc["ny"],
                       unit="W/mm² (rel.)")
@@ -665,12 +848,13 @@ class RaytracerPlugin(Plugin):
             message += f"; not traced: {', '.join(failed)} (see the plugin log)"
         return message
 
-    def _trace_workflow(self, ctx, compiled, branches: list[str]) -> str:
+    def _trace_workflow(self, ctx, chosen: list) -> str:
         """Trace rays where a branch of the node workflow passes blocks of other kinds (a FourierGrating
         grating or stack, an hp-FEM grating): the Raytatouille system ends in front of them (an "(aim)"
         path), so the workflow is computed with rays only (RTT-Fusion graph.ray_paths) – the
         Raytatouille blocks here, the others by their plugins where this process cannot – and the rays
-        are drawn through it, every order of a grating that is not too weak (Weakest order drawn)."""
+        are drawn through it, every order of a grating that is not too weak (Weakest order drawn).
+        `chosen`: [(compiled system, branches)] per light source (its reference wavelength)."""
         try:
             graph_ray_paths = importlib.import_module("rtt_fusion.graph.ray_paths")
             workflow = importlib.import_module("rtt_fusion.graph.workflow")
@@ -698,10 +882,14 @@ class RaytracerPlugin(Plugin):
         for line in log:
             if "error" in line.lower() or ": exec." in line:
                 ctx.log(line)
-        wl = None
-        if p["wavelengths"] != "all":
-            wl = float(compiled.wavelengths_um[compiled.reference_wavelength])
-        sets = workflow_lines(found, p["colour_by"], None if p["fields"] == 0 else p["fields"] - 1, wl, branches)
+        branches = [b for _, names in chosen for b in names]
+        sets = {}
+        for compiled, names in chosen:  # each light source with its own reference wavelength
+            wl = None
+            if p["wavelengths"] != "all":
+                wl = float(compiled.wavelengths_um[compiled.reference_wavelength])
+            mine = workflow_lines(found, p["colour_by"], None if p["fields"] == 0 else p["fields"] - 1, wl, branches)
+            sets.update({b: v for b, v in mine.items() if b in names})
         if not sets:
             raise UserError("No rays reach a detector of the node workflow – the plugin log has the details.")
         run = ctx.result_set(f"Trace {Path(self.loaded_from or 'workflow').name.split('.')[0]}")
@@ -730,7 +918,7 @@ class RaytracerPlugin(Plugin):
             return {}
         return remote.register_remote(registry, catalogues, ctx.evaluate_block, portdata) if catalogues else {}
 
-    def _draw_rays(self, ctx, system, compiled, run, path, label, index, fields, wls):
+    def _draw_rays(self, ctx, system, compiled, run, path, label, index, fields, wls, count: int | None = None):
         """The recorded rays of one path as a line set; returns (reaching the end, total, last surface)."""
         p = ctx.params
         points, starts, values = [], [0], []
@@ -762,13 +950,14 @@ class RaytracerPlugin(Plugin):
         if points:
             unit = {"wavelength": "nm", "path": "path"}.get(p["colour_by"], "field")
             colormap = {"wavelength": "viridis", "path": "coolwarm"}.get(p["colour_by"], "plasma")
-            ranges = (1.0, float(max(len(compiled.path_names), 2))) if p["colour_by"] == "path" else None
+            paths = len(compiled.path_names) if count is None else count
+            ranges = (1.0, float(max(paths, 2))) if p["colour_by"] == "path" else None
             ctx.lines(run, f"Rays {label}", np.concatenate(points), np.asarray(starts), np.concatenate(values),
                       unit=unit, colormap=colormap, value_range=ranges)
         return n_ok, n_total, last_surface
 
     def _irradiance(self, ctx, system, compiled, path, fields, wls, last_surface, acc: dict, *, rings: int,
-                    pixels: int, progress_span: tuple[float, float] = (0.0, 1.0)) -> None:
+                    pixels: int, progress_span: tuple[float, float] = (0.0, 1.0), source=None) -> None:
         """Irradiance of one path on its last surface (Raytatouille #379, rt.analysis.irradiance_map)
         over the parameter domain of the drawn face, added to `acc` (paths ending on the same
         surface add up – incoherently)."""
@@ -777,7 +966,8 @@ class RaytracerPlugin(Plugin):
         p = ctx.params
         det = self._detector_index(compiled) if last_surface is None else last_surface
         L = rt.layout.surfaces(compiled)[det]
-        entity = next((e for e in self._entities(ctx) if e["attributes"].get("rtt.surface") == L.id), None)
+        # the surface drawn for this light source (ids repeat between the sources' systems)
+        entity = next((e for e in self._entities(ctx, source) if e["attributes"].get("rtt.surface") == L.id), None)
         if entity is None:
             ctx.log(f"irradiance: {L.id} is not drawn")
             return
@@ -791,13 +981,14 @@ class RaytracerPlugin(Plugin):
         wx, wy = extent[1] - extent[0], extent[3] - extent[2]
         nx = pixels if wx >= wy else max(1, round(pixels * wx / wy))
         ny = pixels if wy > wx else max(1, round(pixels * wy / wx))
+        wls = list(wls)
         entry = acc.setdefault(det, {"surface": L.id, "entity": entity["id"], "nx": nx, "ny": ny, "extent": extent,
-                                     "grid": np.zeros((ny, nx)), "paths": [], "rays": 0})
+                                     "grid": np.zeros((ny, nx)), "paths": [], "rays": 0, "wavelengths": len(wls),
+                                     "fields": compiled.field_count if fields is None else len(fields)})
         entry["paths"].append(str(path))
         lost = {"outside the grid": 0, "vignetted": 0, "not reached": 0}
         token = rt.CancelToken()
 
-        wls = list(wls)
         a, b = progress_span
         state = {"step": 0}
 
@@ -847,52 +1038,58 @@ class RaytracerPlugin(Plugin):
     @action("Camera image", description="Irradiance on the last surface of each path with many rays, as an image")
     def camera_image(self, ctx):
         _require_rt()
-        system, _ = self._current(ctx)
-        compiled = self._compile(system)
+        systems, _ = self._systems(ctx)
         p = ctx.params
-        names = list(compiled.path_names)
         wanted = [n.strip() for n in p["path"].split(",") if n.strip()]
-        unknown = [n for n in wanted if n not in names]
-        if unknown:
-            raise UserError(f"Unknown path {', '.join(unknown)}. Paths of this system: {', '.join(names)}")
-        paths = wanted or names or [0]
+        chosen = self._chosen_paths(systems, wanted)  # empty: every path of every light source
         fields = None if p["fields"] == 0 else [p["fields"] - 1]
-        wls = range(len(compiled.wavelengths_um)) if p["wavelengths"] == "all" else [None]
-        n_fields = compiled.field_count if fields is None else 1
         rings = rings_for(p["camera_rays"])
         self._warn_inactive(ctx)
         run = ctx.result_set(f"Camera image {Path(self.loaded_from or 'system').name.split('.')[0]}")
-        acc: dict[int, dict] = {}
+        acc: dict = {}  # per light source: last surface -> image
         failed = []
-        for k, path in enumerate(paths):
-            ctx.check_cancel()
-            try:
-                last = self._last_surface(system, compiled, path)
-                self._irradiance(ctx, system, compiled, path, fields, wls, last, acc, rings=rings,
-                                 pixels=p["camera_pixels"], progress_span=(k / len(paths), (k + 1) / len(paths)))
-            except UserError as e:
-                if len(paths) == 1:
-                    raise
-                failed.append(str(path))
-                ctx.log(f"path {path}: {e}")
-        if not acc:
+        count = sum(len(paths) for *_, paths in chosen)
+        k = -1
+        for source, system, compiled, paths in chosen:
+            wls = range(len(compiled.wavelengths_um)) if p["wavelengths"] == "all" else [None]
+            for path in paths:
+                k += 1
+                ctx.check_cancel()
+                try:
+                    last = self._last_surface(system, compiled, path)
+                    self._irradiance(ctx, system, compiled, path, fields, wls, last, acc.setdefault(source, {}),
+                                     rings=rings, pixels=p["camera_pixels"],
+                                     progress_span=(k / count, (k + 1) / count), source=source)
+                except UserError as e:
+                    if count == 1:
+                        raise
+                    failed.append(str(path))
+                    ctx.log(f"path {path}: {e}")
+        if not any(acc.values()):
             raise UserError("No camera image: none of the paths ends on a drawn plane surface.")
         made = []
-        for entry in acc.values():
+        names = {}  # a surface id two light sources have: the image's title names the source
+        for source, per_source in acc.items():
+            for entry in per_source.values():
+                names.setdefault(entry["surface"], []).append(source)
+        for source, entry in ((s, e) for s, per_source in acc.items() for e in per_source.values()):
+            surface = entry["surface"] if len(names[entry["surface"]]) == 1 or source is None \
+                else f"{entry['surface']} ({source})"
             grid = entry["grid"]
             values = grid.reshape(-1)
             peak = float(grid.max()) if grid.size else 0.0
             x0, x1, y0, y1 = entry["extent"]
             description = (f"{entry['surface']}: {entry['rays']:,} rays ({', '.join(entry['paths'])}; "
-                           f"{n_fields} field(s), {len(list(wls))} wavelength(s)), {entry['nx']}×{entry['ny']} px, "
-                           f"pixel {(x1 - x0) / entry['nx'] * 1000:.3g} µm")
-            ctx.image(run, f"Camera image {entry['surface']}", values, entry["nx"], entry["ny"],
+                           f"{entry['fields']} field(s), {entry['wavelengths']} wavelength(s)), "
+                           f"{entry['nx']}×{entry['ny']} px, pixel {(x1 - x0) / entry['nx'] * 1000:.3g} µm")
+            ctx.image(run, f"Camera image {surface}", values, entry["nx"], entry["ny"],
                       extent=entry["extent"], unit="W/mm² (rel.)", description=description)
             if p["camera_on_surface"]:
-                ctx.field(run, f"Irradiance {entry['surface']}", entry["entity"], values, entry["nx"], entry["ny"],
+                ctx.field(run, f"Irradiance {surface}", entry["entity"], values, entry["nx"], entry["ny"],
                           unit="W/mm² (rel.)")
-            made.append(f"{entry['surface']} (peak {peak:.3g})")
-        message = f"camera image on {', '.join(made)} from {sum(e['rays'] for e in acc.values()):,} rays"
+            made.append(f"{surface} (peak {peak:.3g})")
+        rays = sum(e["rays"] for per_source in acc.values() for e in per_source.values())
+        message = f"camera image on {', '.join(made)} from {rays:,} rays"
         if failed:
             message += f"; not traced: {', '.join(failed)} (see the plugin log)"
         return message
@@ -1038,11 +1235,165 @@ class RaytracerPlugin(Plugin):
         # RTT-Fusion R24: ports, connections, the system's paths as branches
         registry, _ = self._registry(fg)
         model = fg.model_from_raytatouille(system)
+        further = self._keep_further_sources(ctx, io, model, ctx.workflow(), registry)
         kept = self._keep_model_edits(fg, io, model, ctx.workflow(), registry)
         wf = self._model_workflow(fg, execute, io, validate, model, registry, ctx)
         ctx.set_workflow(wf)
         return (f"workflow: {len(model.nodes)} blocks, {len(model.connections)} connections, "
-                f"{len(model.branches)} branches" + (f"; kept {kept}" if kept else ""))
+                f"{len(model.branches)} branches" + (f"; kept {kept}" if kept else "")
+                + (f"; light sources kept: {', '.join(further)}" if further else ""))
+
+    def _keep_further_sources(self, ctx, io, model, old_wf, registry) -> list[str]:
+        """The further light sources of the previous workflow into a new import of the first
+        system: each imported again from the system its blocks make (`add_raytatouille` with its
+        prefix), so its connections and branches come back; `_keep_model_edits` then keeps its
+        blocks' edits as for the first system. Their ids."""
+        importer = importlib.import_module("rtt_fusion.graph.importer")
+        if not hasattr(importer, "add_raytatouille") or not (old_wf or {}).get("model"):
+            return []
+        try:
+            previous = io.model_from_dict(old_wf["model"], registry)
+        except Exception:  # noqa: BLE001 - an unreadable old workflow is simply replaced
+            return []
+        out = []
+        for source in self._further_sources(importer, previous):
+            prefix = source.removesuffix("source")
+            try:
+                if prefix == source or not prefix:
+                    raise ValueError("its id does not end with 'source' (not from add_raytatouille)")
+                importer.add_raytatouille(model, importer.system_from_model(previous, source), prefix)
+            except ValueError as e:
+                ctx.log(f"light source {source}: not imported again ({e}); its blocks stay without connections")
+                continue
+            out.append(source)
+        return out
+
+    # ------------------------------------------------------------------ further light sources (RTT-Fusion #176)
+    def _source_model(self, ctx, verb: str):
+        """(fg, execute, io, validate, importer, registry, workflow, model) for adding or removing
+        a light source; refuses without a workflow with a system or an RTT-Fusion without
+        several sources."""
+        _require_rt()
+        fg, _, execute, io, validate = self._fusion()
+        importer = importlib.import_module("rtt_fusion.graph.importer")
+        if not hasattr(importer, "add_raytatouille") or not hasattr(importer, "SOURCE_PARAM"):
+            raise UserError(f"{verb} light source needs RTT-Fusion 0.10 or newer (add_raytatouille, rtt_source; "
+                            "RTT-Fusion #176) in the plugin environment: pip install -U rtt-fusion")
+        wf = ctx.workflow()
+        if not (wf or {}).get("model") or self._workflow_system(ctx) is None:
+            raise UserError(f"{verb} light source needs a node workflow with a Raytatouille system – make one "
+                            "first (Workflow from system or New Raytatouille system).")
+        registry, _ = self._registry(fg)
+        return fg, execute, io, validate, importer, registry, wf, io.model_from_dict(wf["model"], registry)
+
+    @action("Add light source", description="A further Raytatouille system with its own source (e.g. a heating "
+                                             "laser: wavelengths, fields, paths) into the node workflow – the "
+                                             "file under Further light source; drawn in a group of its own")
+    def add_light_source(self, ctx):
+        """RTT-Fusion `add_raytatouille`: the system's blocks with the prefix (parameter Name, else
+        the file name) and `rtt_source`; elements both light paths use stand in both systems as
+        blocks of their own, every detector images the light of its own source. The source block
+        keeps the glass catalogues of the system (`rtt_catalogs`: the panel's list and *.agf next
+        to the file, the first system's way)."""
+        fg, execute, io, validate, importer, registry, wf, model = self._source_model(ctx, "Add")
+        path = str(ctx.params.get("source_file") or "")
+        if not path:
+            raise UserError("Choose the system of the light source first: Further light source → System of the "
+                            "light source → … (a .rtt.json file with its own source).")
+        if not os.path.isfile(path):
+            raise UserError(f"The system file does not exist:\n{path}")
+        prefix = source_prefix(str(ctx.params.get("source_name") or ""), path)
+        if not prefix:
+            raise UserError("Give the light source a name (letters, digits, _), e.g. heat_.")
+        source = prefix + "source"
+        present = self._further_sources(importer, model)
+        if source in present or source in model.nodes or any(n.startswith(prefix) for n in model.nodes):
+            raise UserError(f"The name {prefix} is in use (light sources: {', '.join(present) or 'none further'}) – "
+                            "choose another Name.")
+        files = self._catalogue_files(ctx, path)
+        lib = rt.MaterialLibrary()
+        for f in files:
+            try:
+                lib.add_catalog(f)
+            except Exception as e:  # noqa: BLE001 - the check below names the missing glasses
+                ctx.log(f"catalogue {f}: {e}")
+        self._stored_catalogues(ctx, lib)
+        try:
+            system = rt.load(path)
+            self._compile_with(system, lib)
+        except rt.RaytatouilleError as e:
+            raise UserError(f"{Path(path).name} cannot be used:\n{e}") from e
+        try:
+            importer.add_raytatouille(model, system, prefix)
+        except ValueError as e:
+            raise UserError(f"{Path(path).name} cannot be added as {prefix}: {e}") from e
+        if files:
+            model.nodes[source].params["rtt_catalogs"] = files
+        ctx.set_workflow({**wf, **self._model_workflow(fg, execute, io, validate, model, registry, ctx)})
+        self.library = None  # with the catalogues of the new source
+        self._current(ctx)  # drawn in its group
+        added = [n for n in model.nodes if model.nodes[n].params.get(importer.SOURCE_PARAM) == source]
+        return (f"light source {source}: {system.name or Path(path).name} with {len(added)} blocks "
+                f"({len(model.branches)} branches in all) – drawn as \"{system.name or 'workflow'} – {source} "
+                "(workflow)\"; Remove light source takes it out again (Edit → Undo too)")
+
+    def _compile_with(self, system, lib):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return rt.compile(system, lib)
+
+    @action("Remove light source", description="Removes a further light source (its Name under Further light "
+                                                "source; empty: the only one) with all its blocks from the "
+                                                "node workflow")
+    def remove_light_source(self, ctx):
+        """The blocks of the source's system (`rtt_source`, else of the branches through them –
+        RTT-Fusion `node_sources`), their connections, links and branches, displays fed by them
+        only, and their entries in the model's import records."""
+        fg, execute, io, validate, importer, registry, wf, model = self._source_model(ctx, "Remove")
+        present = self._further_sources(importer, model)
+        if not present:
+            raise UserError("The node workflow has no further light source (the first one is its system: "
+                            "Workflow from system or a new workflow replaces it).")
+        name = str(ctx.params.get("source_name") or "").strip()
+        if not name and len(present) > 1:
+            raise UserError(f"Which light source? Give its Name: {', '.join(present)}")
+        candidates = [name, name + "source", source_prefix(name) + "source"] if name else present
+        source = next((c for c in candidates if c in present), None)
+        if source is None:
+            raise UserError(f"No further light source {name}. Further light sources: {', '.join(present)}")
+        steps = [(b.name, [(s.node, s.port_in, s.port_out, s.channel) for s in b.steps]) for b in model.branches]
+        by_node = importer.node_sources(list(model.nodes.values()), steps)
+        doomed = {n for n, s in by_node.items() if s == source}
+        fed = {}  # data blocks and where their links come from
+        for lk in model.links:
+            fed.setdefault(lk.target[0], set()).add(lk.source[0])
+        doomed |= {n for n, sources in fed.items()
+                   if n in model.nodes and model.nodes[n].type_id.startswith("display.") and sources <= doomed}
+        branches = {b.name for b in model.branches if any(s.node in doomed for s in b.steps)}
+        cut = sorted({lk.target[0] for lk in model.links if lk.source[0] in doomed and lk.target[0] not in doomed})
+        for n in doomed:
+            model.nodes.pop(n, None)
+            model.groups.pop(n, None)
+        model.connections = [c for c in model.connections if c.a[0] not in doomed and c.b[0] not in doomed]
+        model.links = [lk for lk in model.links if lk.source[0] not in doomed and lk.target[0] not in doomed]
+        model.branches = [b for b in model.branches if b.name not in branches]
+        model.observe_branch = {k: v for k, v in model.observe_branch.items()
+                                if k[0] not in doomed and v not in branches}
+        prefix = source.removesuffix("source")
+        meta = model.meta
+        if isinstance(meta.get("raytatouille_paths"), list):
+            meta["raytatouille_paths"] = [p for p in meta["raytatouille_paths"]
+                                          if not (prefix and str(p).startswith(prefix))]
+        if isinstance(meta.get("raytatouille_runs"), list):
+            meta["raytatouille_runs"] = [r for r in meta["raytatouille_runs"]
+                                         if str(r[0]) not in doomed and str(r[1]) not in doomed]
+        ctx.set_workflow({**wf, **self._model_workflow(fg, execute, io, validate, model, registry, ctx)})
+        self.library = None
+        self._current(ctx)  # its drawing goes
+        message = f"light source {source} removed: {len(doomed)} blocks, {len(branches)} branches"
+        if cut:
+            message += f"; inputs no longer fed: {', '.join(cut)}"
+        return message
 
     # ------------------------------------------------------------------ the model (RTT-Fusion R24)
     @staticmethod
@@ -1064,7 +1415,8 @@ class RaytracerPlugin(Plugin):
             self.catalogue_paths = self._catalogue_files(ctx, self.loaded_from or ctx.params.get("system") or "")
         paths = list(getattr(self, "catalogue_paths", None) or [])
         for node in model.nodes.values():
-            if node.type_id == "rtt.source" and "rtt_system" in node.params:
+            # the first system's source; a further one (rtt_source) keeps its own (Add light source)
+            if node.type_id == "rtt.source" and "rtt_system" in node.params and node.params.get("rtt_source") is None:
                 if paths:
                     node.params["rtt_catalogs"] = paths
                 else:
@@ -1237,9 +1589,10 @@ class RaytracerPlugin(Plugin):
         _require_rt()
         system, _ = self._current(ctx)
         tol = ctx.params["tolerance"]
-        entity_of = {e["attributes"]["rtt.surface"]: e["id"] for e in self._entities(ctx)
+        # the first light source's drawing (Optimise works on its system; ids repeat in the others)
+        entity_of = {e["attributes"]["rtt.surface"]: e["id"] for e in self._entities(ctx, None)
                      if "rtt.surface" in e["attributes"]}
-        rims = {e["name"]: e["id"] for e in self._entities(ctx) if "rtt.rim" in e["attributes"]}
+        rims = {e["name"]: e["id"] for e in self._entities(ctx, None) if "rtt.rim" in e["attributes"]}
         run = ctx.result_set("Optimisation")
         curve = ctx.curve(run, "Merit function", x_label="iteration", y_label="log10 φ")
         token = rt.CancelToken()
@@ -1291,7 +1644,9 @@ class RaytracerPlugin(Plugin):
     @staticmethod
     def _write_back(ctx, system) -> None:
         """A system (e.g. optimised) into the workflow's blocks: each tree node the workflow holds
-        takes the values at its location, the source the system's settings."""
+        takes the values at its location, the source the system's settings – the first light
+        source's blocks only (a further source's, `rtt_source`, hold their own system, whose
+        locations repeat)."""
         new = json.loads(system.to_json())
         wf = ctx.workflow()
 
@@ -1306,6 +1661,8 @@ class RaytracerPlugin(Plugin):
 
         for nd in wf["model"]["nodes"]:
             params = nd.get("params", {})
+            if params.get("rtt_source") is not None:
+                continue
             for key in ("rtt", "rtt_tree"):
                 for location in list(params.get(key, {})):
                     params[key][location] = entry(location)
@@ -1334,6 +1691,11 @@ class RaytracerPlugin(Plugin):
             where = group.variants[group.active].model
         if block not in where.nodes:
             raise UserError(f"The block {block} is gone – check the workflow and try again.")
+        if where.nodes[block].params.get("rtt_source") is not None:
+            # RTT-Fusion's section_to_group puts the assembly's tree nodes into the first source and
+            # leaves the inner blocks unmarked: the further system would lose them (#176)
+            raise UserError(f"{block} belongs to the further light source {where.nodes[block].params['rtt_source']}: "
+                            "Section → group works on the first system's sections only for now.")
         try:
             fg.section_to_group(where, block)
         except ValueError as e:
@@ -1380,7 +1742,9 @@ class RaytracerPlugin(Plugin):
         if self._workflow_system(ctx) is None:
             raise UserError("No node workflow with a system – Workflow from system makes one.")
         system, _ = self._current(ctx)
-        return f"drawn from the workflow: {system.name or 'system'}"
+        further = [f"{s.name or 'system'} ({source})" for source, s, _ in (self._workflow_systems(ctx) or [])[1:]]
+        return f"drawn from the workflow: {system.name or 'system'}" + (
+            f"; further light sources: {', '.join(further)}" if further else "")
 
     @action("Save system", description="Write the system as .rtt.json: the one of the node workflow (an export), "
                                        "else the loaded one with its optimisation")

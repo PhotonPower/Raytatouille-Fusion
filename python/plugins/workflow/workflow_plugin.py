@@ -438,7 +438,8 @@ class WorkflowEngine(Plugin):
             for n in graph.nodes.values():
                 if n.type_id in ("rtt.detector", "rtt.part.detector"):  # also a detector of the library
                     n.params["half_size"] = [window, window]
-        source = next((n for n in graph.nodes.values() if n.type_id == "rtt.source"), None)
+        source = next((n for n in graph.nodes.values()  # the first light source names the run
+                       if n.type_id == "rtt.source" and n.params.get("rtt_source") is None), None)
         name = str(((source.params.get("rtt_system") or {}).get("name") if source is not None else "") or "")
         run = ctx.result_set(f"Workflow {name or 'run'}")
         self._notes = []
@@ -511,14 +512,15 @@ class WorkflowEngine(Plugin):
     @staticmethod
     def _catalogues(wf: dict) -> list:
         """What the results depend on of the glass catalogues: the files and the stored ones (a
-        hash of their content)."""
+        hash of their content) of every light source (a further one, RTT-Fusion #176, has its own)."""
+        out: list = []
         for node in (wf.get("model") or {}).get("nodes", []):
             if node.get("type") == "rtt.source":
                 params = node.get("params", {})
                 held = [f"{c.get('name')}:{hashlib.sha1(str(c.get('base64', '')).encode()).hexdigest()[:12]}"
                         for c in params.get("rtt_catalog_data") or []]
-                return list(params.get("rtt_catalogs", [])) + held
-        return []
+                out += [*params.get("rtt_catalogs", []), *held]
+        return out
 
     def _hook(self, ctx, ex, a: float, b: float, workflow) -> None:
         """Progress of an executor (R21) into a part a … b of the job, the running block into the
