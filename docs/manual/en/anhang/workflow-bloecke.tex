@@ -624,6 +624,10 @@ a log line.
 \textbf{Light:} \code{in} (in, RHS, front); \code{out} (out, RHS, front, \enquote{orders});
 \code{back\_out} (out, RHS, back, \enquote{transmitted orders}).
 
+\textbf{Data:} \code{drive} (in, \code{drive}; from RTT-Fusion 0.8): shift along the normal, e.g.
+a z-scan from \block{meta.sweep}; the input \code{pose} moves the block rigidly. What moves is the
+surface it replaced; the grating's solution is reused.
+
 \textbf{Ports:} \code{front} (in \code{in}, out \code{out}); \code{back} (out \code{back\_out}).
 Scattering table: \code{front} $\to$ \code{front} and \code{front} $\to$ \code{back}.
 
@@ -673,6 +677,10 @@ and is reported. Operation: \autoref{sec:hp-block}.
 
 \textbf{Light:} \code{in} (in, RHS, front); \code{out} (out, RHS, front, \enquote{orders});
 \code{back\_out} (out, RHS, back, \enquote{transmitted orders}).
+
+\textbf{Data:} \code{drive} (in, \code{drive}; from RTT-Fusion 0.8): shift along the normal, e.g.
+a z-scan from \block{meta.sweep}; the input \code{pose} moves the block rigidly. What moves is the
+surface it replaced; the grating's solution is reused.
 
 \textbf{Ports:} \code{front} (in \code{in}, out \code{out}); \code{back} (out \code{back\_out}).
 Scattering table: \code{front} $\to$ \code{front} and \code{front} $\to$ \code{back}.

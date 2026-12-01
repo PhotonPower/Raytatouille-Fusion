@@ -624,6 +624,10 @@ einer Log-Zeile verworfen.
 \textbf{Licht:} \code{in} (ein, RHS, vorn); \code{out} (aus, RHS, vorn, \enquote{orders});
 \code{back\_out} (aus, RHS, hinten, \enquote{transmitted orders}).
 
+\textbf{Daten:} \code{drive} (ein, \code{drive}; ab RTT-Fusion 0.8): Verschiebung längs der
+Normalen, etwa ein z-Scan aus \block{meta.sweep}; der Eingang \code{pose} bewegt den Block starr.
+Bewegt wird die ersetzte Fläche, die Lösung des Gitters wird weiter verwendet.
+
 \textbf{Ports:} \code{front} (ein \code{in}, aus \code{out}); \code{back} (aus \code{back\_out}).
 Streutabelle: \code{front} $\to$ \code{front} und \code{front} $\to$ \code{back}.
 
@@ -673,6 +677,10 @@ und wird gemeldet. Bedienung: \autoref{sec:hp-block}.
 
 \textbf{Licht:} \code{in} (ein, RHS, vorn); \code{out} (aus, RHS, vorn, \enquote{orders});
 \code{back\_out} (aus, RHS, hinten, \enquote{transmitted orders}).
+
+\textbf{Daten:} \code{drive} (ein, \code{drive}; ab RTT-Fusion 0.8): Verschiebung längs der
+Normalen, etwa ein z-Scan aus \block{meta.sweep}; der Eingang \code{pose} bewegt den Block starr.
+Bewegt wird die ersetzte Fläche, die Lösung des Gitters wird weiter verwendet.
 
 \textbf{Ports:} \code{front} (ein \code{in}, aus \code{out}); \code{back} (aus \code{back\_out}).
 Streutabelle: \code{front} $\to$ \code{front} und \code{front} $\to$ \code{back}.

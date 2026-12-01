@@ -326,12 +326,13 @@ class WhiteLightPlugin(Plugin):
                 "the evaluation blocks know it – Plan scan, then Run workflow")
 
     @action("Scan the reference mirror", description="The scan moves the reference mirror instead of the sample, as "
-                                                     "in the real instrument – a rigorous sample (a grating block) "
-                                                     "stays still and is solved once")
+                                                     "in the real instrument: the sample stays in focus")
     def scan_reference(self, ctx):
         return self._switch(ctx, "reference")
 
-    @action("Scan the sample", description="The scan moves the sample again")
+    @action("Scan the sample", description="The scan moves the sample – also a rigorous one (a grating block: its "
+                                           "solution is reused, only the light's path changes); the sample "
+                                           "leaves the focus as it does in the instrument")
     def scan_sample(self, ctx):
         return self._switch(ctx, "sample")
 

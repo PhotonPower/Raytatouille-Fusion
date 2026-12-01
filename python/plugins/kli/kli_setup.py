@@ -453,6 +453,10 @@ def add_sensitivities(model: dict, sweep: dict, rows: list[dict]) -> tuple[list[
 
 
 # --------------------------------------------------------------------------- scanning the reference
+#: the drive input of a block (a mirror's, a grating's since RTT-Fusion 0.8)
+DRIVE_SOCKET = {"name": "drive", "direction": "in", "kind": "data", "accepts": ["drive"]}
+
+
 def switch_scan(model: dict, sweep: dict, to: str, sample_id: str = "", reference_id: str = "") -> tuple[dict, dict]:
     """Moves the scan's drive to the reference mirror (`to` "reference") or back to the sample, and
     tells the evaluation blocks (parameter `scanned`). Returns (sample, the block now scanned)."""
@@ -474,9 +478,10 @@ def switch_scan(model: dict, sweep: dict, to: str, sample_id: str = "", referenc
             target = plain[0]
     elif to == "sample":
         target = sample
-        if _rigorous(sample):
-            raise SetupError(f"The sample {sample.get('name') or sample.get('id')} is a rigorous block without a "
-                             "drive: scan the reference.")
+        if _rigorous(sample):  # a grating block moves the surface it replaced (RTT-Fusion 0.8: drive, pose)
+            sockets = target.get("sockets")
+            if sockets and not any(s.get("name") == "drive" for s in sockets):
+                sockets.append(dict(DRIVE_SOCKET))  # stored before the block had it
     else:
         raise SetupError(f"scan {to!r}: sample or reference")
     if not any(s.get("name") == "drive" for s in target.get("sockets") or [{"name": "drive"}]):
