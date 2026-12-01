@@ -221,15 +221,23 @@ class HpFemPlugin(Plugin):
 
     # ------------------------------------------------------------------ blocks (RTT-Fusion R35)
     def _block_provider(self):
-        """RTT-Fusion's provider of the block `hpfem.grating`, evaluated in this process with
-        RTT-Fusion's evaluator; None without an RTT-Fusion that has it (from 0.5)."""
+        """RTT-Fusion's provider of the blocks `hpfem.grating` and – with an RTT-Fusion that has it
+        (0.8) – `hpfem.thermoelastic` (a laser-heated sample), evaluated in this process with
+        RTT-Fusion's evaluators; None without an RTT-Fusion that has the grating (from 0.5)."""
         if getattr(self, "_provider", None) is None:
             try:
                 remote = importlib.import_module("rtt_fusion.graph.remote")
                 module = importlib.import_module("rtt_fusion.graph.hpfem_grating")
             except ImportError:
                 return None
-            self._provider = remote.BlockProvider([module.TYPE], dict(module.EVALUATORS))
+            types, evaluators = [module.TYPE], dict(module.EVALUATORS)
+            try:
+                thermo = importlib.import_module("rtt_fusion.graph.hpfem_thermoelastic")
+                types.append(thermo.TYPE)
+                evaluators.update(thermo.EVALUATORS)
+            except ImportError:
+                pass
+            self._provider = remote.BlockProvider(types, evaluators)
         return self._provider
 
     def blocks(self) -> list:
