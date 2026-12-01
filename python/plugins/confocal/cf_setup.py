@@ -5,8 +5,10 @@ white-light plugin)."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import cf_blocks
+import cf_optics as co
 
 COMPARE = "kli.compare"
 #: sockets of the white-light plugin's comparison (it lives in another plugin's process)
@@ -55,6 +57,18 @@ def sample_grid(model: dict) -> tuple[str, dict] | None:
     return None
 
 
+def embedded_objective(path: str) -> dict:
+    """The objective's system and its glass catalogues (the .agf files next to it) as the workflow
+    holds them: {"system_data", "catalog_data"} – a document with the set-up computes without the
+    files."""
+    try:
+        system = json.loads(Path(path).read_text(encoding="utf-8"))
+        catalogs = [co.read_catalog(c) for c in co.catalogs_next_to(path)]
+    except (OSError, ValueError) as e:
+        raise SetupError(f"Cannot read the objective {path}: {e}") from None
+    return {"system_data": system, "catalog_data": catalogs}
+
+
 def set_up(workflow: dict, objective_file: str, wavelength_nm: float = 0.0, grid: int = 121,
            line_points: int = 61) -> tuple[dict, list[str]]:
     """Adds the confocal blocks to `workflow` (created if empty); returns (workflow, notes)."""
@@ -80,8 +94,11 @@ def set_up(workflow: dict, objective_file: str, wavelength_nm: float = 0.0, grid
     def link(a, out, b, inp):
         model["links"].append({"from": [a, out], "to": [b, inp]})
 
+    held = embedded_objective(objective_file)
+    notes.append(f"objective {Path(objective_file).name} stored in the workflow"
+                 + (f" with {len(held['catalog_data'])} glass catalogue(s)" if held["catalog_data"] else ""))
     add("cf_objective", cf_blocks.OBJECTIVE, "Objective", 0, 0,
-        {"file": objective_file, "wavelength": float(wavelength_nm), "grid": int(grid)})
+        {"file": "", **held, "wavelength": float(wavelength_nm), "grid": int(grid)})
     for k, (model_name, label) in enumerate((("local", "area, pupil model"), ("rays", "line, rays"))):
         y = 260 * k
         scan_id, hm_id, cmp_id = f"cf_scan_{model_name}", f"cf_height_{model_name}", f"cf_compare_{model_name}"

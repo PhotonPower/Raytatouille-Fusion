@@ -47,6 +47,28 @@ import kli_blocks  # noqa: E402
 from confocal_plugin import ConfocalPlugin  # noqa: E402
 
 warnings.simplefilter("ignore")  # Raytatouille's notes on grid sags reaching beyond their aperture
+
+def assert_checkable(model: dict, types: list) -> None:
+    """Every block type has unique socket names, and the workflow has no loop on the socket level
+    (#216: an input and an output of the same name made every workflow with the block a loop)."""
+    import collections
+
+    from rtt_fusion.graph.validate import validate
+
+    for t in types:
+        twice = [n for n, k in collections.Counter(s.name for s in t.sockets).items() if k > 1]
+        assert not twice, (t.type_id, twice)
+    registry, _ = workflow.registry()
+    for t in types:
+        registry.add(t)
+    m = graph_io.model_from_dict(model, registry)
+    g = Graph()
+    for n in m.nodes.values():
+        g.add(n)
+    g.links = list(m.links)
+    bad = [d for d in validate(g, registry) if d.code in ("graph.cycle", "graph.socket_duplicate")]
+    assert not bad, bad
+
 NM = 1e-6
 LAM_UM = 0.5
 F_OBJ = 2.0
@@ -262,6 +284,11 @@ with tempfile.TemporaryDirectory() as d:
         registry.add(t)
     graph_io.model_from_dict({**model, "nodes": [n for n in model["nodes"] if n["type"] != "rtt.mirror"],
                               "links": model["links"]}, registry)
+    assert_checkable(model, cf_blocks.node_types() + kli_blocks.node_types())
+    # the set-up stores the objective in the workflow: no file is named, the document computes without it
+    held = by_id["cf_objective"]["params"]
+    assert held["file"] == "" and held["system_data"] == SYSTEM and held["catalog_data"] == []
+
     try:
         plugin.set_up(Ctx(ctx.wf, {"objective": str(path)}))
         raise AssertionError("twice")
@@ -272,5 +299,29 @@ with tempfile.TemporaryDirectory() as d:
         raise AssertionError("no objective")
     except UserError as e:
         assert "Choose the objective" in str(e)
+
+# ---- an objective of glass held by the workflow with its catalogue: computes after the files are gone
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d) / "glass.rtt.json"
+    path.write_text(json.dumps(GLASS), encoding="utf-8")
+    (Path(d) / "test.agf").write_text(CATALOG, encoding="utf-8")
+    import cf_setup  # noqa: E402
+
+    held = cf_setup.embedded_objective(str(path))
+    assert [c["name"] for c in held["catalog_data"]] == ["TEST"] and held["system_data"] == GLASS
+    from_file = cf_blocks.objective({"file": str(path), "grid": 41})
+    file_pass = from_file.double_pass(0.0)
+assert not path.exists()
+for params in ({**held, "grid": 41}, {**held, "system_data": json.dumps(GLASS), "grid": 41}):
+    from_doc = cf_blocks.objective(params)
+    assert abs(from_doc.na - from_file.na) < 1e-12 and abs(from_doc.fwhm - from_file.fwhm) < 1e-12
+    assert abs(from_doc.double_pass(0.0) - file_pass) < 1e-9  # the rays use the held catalogue
+    again = co.Objective.from_dict(from_doc.to_dict())  # as the scan block gets it
+    assert abs(again.double_pass(0.0) - file_pass) < 1e-9
+try:
+    cf_setup.embedded_objective(str(path))
+    raise AssertionError("gone")
+except cf_setup.SetupError as e:
+    assert "Cannot read the objective" in str(e)
 
 print("confocal plugin: ok")

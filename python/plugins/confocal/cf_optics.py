@@ -34,6 +34,7 @@ ways: Raytatouille's ideal lens is exact only in its design direction. Lengths i
 
 from __future__ import annotations
 
+import base64
 import copy
 import json
 from dataclasses import dataclass, field
@@ -204,14 +205,29 @@ def _version(text: str) -> tuple[int, ...]:
 
 
 def _library(catalogs):
+    """A material library of glass catalogues: file paths, or catalogues held by the workflow
+    ({"name", "file", "base64"}, as `read_catalog` gives them and RTT-Fusion's `graph.embedded`
+    stores a source's catalogues)."""
     rt = _rt()
     lib = rt.MaterialLibrary()
     for c in catalogs:
         try:
-            lib.add_catalog(str(c))
+            if isinstance(c, dict):
+                lib.add_catalog_text(base64.b64decode(str(c["base64"])), str(c["name"]),
+                                     source=str(c.get("file") or c["name"]))
+            else:
+                lib.add_catalog(str(c))
         except Exception as e:  # noqa: BLE001 - name the file
-            raise OpticsError(f"glass catalogue {c}: {e}") from None
+            name = c.get("file") or c.get("name") if isinstance(c, dict) else c
+            raise OpticsError(f"glass catalogue {name}: {e}") from None
     return lib
+
+
+def read_catalog(path: str) -> dict:
+    """A glass catalogue file as the workflow holds it: {"name", "file", "base64"}; the name is the
+    one Raytatouille gives the file (its stem in capitals)."""
+    p = Path(path)
+    return {"name": p.stem.upper(), "file": p.name, "base64": base64.b64encode(p.read_bytes()).decode("ascii")}
 
 
 def _start_rays(rt, cs, grid: int):
@@ -278,5 +294,5 @@ def load(system: dict | str, catalogs=(), wavelength_nm: float = 0.0, grid: int 
     phase = opl + ((np.array([0.0, 0.0, z0]) - p) * d).sum(axis=1)
     W = phase - phase.mean()
     na = float(np.hypot(d[:, 0], d[:, 1]).max())
-    return Objective(system, [str(c) for c in catalogs], lam, z0, pinhole, k, d[:, 0], d[:, 1], d[:, 2],
+    return Objective(system, [c if isinstance(c, dict) else str(c) for c in catalogs], lam, z0, pinhole, k, d[:, 0], d[:, 1], d[:, 2],
                      W, weight, na, int(grid), int(rays.size))

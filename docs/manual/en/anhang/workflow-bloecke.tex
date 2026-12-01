@@ -1101,9 +1101,11 @@ The input is a \block{meta.sweep} that varies a tolerance (the pose of a block) 
 and collects its results (a meta block around a meta block, from RTT-Fusion with
 W108). The block evaluates each scan, subtracts the piston (or the plane) per run and fits a straight line through the heights
 per pixel: $\partial h/\partial p$, the contribution is
-$|\partial h/\partial p|\,u(p)$. Chained via \code{budget}: each block appends its contribution.
+$|\partial h/\partial p|\,u(p)$. Chained via \code{budget} $\to$ \code{previous}: each block appends its
+contribution.
 
-\textbf{Data:} \code{scans} (in, \code{result}); \code{budget} (in, \code{result}, optional);
+\textbf{Data:} \code{scans} (in, \code{result}); \code{previous} (in, \code{result}, optional: the budget of
+the previous block);
 \code{contribution} (out, \code{height\_map}); \code{budget} (out, \code{result}).
 
 \begin{referenz}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X@{}}
@@ -1120,10 +1122,12 @@ $|\partial h/\partial p|\,u(p)$. Chained via \code{budget}: each block appends i
 
 Blocks of the plugin \plugin{Confocal microscopy} (\autoref{kap:konfokal}); they need raytatouille
 and RTT-Fusion with height maps. \block{confocal.objective} (output \code{objective}): parameters
-\param{file} (system of the objective), \param{catalogs} (empty: the \datei{.agf} next to it),
+\param{file} (system of the objective; empty: the copy in the workflow), \param{catalogs} (empty: the
+\datei{.agf} next to it), \param{system\_data} and \param{catalog\_data} (system and glass catalogues
+held by the workflow -- \gui{Set up confocal scan} stores them),
 \param{wavelength} (nm, 0: reference), \param{grid} (rays per pupil diameter, 121).
-\block{confocal.scan} (inputs \code{objective}, \code{topography} optional; outputs \code{scan},
-\code{topography}): \param{model} \code{local} or \code{rays}; topography \param{shape} with
+\block{confocal.scan} (inputs \code{objective}, \code{sample} optional (the sample's topography); outputs
+\code{scan}, \code{topography}): \param{model} \code{local} or \code{rays}; topography \param{shape} with
 \param{height}, \param{width}, \param{bump\_x}, \param{depth}, \param{groove}, \param{groove\_x},
 \param{slope}, \param{size}, \param{points}, \param{file}, \param{pitch}, \param{grid}; z-scan
 \param{step} (0: FWHM/8), \param{margin} (0: 3 FWHM); line \param{points\_line}, \param{x\_from},

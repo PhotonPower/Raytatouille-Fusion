@@ -42,6 +42,28 @@ import kli_signal as ks  # noqa: E402
 import kli_uncertainty as ku  # noqa: E402
 from kli_plugin import WhiteLightPlugin  # noqa: E402
 
+def assert_checkable(model: dict, types: list) -> None:
+    """Every block type has unique socket names, and the workflow has no loop on the socket level
+    (#216: an input and an output of the same name made every workflow with the block a loop)."""
+    import collections
+
+    from rtt_fusion.graph.validate import validate
+
+    for t in types:
+        twice = [n for n, k in collections.Counter(s.name for s in t.sockets).items() if k > 1]
+        assert not twice, (t.type_id, twice)
+    registry, _ = workflow.registry()
+    for t in types:
+        registry.add(t)
+    m = graph_io.model_from_dict(model, registry)
+    g = Graph()
+    for n in m.nodes.values():
+        g.add(n)
+    g.links = list(m.links)
+    bad = [d for d in validate(g, registry) if d.code in ("graph.cycle", "graph.socket_duplicate")]
+    assert not bad, bad
+
+
 NM = 1e-6  # mm
 
 
@@ -397,6 +419,19 @@ assert abs(sens["params"]["uncertainty"] - 10e-6) < 1e-18 and sens["params"]["ma
 links = {(tuple(lk["from"]), tuple(lk["to"])) for lk in m2["links"]}
 assert (("kli_tol_1", "drive"), ("Probe", "pose")) in links and (("z_Scan", "results"), ("kli_tol_1", "observe")) in links
 assert (("kli_sens_1", "budget"), (unc["id"], "tolerances")) in links
+assert_checkable(m2, kli_blocks.node_types())
+two = json.loads(json.dumps(u_ctx.written))  # a second movable block: the reference mirror
+two["model"]["nodes"].append({"id": "Mirror2", "type": "rtt.mirror", "name": "Mirror2", "position": [900.0, 0.0],
+                              "sockets": [{"name": "pose", "direction": "in", "kind": "data", "accepts": ["drive"]}],
+                              "params": {}})
+chain = Ctx(two, {"tolerances": [{"block": "Probe", "component": "rx", "step": 20.0, "uncertainty": 10.0},
+                                 {"block": "Mirror2", "component": "dz", "step": 1.0, "uncertainty": 0.5}]})
+plugin.compute_sensitivities(chain)  # two sensitivities, chained: budget -> previous
+m3 = chain.written["model"]
+links3 = {(tuple(lk["from"]), tuple(lk["to"])) for lk in m3["links"]}
+assert (("kli_sens_1", "budget"), ("kli_sens_2", "previous")) in links3
+assert (("kli_sens_2", "budget"), (unc["id"], "tolerances")) in links3
+assert_checkable(m3, kli_blocks.node_types())
 again = Ctx(tol_ctx.written, {"tolerances": [{"block": "Probe", "component": "ry", "step": 5.0, "uncertainty": 2.0}]})
 plugin.compute_sensitivities(again)  # replaces the generated blocks
 assert sum(1 for n in again.written["model"]["nodes"] if str(n["id"]).startswith("kli_tol_")) == 1

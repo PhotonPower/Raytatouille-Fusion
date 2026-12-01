@@ -441,7 +441,7 @@ def add_sensitivities(model: dict, sweep: dict, rows: list[dict]) -> tuple[list[
                          {**params, "label": label, "uncertainty": row["uncertainty"] * scale})
         _link(model, tol, "results", sens, "scans")
         if previous is not None:
-            _link(model, previous, "budget", sens, "budget")
+            _link(model, previous, "budget", sens, "previous")
         show = _add_node(model, "display.height_map", f"kli_show_sens_{k + 1}", f"Contribution: {label}",
                          (x0 + 1200, y0 + 880 + 160 * k), {"title": f"Contribution of {label}"})
         _link(model, sens, "contribution", show, "in")

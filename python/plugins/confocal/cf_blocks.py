@@ -74,10 +74,24 @@ def _key(*parts) -> str:
 
 # --------------------------------------------------------------------------- objective
 def objective(params: dict) -> co.Objective:
+    """The objective of a confocal.objective block: the system file it names, else the copy the
+    workflow holds (`system_data`, `catalog_data` – Set up confocal scan stores them, so that the
+    document computes without further files)."""
     path = str(params.get("file", "") or "").strip()
+    wavelength, grid = float(params.get("wavelength", 0.0) or 0.0), int(params.get("grid", 81))
     if not path:
-        raise BlockError("choose the objective: a Raytatouille system (.rtt.json) that images the pinhole into "
-                         "the sample plane, e.g. de10316415_objektiv.rtt.json")
+        held = params.get("system_data")
+        if isinstance(held, str) and held.strip():
+            held = json.loads(held)
+        if not held:
+            raise BlockError("choose the objective: a Raytatouille system (.rtt.json) that images the pinhole into "
+                             "the sample plane, e.g. de10316415_objektiv.rtt.json")
+        catalogs = [dict(c) for c in params.get("catalog_data") or []]
+        key = _key("objective held", held, catalogs, wavelength, grid)
+        try:
+            return _MEMO.get(key, lambda: co.load(held, catalogs, wavelength, grid))
+        except co.OpticsError as e:
+            raise BlockError(str(e)) from None
     catalogs = [str(c) for c in params.get("catalogs") or [] if str(c).strip()] or co.catalogs_next_to(path)
     try:
         stamp = Path(path).stat().st_mtime
@@ -105,7 +119,7 @@ def _evaluate_objective(ctx, node, socket, inputs):
 # --------------------------------------------------------------------------- scan
 def topography_of(params: dict, inputs: dict):
     """(heights towards the light mm, extent mm) from the input or the block's parameters."""
-    given = _first(inputs.get("topography"))
+    given = _first(inputs.get("sample", inputs.get("topography")))  # "topography" before #216
     if given is not None:
         return np.asarray(given.heights, dtype=float), tuple(given.extent)
     shape = str(params.get("shape", "bump_and_groove"))
@@ -266,16 +280,22 @@ def node_types() -> list:
         NodeType(OBJECTIVE, Category.DATA, (data_out("objective", "result", "objective"),), (
             ParamSpec("file", "file", "", label="Objective (.rtt.json)",
                       description="a Raytatouille system that images its object point (the pinhole) into the "
-                                  "sample plane, its first path, e.g. de10316415_objektiv.rtt.json"),
+                                  "sample plane, its first path, e.g. de10316415_objektiv.rtt.json; empty: the "
+                                  "copy the workflow holds"),
             ParamSpec("catalogs", "files", [], label="Glass catalogues",
                       description="empty: the .agf files next to the system file"),
+            ParamSpec("system_data", "data", {},
+                      description="the objective's system held by the workflow (Set up confocal scan stores it); "
+                                  "used when no file is named"),
+            ParamSpec("catalog_data", "data", [],
+                      description="the glass catalogues held by the workflow ({name, file, base64} each)"),
             ParamSpec("wavelength", "number", 0.0, unit="nm", minimum=0.0, label="Wavelength",
                       description="0: the system's reference wavelength"),
             ParamSpec("grid", "integer", 121, minimum=11, maximum=401, label="Pupil grid",
                       description="rays per pupil diameter (121: converged for NA 0.95 within a few nm)"),),
             description="Confocal: an objective and its pupil (pinhole on axis, sample in the image plane)"),
         NodeType(SCAN, Category.DATA, (data_in("objective", "result", "objective"),
-                                       data_in("topography", "height_map", "topography"),
+                                       data_in("sample", "height_map", "sample topography"),
                                        data_out("scan", "result", "scan"),
                                        data_out("topography", "height_map", "topography")), (
             ParamSpec("model", "choice", "local", options=("local", "rays"), label="Model",
@@ -283,7 +303,7 @@ def node_types() -> list:
                                   "field, seconds); rays: the double pass over the topography along a line "
                                   "(curvature and edges in, about 0.07 s per point and position)"),
             ParamSpec("shape", "choice", "bump_and_groove", options=cs.SHAPES, label="Topography",
-                      description="without a topography input"),
+                      description="without a sample topography input"),
             ParamSpec("height", "number", 200.0, unit="nm", label="Height (bump, step)"),
             ParamSpec("width", "number", 4.0, unit="µm", minimum=0.01, label="Bump FWHM"),
             ParamSpec("bump_x", "number", 4.0, unit="µm", label="Bump at x"),
