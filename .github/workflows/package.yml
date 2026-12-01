@@ -51,7 +51,7 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DSourceDir=$PWD\stage" "/DOutputDir=$PWD\dist" packaging\windows\raytatouille-fusion.iss
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
           path: dist/*.exe
@@ -79,7 +79,7 @@ jobs:
           dnf install -y ./rpmbuild/RPMS/*/raytatouille-fusion-*.rpm
           rpm -ql raytatouille-fusion
           QT_QPA_PLATFORM=offscreen RaytatouilleFusion --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: almalinux10-rpm
           path: rpmbuild/RPMS/*/*.rpm
@@ -118,7 +118,7 @@ jobs:
           $app/Contents/MacOS/RaytatouilleFusion --version
       - name: Disk image
         run: packaging/macos/make_dmg.sh stage/RaytatouilleFusion.app RaytatouilleFusion-macos.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg
           path: RaytatouilleFusion-macos.dmg
