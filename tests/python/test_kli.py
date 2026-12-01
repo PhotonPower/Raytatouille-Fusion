@@ -698,9 +698,11 @@ if rt is not None:
 # ---- a rigorous sample: a subwavelength lamellar grating (FourierGrating) in place of the test
 # mirror, the reference scanned. Only the zeroth order propagates, so the grating is a mirror with
 # the reflection r0(λ): the height it shows, relative to the plain substrate, is −Δφ(q0)/q0 of the
-# phase of r0 at the spectrum's centroid – for the source's polarisation (Raytatouille's rays are
-# polarised along x, across the grooves: TM). Reference: FourierGrating directly, without engine
-# and plugin (jones_table.direct_jones).
+# phase of r0 at the spectrum's centroid. The source is unpolarised: RTT-Fusion (from 0.9) traces
+# it as two orthogonal polarisations, x (across the grooves, TM) and y (TE), whose correlograms
+# add in intensity – the fringe term per wavelength is the sum over both of r(d)/r(0) (the
+# reference mirror the same for both). Reference: FourierGrating directly, without engine and
+# plugin (jones_table.direct_jones); TM alone would give −16.7 / −35.0 nm, TE −11.5 / −14.0 nm.
 try:
     from rtt_fusion.adapters import fouriergrating as fga
     from rtt_fusion.couplings import jones_table as jt
@@ -744,11 +746,12 @@ if rt is not None and fga is not None:
     def fg_height(depth_um):
         lam_mm = lam_e * 1e-6
         handles = [fga.prepare(fga.Structure(lamellar(d)), tuple(lam_e / 1000)) for d in (0.0, depth_um)]
-        r0 = [np.array([jt.direct_jones(h, float(v) / 1000, 0.0, 0.0, "reflected")[0][0, 0] for v in lam_e])
-              for h in handles]
-        dphi = np.unwrap(np.angle(r0[1] / r0[0]))
+        jones = [[jt.direct_jones(h, float(v) / 1000, 0.0, 0.0, "reflected")[0] for v in lam_e]
+                 for h in handles]
+        c = sum(np.array([j1[i, i] / j0[i, i] for j0, j1 in zip(*jones)]) for i in (0, 1))
+        dphi = np.unwrap(np.angle(c))
         q = 4 * np.pi / lam_mm
-        power = (w_e * np.abs(r0[1])) ** 2
+        power = (w_e * np.abs(c)) ** 2
         q0 = (q * power).sum() / power.sum()
         return -np.polyval(np.polyfit(q, dphi, 1, w=np.sqrt(power)), q0) / q0
 
