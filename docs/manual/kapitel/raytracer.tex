@@ -109,6 +109,8 @@ Aktion & Kurzbeschreibung \\
 \gui{Workflow from system} & Node-Workflow aus dem geladenen System \\
 \gui{Update drawing} & zeichnet das System des Node-Workflows jetzt \\
 \gui{Follow the workflow} & zeichnet, was eine Änderung im Workflow geändert hat (läuft automatisch) \\
+\gui{Add light source} & weiteres System mit eigener Quelle (z.\,B. ein Heizlaser) in den Node-Workflow \\
+\gui{Remove light source} & nimmt eine weitere Lichtquelle mit allen ihren Blöcken wieder heraus \\
 \gui{Section $\to$ group} & nur im Kontextmenü eines Blocks \code{rtt.section} im Node-Workflow \\
 \bottomrule
 \end{referenz}
@@ -733,6 +735,49 @@ Ein Workflow aus einer älteren Version, dessen Blöcke die Systemdaten noch nic
 nicht als maßgeblich; das Plugin rechnet dann mit der Systemdatei. Führen Sie einmal
 \gui{Workflow from system} aus, um die Daten in den Workflow zu übernehmen.
 \end{hinweis}
+
+\subsection{Weitere Lichtquellen}\label{sec:rt-lichtquellen}
+\index{Lichtquelle!weitere}
+
+Ein Raytatouille-System hat eine Quelle mit einer Liste von Wellenlängen, Feldpunkten und einer
+Apertur. Eine zweite Lichtquelle -- etwa der Heizlaser eines Dilatometers neben der Beleuchtung der
+Kamera (\autoref{sec:tm-heizpfad}) -- ist deshalb ein \emph{zweites System} im selben Workflow
+(RTT-Fusion $\geq$ 0.10):
+
+\begin{schritte}
+  \item Legen Sie den Workflow des ersten Systems an (\gui{Workflow from system} oder
+    \gui{New Raytatouille system}).
+  \item Wählen Sie in der Gruppe \gui{Further light source} unter \gui{System of the light source}
+    die Systemdatei der zweiten Quelle. \gui{Name} ist das Präfix ihrer Blöcke (Buchstaben,
+    Ziffern, \code{\_}); leer: aus dem Dateinamen (\datei{heating.rtt.json} $\to$
+    \code{heating\_}).
+  \item Wählen Sie \gui{Add light source}.
+\end{schritte}
+
+Alle Blöcke, Zweige und Strahlengänge des zweiten Systems bekommen das Präfix, jeder Block den
+Parameter \param{rtt\_source} mit der Kennung seiner Quelle (z.\,B. \code{heating\_source}).
+Elemente, die beide Strahlengänge durchlaufen (Dichroit, Objektiv), stehen in beiden Systemen als
+eigene Blöcke. Jeder Detektor gehört zu einer Quelle und bildet nur deren Licht ab; Licht
+verschiedener Quellen interferiert nicht. Die Glaskataloge des zweiten Systems (\gui{Glass
+catalogues} und \datei{*.agf} neben seiner Datei) stehen in seinem Quellblock und reisen wie die des
+ersten mit dem Dokument.
+
+Die Zeichnung zeigt jedes System in einer eigenen Gruppe,
+\texttt{Raytatouille: }\textit{System}\texttt{ (workflow)} und
+\texttt{Raytatouille: }\textit{System}\texttt{ – }\textit{Quelle}\texttt{ (workflow)}; eine Änderung
+im Workflow zeichnet nur das System neu, das sie betrifft. \gui{Trace rays} und
+\gui{Camera image} nehmen ohne Angabe die Strahlengänge aller Quellen; unter \gui{Paths} wählen Sie
+einen Strahlengang der zweiten Quelle mit seinem Präfix (z.\,B. \code{heating\_beam}). Haben
+zwei Quellen eine Fläche gleicher Kennung, nennt der Titel des Kamerabilds die Quelle.
+\gui{Optimise}, \gui{Save system} und \gui{Section $\to$ group} arbeiten mit dem ersten
+System. \gui{Workflow from system}
+übernimmt weitere Quellen in den neuen Workflow (Meldung \enquote{\texttt{light sources kept: …}}).
+
+\gui{Remove light source} nimmt die Quelle unter \gui{Name} (leer: die einzige weitere) mit allen
+ihren Blöcken, Verbindungen, Zweigen und den Anzeigen, die nur sie speisten, wieder heraus; Eingänge
+anderer Blöcke, die sie speiste, nennt die Meldung. Beide Aktionen sind ein Rückgängig-Schritt.
+Abgelehnt wird ohne Workflow mit System, mit einem RTT-Fusion ohne mehrere Quellen und mit einem
+Namen, der schon vergeben ist.
 
 \subsection{Abschnitt in eine Gruppe zerlegen}
 

@@ -33,11 +33,13 @@ by the internal name). Every action is one undo step.
 \toprule
 Action & Effect & Status message on success \\
 \midrule\endhead
+\gui{Add light source} & imports the system under \gui{System of the light source} as a further light source into the node workflow (RTT-Fusion \code{add\_raytatouille}, $\geq$ 0.10): blocks with the prefix \gui{Name} and \param{rtt\_source}, the system's glass catalogues in its source block; draws it in a group of its own. Refused without a workflow with a system, with an older RTT-Fusion, with a name in use & \texttt{light source }\textit{source}\texttt{: }\textit{system}\texttt{ with }\textit{n}\texttt{ blocks …} \\
 \gui{Camera image} & irradiance on the last surface of each chosen ray path with many rays, as an image in the \gui{Image} window and optionally as a field on the surface; ray paths with the same last surface are added & \texttt{camera image on }\textit{surface}\texttt{ (peak …) from … rays} \\
 \gui{Follow the workflow} & adds the description of the editable data of the \code{rtt.*} blocks in the workflow and redraws the system if the workflow has changed it. Run silently by the application after every change of the node workflow; never fails & empty \\
 \gui{Load system} & reads the system file, loads the glass catalogues, draws all surfaces and lens edges in a group structure following the system tree; replaces an earlier drawing & \textit{System}\texttt{: }\textit{n}\texttt{ surfaces} \\
 \gui{New Raytatouille system} & creates a new system in the node workflow (source, stop, detector, branch \code{main}) and draws it; needs RTT-Fusion with \code{new\_system} & \texttt{new system \dq{}…\dq{}: source, stop, detector and the branch main – …} \\
 \gui{Optimise} & Raytatouille's optimiser with the variables and merit function of the system; redraws after every accepted iteration; curve of the merit function; \keys{Esc} ends with the last accepted state & \textit{Status}\texttt{ after }\textit{n}\texttt{ iterations, }$\varphi$\texttt{ = …} \\
+\gui{Remove light source} & removes the further light source under \gui{Name} (empty: the only one) with its blocks, connections, branches and the displays only it fed, and its drawing & \texttt{light source }\textit{source}\texttt{ removed: }\textit{n}\texttt{ blocks, }\textit{k}\texttt{ branches} \\
 \gui{Save system} & writes the current system (or the system of the workflow) as \datei{.rtt.json} to \gui{Save as} or as \datei{\textit{System}.optimised.rtt.json} & \texttt{saved }\textit{path} \\
 \gui{Section $\to$ group} & only in the context menu of an \code{rtt.section} block in the node workflow: breaks the section up into a group with one block per element & \textit{Block}\texttt{: a group of }\textit{n}\texttt{ blocks (…) – double-click opens it} \\
 \gui{Trace rays} & traces rays along the chosen ray paths, one line set per ray path; with \gui{Quick irradiance} additionally a coarse irradiance as a field & \texttt{rays reaching the end of the path – }\textit{path}\texttt{: }\textit{ok}\texttt{/}\textit{total}\texttt{, …} \\
@@ -48,7 +50,7 @@ Action & Effect & Status message on success \\
 
 \section{Parameters}\label{sec:ref-rt-parameter}
 
-The parameters are in four groups in the \gui{Plugin} panel. They are saved per document;
+The parameters are in groups in the \gui{Plugin} panel. They are saved per document;
 \gui{Reset parameters} restores the default values.
 
 \begin{referenz}{@{}>{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X@{}}
@@ -77,6 +79,10 @@ Key / label & Type & Default & Range, unit & Meaning \\
 \midrule
 \multicolumn{5}{@{}l}{\textbf{Group \gui{Optimise}}} \\
 \param{save\_as}\newline\gui{Save as} & file to save & empty & filter \enquote{Raytatouille system (*.rtt.json)} & target of \gui{Save system}; empty: next to the system file, extension \datei{.optimised.rtt.json} instead of \datei{.rtt.json} \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Group \gui{Further light source}}} \\
+\param{source\_file}\newline\gui{System of the light source} & file & empty & filter \enquote{Raytatouille system (*.rtt.json *.json)} & system of a further light source for \gui{Add light source}; its glass catalogues: \gui{Glass catalogues} and \datei{*.agf} next to the file \\
+\param{source\_name}\newline\gui{Name} & text & empty & letters, digits, \code{\_} & prefix of the source's blocks (ends with \code{\_}); empty: from the file name. Also chooses the source for \gui{Remove light source} \\
 \bottomrule
 \end{referenz}
 
@@ -132,12 +138,16 @@ Attribute & on & Value \\
 \param{rtt.file} & anchor & path of the loaded system file \\
 \param{rtt.workflow} & anchor & identifier of the workflow state, if the system was drawn from the workflow \\
 \param{rtt.rim} & lens edges & name of the element \\
+\param{rtt.source} & all objects of a further light source & id of its source (e.g.\ \code{heating\_source}); absent for the first system \\
 \param{sim.inactive} & any (by hand) & not yet evaluated; the log names such objects \\
 \bottomrule
 \end{referenz}
 
 Objects with \param{rtt.surface} or \param{rtt.rim} and groups whose name begins with
-\texttt{Raytatouille: } are removed at the next drawing.
+\texttt{Raytatouille: } are removed at the next drawing -- from the workflow per light source: each
+system has its group \texttt{Raytatouille: }\textit{system}\texttt{ (workflow)} or
+\texttt{Raytatouille: }\textit{system}\texttt{ – }\textit{source}\texttt{ (workflow)} and is redrawn
+only when its system has changed.
 
 \section{Workflow blocks}\label{sec:ref-rt-bloecke}
 \index{Node workflow!Raytatouille blocks}
@@ -240,7 +250,9 @@ The following are used, without duplicates, in this order:
     file provides them.
 \end{enumerate}
 The workflow takes the files from 1.--3. over into \param{rtt\_catalogs} and stores their contents
-in \param{rtt\_catalog\_data} at \gui{Check workflow} or \gui{Run workflow}.
+in \param{rtt\_catalog\_data} at \gui{Check workflow} or \gui{Run workflow}. A further light source
+(\gui{Add light source}) has its own: \gui{Glass catalogues} and \datei{*.agf} next to its system
+file in its source block; runs use the catalogues of all sources.
 
 \section{Messages in the plugin log}\label{sec:ref-rt-log}
 

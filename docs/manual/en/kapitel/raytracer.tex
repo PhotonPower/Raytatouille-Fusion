@@ -109,6 +109,8 @@ Action & Short description \\
 \gui{Workflow from system} & node workflow from the loaded system \\
 \gui{Update drawing} & draws the system of the node workflow now \\
 \gui{Follow the workflow} & draws what a change in the workflow has changed (runs automatically) \\
+\gui{Add light source} & a further system with its own source (e.g.\ a heating laser) into the node workflow \\
+\gui{Remove light source} & takes a further light source with all its blocks out again \\
 \gui{Section $\to$ group} & only in the context menu of an \code{rtt.section} block in the node workflow \\
 \bottomrule
 \end{referenz}
@@ -733,6 +735,45 @@ A workflow from an older version whose blocks do not yet contain the system data
 not considered authoritative; the plugin then computes with the system file. Run
 \gui{Workflow from system} once to take the data over into the workflow.
 \end{hinweis}
+
+\subsection{Further light sources}\label{sec:rt-lichtquellen}
+\index{Light source!further}
+
+A Raytatouille system has one source with one list of wavelengths, field points and one aperture.
+A second light source -- for example the heating laser of a dilatometer beside the camera's
+illumination (\autoref{sec:tm-heizpfad}) -- is therefore a \emph{second system} in the same workflow
+(RTT-Fusion $\geq$ 0.10):
+
+\begin{schritte}
+  \item Create the workflow of the first system (\gui{Workflow from system} or
+    \gui{New Raytatouille system}).
+  \item In the group \gui{Further light source}, choose the system file of the second source under
+    \gui{System of the light source}. \gui{Name} is the prefix of its blocks (letters, digits,
+    \code{\_}); empty: from the file name (\datei{heating.rtt.json} $\to$ \code{heating\_}).
+  \item Choose \gui{Add light source}.
+\end{schritte}
+
+All blocks, branches and ray paths of the second system get the prefix, every block the parameter
+\param{rtt\_source} with the id of its source (e.g.\ \code{heating\_source}). Elements both ray
+paths pass (dichroic, objective) appear in both systems as blocks of their own. Every detector
+belongs to one source and images only its light; light of different sources does not interfere.
+The glass catalogues of the second system (\gui{Glass catalogues} and \datei{*.agf} next to its file)
+are kept in its source block and travel with the document like those of the first.
+
+The drawing shows each system in a group of its own,
+\texttt{Raytatouille: }\textit{system}\texttt{ (workflow)} and
+\texttt{Raytatouille: }\textit{system}\texttt{ – }\textit{source}\texttt{ (workflow)}; a change in the
+workflow redraws only the system it affects. Without a choice, \gui{Trace rays} and
+\gui{Camera image} take the ray paths of all sources; under \gui{Paths} you choose a ray path of the
+second source by its prefixed name (e.g.\ \code{heating\_beam}). If two sources have a surface of
+the same id, the title of the camera image names the source. \gui{Optimise}, \gui{Save system} and
+\gui{Section $\to$ group} work on the first system. \gui{Workflow from system} takes further sources into the new workflow
+(message \enquote{\texttt{light sources kept: …}}).
+
+\gui{Remove light source} takes the source under \gui{Name} (empty: the only further one) out again
+with all its blocks, connections, branches and the displays only it fed; the message names inputs of
+other blocks it fed. Both actions are one undo step. They are refused without a workflow with a
+system, with an RTT-Fusion without several sources and with a name already in use.
 
 \subsection{Breaking a section up into a group}
 
