@@ -9,6 +9,13 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 ## [1.5.1] - 2026-12-01
 
 ### Added
+- **White-light interferometry: scan a rigorous sample** – *Scan the sample* now also moves a
+  grating block (`fg.grating`, `hpfem.grating`) as the sample, with RTT-Fusion 0.8: the block moves
+  the surface it replaced, its solution is reused, so the scan costs what one of a mirror does; the
+  sample leaves the focus as in the instrument (scanning the reference keeps it sharp). The grating
+  blocks' `drive` input is in the block reference of both manuals.
+
+### Added
 - **User manual in English**: `docs/manual/en/manual.pdf`, a complete translation of the German
   manual (same chapters, appendices and index; LaTeX source in `docs/manual/en/`, built from the
   shared preamble with a language switch).

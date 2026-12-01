@@ -133,9 +133,13 @@ sign, because lengthening the reference arm by $d$ acts like raising the sample 
 itself (the sample: a grating block or the mirror with topography; the reference: the remaining plane
 mirror); otherwise you name them in the panel (\param{Sample block}, \param{Reference block}).
 
-This is also how a \textbf{rigorous sample} is measured: a grating block (\block{fg.grating} with
-FourierGrating, \block{hpfem.grating}) in place of the sample mirror. It has no drive and
-stays still; its Jones table is created once, and the scan costs as much as with a mirror.
+A \textbf{rigorous sample} is measured the same way: a grating block (\block{fg.grating} with
+FourierGrating, \block{hpfem.grating}) in place of the sample mirror. It can be scanned like a
+mirror (\gui{Scan the sample}, input \code{drive}; from RTT-Fusion 0.8) or stay still while the
+reference mirror moves. What moves is the surface it replaced: its Jones table does not depend on
+where the periodic grating stands and is created once -- in both cases the scan costs as much as
+with a mirror. The difference is that of the real instruments: a moving sample leaves the focus;
+with a moving reference it stays sharp.
 \gui{Add evaluation} then creates no comparison (the topography is the profile of the
 grating); \gui{Plan scan} takes the height range $\pm$\param{Height} from the panel.
 

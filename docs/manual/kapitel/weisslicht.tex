@@ -133,9 +133,13 @@ Vorzeichen, denn den Referenzarm um $d$ zu verlängern wirkt wie die Probe um $d
 selbst (die Probe: ein Gitterblock oder der Spiegel mit Topografie; die Referenz: der übrige ebene
 Spiegel), sonst nennen Sie sie im Panel (\param{Sample block}, \param{Reference block}).
 
-So wird auch eine \textbf{strenge Probe} gemessen: ein Gitterblock (\block{fg.grating} mit
-FourierGrating, \block{hpfem.grating}) an Stelle des Probenspiegels. Er hat keinen Antrieb und
-bleibt stehen; seine Jones-Tabelle entsteht einmal, der Scan kostet so viel wie mit einem Spiegel.
+Auch eine \textbf{strenge Probe} wird so gemessen: ein Gitterblock (\block{fg.grating} mit
+FourierGrating, \block{hpfem.grating}) an Stelle des Probenspiegels. Er lässt sich wie ein Spiegel
+scannen (\gui{Scan the sample}, Eingang \code{drive}; ab RTT-Fusion 0.8) oder bleibt stehen, während
+der Referenzspiegel fährt. Bewegt wird die Fläche, die er ersetzt hat: Seine Jones-Tabelle hängt
+nicht davon ab, wo das periodische Gitter steht, und entsteht einmal -- der Scan kostet in beiden
+Fällen so viel wie mit einem Spiegel. Der Unterschied ist der der realen Geräte: Fährt die Probe,
+verlässt sie den Fokus; fährt die Referenz, bleibt sie scharf.
 Einen Vergleich legt \gui{Add evaluation} dann nicht an (die Topografie ist das Profil des
 Gitters); \gui{Plan scan} nimmt den Höhenbereich $\pm$\param{Height} aus dem Panel.
 

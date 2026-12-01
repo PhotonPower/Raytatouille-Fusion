@@ -470,11 +470,17 @@ assert "no comparison" in msg and not any(n["type"] == kli_blocks.COMPARE for n 
 hm_r = next(n for n in r_ctx.written["model"]["nodes"] if n["type"] == kli_blocks.HEIGHT_MAP)
 assert hm_r["params"]["scanned"] == "reference"
 assert "positions" in plugin.plan_scan(Ctx(r_ctx.written, {"height": 50.0}))
-try:
-    plugin.scan_sample(Ctx(r_ctx.written))
-    raise AssertionError("a grating has no drive")
-except UserError as err:
-    assert "scan the reference" in str(err)
+# a grating sample moves too (RTT-Fusion 0.8: it moves the surface it replaced); a block that stored
+# its sockets before it had the drive input gets it
+stored = json.loads(json.dumps(r_ctx.written))
+probe = next(n for n in stored["model"]["nodes"] if n["id"] == "Probe")
+probe["sockets"] = [{"name": "in", "direction": "in", "kind": "light", "accepts": ["R", "H", "S"]}]
+g_ctx = Ctx(stored)
+assert "now moves Probe" in plugin.scan_sample(g_ctx)
+g_model = g_ctx.written["model"]
+assert [lk["to"] for lk in g_model["links"] if lk["from"] == ["z_Scan", "drive"]] == [["Probe", "drive"]]
+assert any(s["name"] == "drive" for s in next(n for n in g_model["nodes"] if n["id"] == "Probe")["sockets"])
+assert all(n["params"]["scanned"] == "sample" for n in g_model["nodes"] if n["type"] == kli_blocks.HEIGHT_MAP)
 try:
     plugin.set_topography(Ctx(r_ctx.written))
     raise AssertionError("a grating's topography is its own")
