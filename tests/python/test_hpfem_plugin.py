@@ -488,7 +488,9 @@ try:
 except ImportError:
     print("rtt_fusion without hpfem.grating (before 0.5): block part skipped")
     sys.exit(77)
-assert [e["type"] for e in plugin.blocks()] == ["hpfem.grating"] and plugin.blocks()[0]["representations"] == ["R"]
+catalogue = [e["type"] for e in plugin.blocks()]  # with RTT-Fusion 0.8 also hpfem.thermoelastic
+assert catalogue[0] == "hpfem.grating" and plugin.blocks()[0]["representations"] == ["R"]
+assert catalogue[1:] in ([], ["hpfem.thermoelastic"])
 block_job, _ = hpfem_block.for_block(coarse, Path.cwd())
 reg = builtin_registry()
 evaluators = optics.register(reg)

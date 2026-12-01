@@ -6,6 +6,13 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Added
+- **hp-FEM plugin: block `hpfem.thermoelastic`** – the thermoelastic deformation of a laser-heated
+  sample (Linnik micro-dilatometer): steady, axisymmetric, a stack of layers; input the heating
+  laser's irradiance on the sample (or a Gaussian spot), outputs the surface displacement as a
+  height map, the temperature rise, the profiles and a report. Offered when RTT-Fusion has it
+  (0.8, PhotonPower/RTT-Fusion#169) and hp-FEM computes it (0.7, PhotonPower/hp-FEM#257).
+
 ## [1.5.1] - 2026-12-01
 
 ### Added
