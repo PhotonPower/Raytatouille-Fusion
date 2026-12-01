@@ -94,11 +94,14 @@ Dialog nicht direkt zeigt.
 \block{optics.splitter} & splitter & Workflow & Teiler mit vier Ports \\
 \block{fg.grating} & splitter & FourierGrating & Gitter \\
 \block{hpfem.grating} & splitter & hp-FEM & Gitter (hp-FEM) \\
+\block{hpfem.thermoelastic} & data & hp-FEM & laserbeheizte Probe \\
+\block{hpfem.bonded\_part} & data & hp-FEM & gefügtes Bauteil \\
 \block{rtt.detector} & detector & Raytracer & Detektor eines Systems \\
 \block{rtt.part.detector} & detector & Raytracer & neuer Detektor \\
 \block{optics.detector} & detector & Workflow & ebener Detektor \\
 \block{fusion.convert} & conversion & Workflow & Umwandlung \\
 \block{analysis.camera\_image} & analysis & Workflow & Kamerabild \\
+\block{analysis.camera\_noise} & analysis & Workflow & Kamerarauschen \\
 \block{biooptomd.layer} & data & Workflow & BioOptoMD-Daten \\
 \block{pathtracer.bsdf\_file} & data & Path Tracer & BSDF aus Datei \\
 \block{pathtracer.bsdf\_analytic} & data & Path Tracer & BSDF aus Modell \\
@@ -247,7 +250,9 @@ Ein Spiegel eines Raytatouille-Systems (eine reflektierende Fläche). Licht komm
 \code{front} herein und verlässt ihn durch denselben Port.
 
 \textbf{Licht:} \code{in} (ein, RHGS); \code{out} (aus, RHGS).\\
-\textbf{Daten:} \code{drive} (ein, \code{drive}).
+\textbf{Daten:} \code{drive} (ein, \code{drive}); \code{height} (ein, \code{height\_map}; ab
+RTT-Fusion 0.9): eine Höhenkarte auf der Fläche, Höhen zum Licht, Lage \param{height\_offset},
+außerhalb 0 oder Randwert (\param{height\_outside}); \autoref{sec:tm-messarm}.
 
 \textbf{Ports:} \code{front} (ein \code{in}, aus \code{out}).
 
@@ -711,6 +716,40 @@ hinteren Port meldet der Block (RTT-Fusion ab 0.5.1).
 
 \section{Detektoren}\label{sec:bloecke-detektoren}
 
+\subsection{\block{hpfem.thermoelastic}}\label{sec:block-hpfem-thermoelastic}\index{hpfem.thermoelastic@\texttt{hpfem.thermoelastic} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{hp-FEM} (braucht \code{rtt-fusion} ab 0.9, \code{hpfem} ab 0.7, moduliert ab 0.8)
+
+Thermoelastische Verformung einer laserbeheizten Probe aus Schichten, achsensymmetrisch,
+stationär oder moduliert, mit Lunker, Schrumpf und durchsichtigen Schichten;
+\autoref{sec:tm-thermoelastic}.
+
+\textbf{Daten:} \code{heating} (ein, \code{result}: Bild der Bestrahlungsstärke), \code{shrinkage}
+(ein, \code{result}: Bild des Schrumpfs der obersten Schicht); \code{height} (aus,
+\code{height\_map}), \code{temperature}, \code{profile}, \code{height\_phase},
+\code{temperature\_phase}, \code{interfaces}, \code{interfaces\_phase}, \code{optical\_path} (aus,
+\code{height\_map}), \code{optical\_path\_phase}, \code{report}.
+
+\textbf{Parameter:} \param{stack} (Schichten), \param{absorptance}, \param{spot\_power},
+\param{spot\_radius}, \param{frequency}, \param{domain\_radius}, \param{defects}, \param{order},
+\param{cells\_per\_spot}, \param{points}, \param{size}.
+
+\subsection{\block{hpfem.bonded\_part}}\label{sec:block-hpfem-bonded-part}\index{hpfem.bondedpart@\texttt{hpfem.bonded\_part} (Block)}
+
+\textbf{Kategorie:} \code{data} \quad \textbf{Anbieter:} \plugin{hp-FEM} (braucht \code{rtt-fusion} ab 0.10, \code{hpfem} ab 0.7)
+
+Ein zylindrisches Bauteil auf einer Klebschicht auf dem Substrat: Hub und Verformung der
+Oberseite unter Heizung, Schrumpf oder gleichförmiger Temperaturänderung; \autoref{sec:tm-bonded}.
+
+\textbf{Daten:} \code{heating} (ein, \code{result}); \code{height}, \code{residual} (aus,
+\code{height\_map}), \code{motion}, \code{temperature}, \code{profile}, \code{height\_phase},
+\code{report}.
+
+\textbf{Parameter:} \param{part}, \param{adhesive}, \param{substrate}, \param{absorptance},
+\param{spot\_power}, \param{spot\_radius}, \param{frequency}, \param{temperature\_change},
+\param{support} (\code{sliding} oder \code{clamped}), \param{domain\_radius}, \param{order} und
+das Ausgaberaster.
+
 \subsection{\block{rtt.detector}}\label{sec:block-rtt-detector}\index{rtt.detector@\texttt{rtt.detector} (Block)}
 
 \textbf{Kategorie:} \code{detector} \quad \textbf{Anbieter:} \plugin{Raytracer} (gerechnet in seinem Prozess; ohne Raytracer rechnet die Workflow-Maschine selbst, mit \code{raytatouille})
@@ -856,6 +895,22 @@ Bestrahlungsstärkebild eines Detektors mit vielen Strahlen.
 \param{pixels} & Ganzzahl & \code{512} & 16 … 8192 & Pixelzahl. \\
 \bottomrule
 \end{referenz}
+
+\subsection{\block{analysis.camera\_noise}}\label{sec:block-analysis-camera-noise}\index{analysis.cameranoise@\texttt{analysis.camera\_noise} (Block)}
+
+\textbf{Kategorie:} \code{analysis} \quad \textbf{Anbieter:} Workflow (RTT-Fusion ab 0.9)
+
+Kamerasignal mit Schrot-, Dunkel-, Auslese- und Quantisierungsrauschen und Sättigung nach dem
+linearen Modell von EMVA 1288; \autoref{sec:tm-rauschen}.
+
+\textbf{Daten:} \code{irradiance} (ein, \code{result}: Bild in W/mm²); \code{image} (aus: e$^-$ oder
+DN), \code{sigma} (aus: Standardabweichung je Pixel), \code{report} (Signal-Rausch-Verhältnis,
+Nachweisgrenze).
+
+\textbf{Parameter:} \param{exposure\_s}, \param{wavelength\_um}, \param{pixel\_mm},
+\param{quantum\_efficiency}, \param{full\_well\_e}, \param{read\_noise\_e},
+\param{dark\_current\_e\_s}, \param{unit}, \param{bits}, \param{electrons\_per\_dn},
+\param{offset\_dn}, \param{frames}, \param{noise}, \param{seed}.
 
 \subsection{\block{biooptomd.layer}}\label{sec:block-biooptomd-layer}\index{biooptomd.layer@\texttt{biooptomd.layer} (Block)}
 

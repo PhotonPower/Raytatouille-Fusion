@@ -234,6 +234,8 @@ class HpFemPlugin(Plugin):
             try:
                 thermo = importlib.import_module("rtt_fusion.graph.hpfem_thermoelastic")
                 types.append(thermo.TYPE)
+                if hasattr(thermo, "BONDED_TYPE"):  # a bonded part (RTT-Fusion 0.10)
+                    types.append(thermo.BONDED_TYPE)
                 evaluators.update(thermo.EVALUATORS)
             except ImportError:
                 pass
