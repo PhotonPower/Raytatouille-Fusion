@@ -4,7 +4,7 @@
 ; (Qt is deployed into it by windeployqt via qt_generate_deploy_app_script).
 
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.7.0"
 #endif
 #ifndef OutputDir
   #define OutputDir "."

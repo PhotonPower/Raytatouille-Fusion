@@ -17,6 +17,7 @@
     <mediatype>application/x-raytatouille-fusion-plugin</mediatype>
   </provides>
   <releases>
+    <release version="1.7.0" date="2026-12-02"/>
     <release version="1.6.0" date="2026-12-01"/>
     <release version="1.5.1" date="2026-12-01"/>
     <release version="1.5.0" date="2026-12-01"/>

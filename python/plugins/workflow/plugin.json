@@ -1,7 +1,7 @@
 {
   "id": "workflow",
   "name": "Workflow",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": 1,
   "entry": "workflow_plugin:WorkflowEngine",
   "requires": ["numpy", "rtt_fusion>=0.5.1 (rtt-fusion)", "raytatouille>=0.9"],

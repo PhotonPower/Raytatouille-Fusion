@@ -66,6 +66,18 @@ def rings_for(rays: int) -> int:
     return lo if abs(count(lo) - rays) <= abs(count(hi) - rays) else hi
 
 
+def fusion_at_least(version: tuple[int, ...]) -> bool:
+    """Whether the installed RTT-Fusion is at least `version` (False without it or with an unreadable
+    version)."""
+    try:
+        import rtt_fusion
+
+        have = tuple(int(x) for x in re.findall(r"\d+", str(rtt_fusion.__version__))[: len(version)])
+    except Exception:  # noqa: BLE001 - no RTT-Fusion or no version: the older behaviour
+        return False
+    return have >= version
+
+
 def workflow_lines(paths, colour_by: str, field: int | None = None, wavelength_um: float | None = None,
                    branches: list[str] | None = None) -> dict[str, tuple]:
     """The ray paths of a workflow (RTT-Fusion graph.ray_paths: per piece the polylines of its rays,
@@ -1691,11 +1703,12 @@ class RaytracerPlugin(Plugin):
             where = group.variants[group.active].model
         if block not in where.nodes:
             raise UserError(f"The block {block} is gone – check the workflow and try again.")
-        if where.nodes[block].params.get("rtt_source") is not None:
-            # RTT-Fusion's section_to_group puts the assembly's tree nodes into the first source and
-            # leaves the inner blocks unmarked: the further system would lose them (#176)
+        if where.nodes[block].params.get("rtt_source") is not None and not fusion_at_least((0, 12, 0)):
+            # before RTT-Fusion 0.12 (#197) section_to_group put the assembly's tree nodes into the first
+            # source and left the inner blocks unmarked: the further system would lose them (#176)
             raise UserError(f"{block} belongs to the further light source {where.nodes[block].params['rtt_source']}: "
-                            "Section → group works on the first system's sections only for now.")
+                            "Section → group on a further light source needs RTT-Fusion 0.12 or newer "
+                            "(Upgrade packages… in the plugin settings).")
         try:
             fg.section_to_group(where, block)
         except ValueError as e:

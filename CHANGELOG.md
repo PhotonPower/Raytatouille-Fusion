@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Added
 - **A further light source in the node workflow** (RTT-Fusion #176, design a; RTT-Fusion ≥ 0.10) –
   the Raytracer's *Add light source* imports the system chosen under *Further light source* (e.g. a
@@ -17,9 +19,9 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   and *Rays for the Path Tracer* take the paths of every source (a surface id both systems have is
   looked up in the right one). *Remove light source* takes a source out again with its blocks,
   connections, branches and the displays only it fed. *Workflow from system* keeps further sources;
-  *Optimise* writes back into the first system's blocks only; *Section → group* refuses a
-  further source's section (RTT-Fusion's `section_to_group` would put its tree into the first
-  system). The workflow engine's catalogue key covers every source. Refused cleanly without a
+  *Optimise* writes back into the first system's blocks only; *Section → group* works on a
+  further source's section from RTT-Fusion 0.12 (refused before: its `section_to_group` put the
+  tree into the first system). The workflow engine's catalogue key covers every source. Refused cleanly without a
   workflow, with an older RTT-Fusion or with a name in use. Manual: Raytracer chapter (further light sources), appendix, thermomechanics (both languages).
 - **Manual: thermomechanics of the sample** (both languages) – the blocks `hpfem.thermoelastic`
   (steady and modulated heating, a void, shrinkage, transparent layers) and `hpfem.bonded_part`,
