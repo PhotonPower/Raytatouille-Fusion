@@ -244,10 +244,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert ctx.ids("heating_source") and not ctx.ids("heating_source") & second_ids, "the second not redrawn"
     assert len(ctx.tops()) == 2, ctx.tops()
 
-    # Section → group on a section of the further source: refused (RTT-Fusion would put its tree into the
-    # first system)
+    # Section → group on a section of the further source: refused before RTT-Fusion 0.12 (it put the
+    # tree into the first system, #197); from 0.12 on RTT-Fusion decides (heating_stop holds one element)
+    import rtt_fusion
+
     ctx.target = {"block": "heating_stop", "scope": []}
-    refused(plugin.section_to_group, ctx, "further light source heating_source")
+    installed = rtt_fusion.__version__
+    try:
+        rtt_fusion.__version__ = "0.11.0"
+        refused(plugin.section_to_group, ctx, "needs RTT-Fusion 0.12")
+    finally:
+        rtt_fusion.__version__ = installed
+    if raytracer_plugin.fusion_at_least((0, 12, 0)):
+        refused(plugin.section_to_group, ctx, "one element")
+    assert raytracer_plugin.fusion_at_least((0, 5)) and not raytracer_plugin.fusion_at_least((99,))
 
     # Trace rays: the paths of both sources; a path of the second by its name
     message = plugin.trace(ctx)
