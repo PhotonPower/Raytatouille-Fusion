@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-02
+
 ### Added
 - **A further light source in the node workflow** (RTT-Fusion #176, design a; RTT-Fusion ≥ 0.10) –
   the Raytracer's *Add light source* imports the system chosen under *Further light source* (e.g. a

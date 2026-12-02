@@ -4,7 +4,7 @@
 %global nurbforge_tag_opt %{?nurbforge_tag:-DNFCAD_NURBFORGE_TAG=%{nurbforge_tag}}
 
 Name:           raytatouille-fusion
-Version:        1.6.0
+Version:        1.7.0
 Release:        1%{?dist}
 Summary:        Desktop CAD front end for the Nurbforge NURBS kernel
 License:        MIT AND MPL-2.0
@@ -44,6 +44,8 @@ DESTDIR=%{buildroot} cmake --install build --component app
 %{_datadir}/raytatouille-fusion/
 
 %changelog
+* Wed Dec 02 2026 Raytatouille Fusion developers - 1.7.0-1
+- Release 1.7.0: a further light source in the node workflow, manual chapter thermomechanics of the sample
 * Tue Dec 01 2026 Raytatouille Fusion developers - 1.6.0-1
 - Release 1.6.0: rigorous samples scanned, the thermoelastic block of hp-FEM, EHT with the reference scanned
 * Tue Dec 01 2026 Raytatouille Fusion developers - 1.5.1-1
