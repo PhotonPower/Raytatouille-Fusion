@@ -313,7 +313,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "light sources kept: heating_source" in message, message
     stored = ctx.node("heating_source")["params"].get("rtt_catalog_data") or []  # the run stored it
     assert [c["name"] for c in stored] == ["TEST"], stored
-    assert "heating_beam" in [b["name"] for b in ctx.wf["model"]["branches"]]
+    names = [b["name"] for b in ctx.wf["model"]["branches"]]
+    assert "heating_beam" in names, names
+    # #231: the path of the further source is not prefixed a second time, no branch twice
+    assert sorted(names) == ["heating_beam", "main"], names
+    steps = [json.dumps(b["steps"]) for b in ctx.wf["model"]["branches"]]
+    assert len(set(steps)) == len(steps), "two branches with the same steps"
+    assert ctx.wf["model"]["meta"]["raytatouille_paths"] == ["main", "heating_beam"]
+    ctx.images.clear()
+    engine.run_workflow(ctx)  # still computes (it said graph.branch_duplicate)
+    assert sorted(ctx.images) == sorted(f"Image {d}" for d in detectors), ctx.images
     assert json.dumps(ctx.wf["model"]["connections"]).count("heating_spot") >= 1, ctx.wf["model"]["connections"]
     assert ctx.tops() == sorted([f"Raytatouille: {first_name} (workflow)",
                                  "Raytatouille: Heating laser – heating_source (workflow)"]), ctx.tops()
