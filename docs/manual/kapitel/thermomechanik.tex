@@ -11,7 +11,8 @@ Weißlicht-Interferometers: die Kette Heizung $\to$ Verformung $\to$ Interferogr
 Workflow. Anlass ist ein Linnik-Mikro-Dilatometer mit einem Heizlaser im Messarm.
 
 Die Blöcke brauchen RTT-Fusion ab 0.9 (\block{hpfem.bonded\_part} ab 0.10, Thermoreflexion und
-\block{material.curing} ab 0.11) und hp-FEM ab 0.7,
+\block{material.curing} ab 0.11, die Phase der Thermoreflexion, Gauß-Strahl und Faser je Quelle ab
+0.13) und hp-FEM ab 0.7,
 für modulierte Heizung ab 0.8 -- beides über \gui{Upgrade packages\dots} in den Einstellungen der
 Plugins.
 
@@ -89,12 +90,29 @@ Spiegelblock hat dafür den Eingang \code{temperature} (eine Temperaturkarte, Da
 \code{temperature\_map}, etwa der Ausgang \code{temperature\_map} von \block{hpfem.thermoelastic})
 und den Koeffizienten \param{thermoreflectance} $C_\mathrm{TR}$ (1/K). Jeder Strahl, der an der
 Fläche reflektiert, wird mit $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ an seinem Auftreffpunkt
-gewichtet; die Karte liegt wie die Höhenkarte (\param{height\_offset}). Es ändert sich nur der
+gewichtet; die Karte liegt wie die Höhenkarte (\param{height\_offset}). Dieser Teil ändert nur den
 Betrag, nicht die Phase: Im Interferogramm ändert eine reine Reflexionsänderung den Kontrast, nicht
 die gemessene Höhe. So lässt sich der Temperaturkanal eines Mikro-Dilatometers mit derselben
 Kamera simulieren -- (heiß $-$ kalt)/(kalt $\cdot\,C_\mathrm{TR}$) ergibt die Temperaturkarte --,
 und das Übersprechen auf die Höhenmessung prüfen. $C_\mathrm{TR}$ gilt unabhängig von Winkel,
-Apertur und Polarisation; eine temperaturabhängige Reflexionsphase fehlt noch.
+Apertur und Polarisation.
+
+\paragraph{Phase der Reflexion.}\index{Thermoreflexion!Phase}
+Ab RTT-Fusion 0.13 hat der Spiegelblock auch den Koeffizienten \param{thermoreflectance\_phase}
+$C_\varphi$ (rad/K). Die Reflexion wird dann $r\,\mathrm e^{\mathrm i\,C_\varphi\,\Delta T}$ mit der
+Temperaturkarte am Eingang \code{temperature}; die Phase ist bei jeder Wellenlänge gleich, ein
+positives $C_\varphi$ verzögert die Welle wie ein längerer Weg, 0 schaltet sie aus. Die Phase wirkt
+wie eine Höhenänderung: Die Messung liest die scheinbare Höhe
+\[
+  h_\mathrm{scheinbar} = -\,\frac{C_\varphi\,\Delta T\,\lambda}{4\pi\,n}
+\]
+($\lambda$ Vakuumwellenlänge, $n$ Brechzahl vor der Probe). Anders als eine echte Höhenänderung
+hängt sie bei Weißlicht von der Wellenlänge nicht ab, sondern verschiebt bei jeder Wellenlänge die
+Phase um denselben Betrag: Die \emph{Streifen} wandern gegen die \emph{Einhüllende}, die dem
+Kohärenzmaximum folgt und von der Reflexionsphase nicht bewegt wird. Die Höhe aus der
+Streifenphase enthält deshalb den Beitrag $-C_\varphi\,\Delta T\,\lambda/(4\pi n)$, die aus der
+Einhüllenden nicht; der Unterschied beider trennt die Reflexionsphase von der Verformung. Der Betrag
+$C_\mathrm{TR}$ und die Phase $C_\varphi$ lassen sich unabhängig voneinander einstellen.
 
 \section{Härtung lichthärtender Polymere}\label{sec:tm-haertung}
 \index{Härtung}
@@ -120,11 +138,17 @@ Raytracer-Ansicht zeigt jedes System in einer eigenen Gruppe, \gui{Trace rays} u
 \gui{Camera image} nehmen die Strahlengänge beider Quellen. Der Detektor in der Probenebene des
 Heizpfads (etwa \code{heat\_sample}) wird mit dem Eingang \code{heating} verbunden.
 
-Die Strahlform legt die Systemdatei jeder Quelle nur zum Teil fest: Wellenlängen mit Gewichten,
-Feldpunkte, Objekt im Endlichen oder Unendlichen und Apertur (etwa die NA der Faser) sind je
-Quelle; die Gaußsche Beleuchtung (\gui{Gaussian illumination} der Workflow-Engine) gilt dagegen für
-alle Quellen eines Laufs. Eine Faser lässt sich daher nur näherungsweise abbilden: Feldpunkte
-(Objekthöhen) über dem Kern mit der NA als Apertur.
+Die Strahlform legen die Systemdatei und der Quellblock jeder Quelle fest: Wellenlängen mit
+Gewichten, Feldpunkte, Objekt im Endlichen oder Unendlichen und Apertur sind je Quelle, und ab
+RTT-Fusion 0.13 auch die Gaußsche Beleuchtung (\param{gaussian\_waist}) und die Faser
+(\param{fibre\_core\_radius}, \param{fibre\_na}, \param{fibre\_rays}). Die Kamera kann so
+gleichmäßig beleuchten (Köhler), während der Heizlaser gaußförmig ist oder als Faserende (z.\,B.
+105\,\textmu m, NA 0{,}22) mit gleichmäßig ausgeleuchtetem Kern abgebildet wird;
+Abschnitt~\ref{sec:rt-strahl} beschreibt die Felder, die Grenzen einer Faserquelle (ganze Pfade,
+ohne Felder und Spektren, endliches Objekt) und ein Beispiel (\autoref{sec:rt-dilatometer}). Das
+Bild des Heizlasers hat die Leistung $\pi\,w$ und geht als Bild der Bestrahlungsstärke an den Eingang
+\code{heating}. Die gemeinsame \gui{Gaussian illumination} der Workflow-Engine gilt für Quellen, deren
+\param{gaussian\_waist} 0 ist.
 
 \section{Rauschen der Kamera}\label{sec:tm-rauschen}
 \index{Kamerarauschen}
@@ -145,6 +169,6 @@ Simulation eine Aussage, ob sich ein Signal -- etwa das eines Lunkers -- vom Rau
     flüssig $\to$ fest (Verschiebungen brauchbar, Spannungen überschätzt).
   \item Durchsichtige Schichten: die Ausgänge des Blocks; zwei Reflexe im Messarm sind noch nicht
     modelliert.
-  \item Heizpfad: eine Gaußsche Beleuchtung je Quelle, eine Faserquelle als eigener Quelltyp
-    (gleichmäßig ausgeleuchteter Kern) und Streulicht des Heizlasers auf der Kamera fehlen noch.
+  \item Heizpfad: eine gekippte Faserachse, Speckle und Streulicht des Heizlasers auf der Kamera
+    fehlen noch.
 \end{itemize}

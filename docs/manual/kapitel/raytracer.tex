@@ -110,6 +110,7 @@ Aktion & Kurzbeschreibung \\
 \gui{Update drawing} & zeichnet das System des Node-Workflows jetzt \\
 \gui{Follow the workflow} & zeichnet, was eine Änderung im Workflow geändert hat (läuft automatisch) \\
 \gui{Add light source} & weiteres System mit eigener Quelle (z.\,B. ein Heizlaser) in den Node-Workflow \\
+\gui{Set light source} & schreibt Gauß-Taille und Faser der Gruppe \gui{Light source} in die erste Quelle des Node-Workflows \\
 \gui{Remove light source} & nimmt eine weitere Lichtquelle mit allen ihren Blöcken wieder heraus \\
 \gui{Section $\to$ group} & nur im Kontextmenü eines Blocks \code{rtt.section} im Node-Workflow \\
 \bottomrule
@@ -778,6 +779,65 @@ ihren Blöcken, Verbindungen, Zweigen und den Anzeigen, die nur sie speisten, wi
 anderer Blöcke, die sie speiste, nennt die Meldung. Beide Aktionen sind ein Rückgängig-Schritt.
 Abgelehnt wird ohne Workflow mit System, mit einem RTT-Fusion ohne mehrere Quellen und mit einem
 Namen, der schon vergeben ist.
+
+\paragraph{Gauß-Strahl und Faser je Quelle.}\label{sec:rt-strahl}\index{Gauß-Beleuchtung}\index{Faserquelle}
+Ab RTT-Fusion 0.13 hat der Quellblock \block{rtt.source} jeder Quelle eigene Einstellungen für die
+Beleuchtung (Blockanhang, \autoref{sec:block-rtt-source}):
+\begin{itemize}
+  \item \param{gaussian\_waist}: Gaußsche Beleuchtung $\exp(-\rho^2/w^2)$ dieser Quelle, $w$
+    relativ zum Pupillenradius (ein Laser). 0 heißt: die gemeinsame Einstellung \gui{Gaussian
+    illumination} des Workflow-Panels, also gleichmäßig. Sie gilt nur für diese Quelle; die
+    Kamera kann gleichmäßig und der Heizlaser gaußförmig beleuchten.
+  \item \param{fibre\_core\_radius} (mm), \param{fibre\_na} und \param{fibre\_rays}: das Ende
+    einer Multimodefaser als ausgedehnte Quelle in der Objektebene an jedem Feldpunkt. Das Bild ist
+    dann die Bestrahlungsstärke aus Strahltreffern. Kernradius 0 heißt: aus (Punktquellen).
+\end{itemize}
+Im Raytracer-Panel stehen die Felder in zwei Gruppen: \gui{Light source} für die erste Quelle des
+Workflows und \gui{Further light source} für die nächste. Beide haben \gui{Gaussian waist},
+\gui{Fibre core radius}, \gui{Fibre NA} und \gui{Fibre rays}. \gui{Add light source} schreibt die
+Werte der zweiten Gruppe in den Quellblock der neuen Quelle; \gui{Set light source} schreibt die
+der Gruppe \gui{Light source} in die erste Quelle (0 nimmt die Einstellung wieder heraus). Was aus
+ist -- Taille 0, Kernradius 0 --, bleibt aus dem Block; so läuft ein Workflow ohne diese Felder
+weiter mit einem älteren RTT-Fusion. Mit RTT-Fusion unter 0.13 weisen beide Aktionen eine
+eingeschaltete Taille oder Faser mit dem Hinweis auf \gui{Upgrade packages\dots} in den
+Einstellungen der Plugins ab. Negative Werte, eine NA über 1 und weniger als 100 Strahlen
+werden schon vor dem Schreiben abgewiesen. Im Knoteneditor stehen dieselben Parameter im Dialog
+des Blocks \block{rtt.source} (Reiter \gui{Block}, mit Einheit und Beschreibung).
+
+Eine Faserquelle rechnet nur \emph{ganze Pfade}, ohne Felder (H) und ohne Spektren (S), und braucht
+ein \emph{endliches Objekt}: Das Faserende liegt in der Objektebene, seine Achse längs $+z$.
+Was dem im Weg steht, meldet der Workflow vor dem Rechnen, nicht erst als Fehler von
+RTT-Fusion:
+\begin{itemize}
+  \item ein Link in einen Detektor der Quelle ist auf H oder S gestellt (Rechtsklick auf den Link
+    $\to$ \gui{Transport} $\to$ R oder auto; auto bleibt bei einer Faser auf Strahlen);
+  \item ein Zweig zum Detektor ist kein Pfad des Systems und würde knotenweise gerechnet;
+  \item das System hat sein Objekt im Unendlichen.
+\end{itemize}
+Sind in einem Bild je beleuchtetem Pixel nur wenige Strahlen angekommen, rauscht es. Der Hinweis
+\enquote{\texttt{fibre source: N rays per lit pixel\dots}} aus RTT-Fusion erscheint dann in der
+Statuszeile (\enquote{warning}) und im Plugin-Log; \param{fibre\_rays} oder weniger Pixel
+(Workflow-Panel \gui{Pixels}) helfen. Das Bild hat die Leistung $\pi\,w$ wie das einer Punktquelle
+($w$: Gewicht von Feld und Wellenlänge), soweit das Licht den Detektor erreicht. Eine gekippte
+Faserachse und Speckle fehlen.
+
+\paragraph{Beispiel: Kamera und Heizlaser eines Dilatometers.}\label{sec:rt-dilatometer}
+Im Ordner \datei{examples} des Plugins liegen zwei Systeme: \datei{dilatometer\_camera.rtt.json}
+(die gleichmäßige LED-Beleuchtung der Kamera, 525\,nm, ein kollimierter Strahl von 0{,}3\,mm Radius
+auf den Detektor \code{sample}) und \datei{dilatometer\_heating.rtt.json} (der Heizlaser, 808\,nm:
+ein Faserende, das eine ideale Linse mit $f = 50$\,mm aus 100\,mm Abstand verkleinert
+($0{,}909\times$) auf seinen Detektor abbildet).
+\begin{schritte}
+  \item Laden Sie die Kamera als \gui{System file} und wählen Sie \gui{Workflow from system}.
+  \item Wählen Sie unter \gui{Further light source} die Heizlaser-Datei, \gui{Name} \code{heating},
+    \gui{Fibre core radius} 0{,}0525 (105\,\textmu m Kerndurchmesser), \gui{Fibre NA} 0{,}22; dann
+    \gui{Add light source}.
+  \item Hängen Sie an die Detektoren \code{sample} und \code{heating\_sample} je einen Block
+    \block{display.image} und starten Sie den Workflow.
+\end{schritte}
+Das Kamerabild ist eine gleichmäßige Fläche mit der Bestrahlungsstärke $1/r^2$ des Strahls ($r$ in mm); das Bild des Heizlasers die
+Scheibe des abgebildeten Faserkerns von 0{,}048\,mm Radius, deren Leistung (Summe der Pixel mal
+Pixelfläche) $\pi$ ist. Die Probe mit Thermoreflexion folgt in \autoref{sec:tm-thermoreflexion}.
 
 \subsection{Abschnitt in eine Gruppe zerlegen}
 

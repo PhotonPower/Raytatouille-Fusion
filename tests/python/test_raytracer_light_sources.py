@@ -7,6 +7,7 @@ repeat between the two systems (STO, IMG): each source's entities carry ``rtt.so
 
 Exit code 77 (ctest: skipped) without numpy, raytatouille or an RTT-Fusion with add_raytatouille."""
 import json
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -334,6 +335,127 @@ with tempfile.TemporaryDirectory() as tmp:
     plugin.add_light_source(ctx)
     assert "heat_source" in [n["id"] for n in ctx.wf["model"]["nodes"]]
 
+    # the beam of a source (RTT-Fusion 0.13: Gaussian waist, fibre): the first source's block by Set light
+    # source, a further one's by Add light source; what is off (0) stays out of the block
+    if raytracer_plugin.fusion_at_least((0, 13, 0)):
+        keys = raytracer_plugin.BEAM_KEYS
+        ctx.params["light_gaussian_waist"] = 0.5
+        assert "gaussian_waist 0.5" in plugin.set_light_source(ctx), "X"
+        assert ctx.node("source")["params"]["gaussian_waist"] == 0.5
+        ctx.params.update({"light_gaussian_waist": 0.0, "light_fibre_core_radius": 0.0525,
+                           "light_fibre_rays": 500})
+        plugin.set_light_source(ctx)
+        first_params = ctx.node("source")["params"]
+        assert "gaussian_waist" not in first_params, first_params  # switched off: removed again
+        assert (first_params["fibre_core_radius"], first_params["fibre_na"], first_params["fibre_rays"]) \
+            == (0.0525, 0.22, 500), first_params
+        ctx.params["light_fibre_core_radius"] = 0.0
+        plugin.set_light_source(ctx)
+        assert not any(k in ctx.node("source")["params"] for k in keys), ctx.node("source")["params"]
+        assert not any(k in ctx.node("heat_source")["params"] for k in keys)  # added without a beam
+
+        ctx.params.update({"source_name": "fibre", "source_gaussian_waist": 0.4,
+                           "source_fibre_core_radius": 0.0525, "source_fibre_na": 0.22, "source_fibre_rays": 400})
+        plugin.add_light_source(ctx)
+        fibre = ctx.node("fibre_source")["params"]
+        assert (fibre["gaussian_waist"], fibre["fibre_core_radius"], fibre["fibre_na"], fibre["fibre_rays"]) \
+            == (0.4, 0.0525, 0.22, 400), fibre
+        assert not any(k in ctx.node("heat_source")["params"] for k in keys)  # no other source got it
+        assert not any(k in ctx.node("source")["params"] for k in keys)
+
+        # the second import order: Workflow from system again keeps the further sources and their beams
+        plugin.workflow_from_system(ctx)
+        assert ctx.node("fibre_source")["params"]["fibre_rays"] == 400, ctx.node("fibre_source")["params"]
+        assert not any(k in ctx.node("heat_source")["params"] for k in keys)
+
+        # a fibre source computes irradiance along whole paths: the GUI says what does not fit before the run
+        # (a finite object, no link set to H or S into its detector), not as RTT-Fusion's exec.param
+        # two imports of one file give branches with the same steps; and Workflow from system leaves a
+        # further source's branch twice (heating_heating_beam, as before 0.13): add the source anew
+        for gone in ("heat", "fibre"):
+            ctx.params["source_name"] = gone
+            plugin.remove_light_source(ctx)
+        ctx.params["source_name"] = "fibre"
+        plugin.add_light_source(ctx)
+        engine = workflow_plugin.WorkflowEngine()
+        ctx.params.update({"pixels": 16, "window": 0.0, "gaussian_waist": 0.0})
+        wmodel = ctx.wf["model"]
+        wmodel["nodes"].append({"id": "show_fibre", "type": "display.image", "name": "Image fibre", "params": {}})
+        wmodel["links"].append({"from": ["fibre_spot", "image"], "to": ["show_fibre", "in"]})
+        refused(engine.run_workflow, ctx, "needs a finite object")
+        refused(engine.run_workflow, ctx, "fibre_source")
+        ctx.node("fibre_source")["params"]["rtt_system"]["object"] = {"at_infinity": False, "distance": 50.0}
+        def transport(value):  # run_workflow replaces the document: look at the current one each time
+            for c in ctx.wf["model"]["connections"]:
+                if "fibre_spot" in json.dumps(c["ports"]):
+                    c["transport"] = value
+
+        transport("H")
+        refused(engine.run_workflow, ctx, "is set to H")
+        refused(engine.run_workflow, ctx, "Transport")
+        transport("S")
+        refused(engine.run_workflow, ctx, "is set to S")
+        transport("auto")
+        ctx.node("fibre_source")["params"]["rtt_system"]["object"] = {"at_infinity": True}
+        # without a fibre the same links are none of the GUI's business
+        ctx.node("fibre_source")["params"]["fibre_core_radius"] = 0.0
+        transport("H")
+        fusion_graph = workflow_plugin._fusion()
+        _reg = fusion_graph[0].registry()[0]
+        _model = fusion_graph[3].model_from_dict(ctx.wf["model"], _reg)
+        assert workflow_plugin.WorkflowEngine._fibre_problems(_model, fusion_graph[1].unroll(_model, _reg)) == []
+        transport("auto")
+        ctx.node("fibre_source")["params"]["fibre_core_radius"] = 0.0525
+
+        # a fibre source in a system with a finite object computes (first light source: the singlet images an
+        # object 200 mm away); few rays per lit pixel come back as RTT-Fusion's note in the status line and log
+        for gone in ("fibre",):
+            ctx.params["source_name"] = gone
+            plugin.remove_light_source(ctx)
+        first = ctx.node("source")["params"]
+        first["rtt_system"]["object"] = {"at_infinity": False, "distance": 200.0}
+        first.update({"fibre_core_radius": 0.05, "fibre_na": 0.05, "fibre_rays": 1000})
+        ctx.logs.clear()  # the display of the first detector is there from the run above
+        message = engine.run_workflow(ctx)
+        assert "rays per lit pixel" in message and "warning" in message, message
+        assert any("rays per lit pixel" in line for line in ctx.logs), ctx.logs
+        assert "Image image" in ctx.images, ctx.images
+        for key in raytracer_plugin.BEAM_KEYS:
+            ctx.node("source")["params"].pop(key, None)
+        ctx.node("source")["params"]["rtt_system"]["object"] = {"at_infinity": True}
+
+        # refusals: negative values, a numerical aperture above 1, too few rays
+        for bad, needle in (({"source_gaussian_waist": -1.0}, "cannot be negative"),
+                            ({"source_fibre_na": 1.5}, "between 0 and 1"),
+                            ({"source_fibre_rays": 10}, "at least 100 rays")):
+            ctx.params.update({"source_name": "bad", "source_gaussian_waist": 0.0, "source_fibre_core_radius": 0.05,
+                               "source_fibre_na": 0.22, "source_fibre_rays": 400} | bad)
+            refused(plugin.add_light_source, ctx, needle)
+        assert "bad_source" not in [n["id"] for n in ctx.wf["model"]["nodes"]]
+
+        # an RTT-Fusion before 0.13 refuses the beam, with the way to upgrade; without a beam all runs
+        import rtt_fusion
+
+        installed = rtt_fusion.__version__
+        try:
+            rtt_fusion.__version__ = "0.12.0"
+            ctx.params.update({"source_name": "old", "source_gaussian_waist": 0.4, "source_fibre_core_radius": 0.0})
+            refused(plugin.add_light_source, ctx, "needs RTT-Fusion 0.13")
+            refused(plugin.add_light_source, ctx, "Upgrade packages")
+            ctx.params["light_fibre_core_radius"] = 0.05
+            refused(plugin.set_light_source, ctx, "needs RTT-Fusion 0.13")
+            ctx.params.update({"light_fibre_core_radius": 0.0, "source_gaussian_waist": 0.0})
+            plugin.set_light_source(ctx)  # nothing switched on: nothing written
+            plugin.add_light_source(ctx)
+            assert "old_source" in [n["id"] for n in ctx.wf["model"]["nodes"]]
+        finally:
+            rtt_fusion.__version__ = installed
+        assert "needs RTT-Fusion 0.13" not in "".join(ctx.logs)
+        ctx.params["source_name"] = "old"
+        plugin.remove_light_source(ctx)
+        ctx.params["source_gaussian_waist"] = 0.0
+    ctx.params["source_name"] = "heat"
+
     # an RTT-Fusion without several sources: refused, and only the first system is drawn
     assert raytracer_plugin.RaytracerPlugin._further_sources(SimpleNamespace(), SimpleNamespace(nodes={})) == []
     real = raytracer_plugin.importlib.import_module
@@ -352,5 +474,54 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [m[0] for m in made] == [None], made
     finally:
         raytracer_plugin.importlib.import_module = real
+
+# the example of the manual: a dilatometer – the camera's uniform LED light and a heating laser from a fibre
+# (105 µm core, NA 0.22; further light source), both imaged on the sample; the heating image carries the power
+# π w of a point source (w = 1: one field, one wavelength), the camera image the uniform patch
+if raytracer_plugin.fusion_at_least((0, 13, 0)):
+    EXAMPLES = ROOT / "python" / "plugins" / "raytracer" / "examples"
+
+    class ImageCtx(Ctx):
+        def image(self, run, title, values, nx, ny, *args, **kwargs):
+            super().image(run, title, values, nx, ny, *args, **kwargs)
+            self.data[title] = (np.asarray(values, dtype=float).reshape(ny, nx), kwargs["extent"])
+
+    plugin = raytracer_plugin.RaytracerPlugin()
+    ctx = ImageCtx({"system": str(EXAMPLES / "dilatometer_camera.rtt.json"),
+                    "source_file": str(EXAMPLES / "dilatometer_heating.rtt.json"), "source_name": "heating",
+                    "source_fibre_core_radius": 0.0525, "source_fibre_na": 0.22, "source_fibre_rays": 20_000,
+                    "rays": 3000, "pixels": 32, "window": 0.0, "gaussian_waist": 0.0})
+    ctx.data = {}
+    plugin.load(ctx)
+    plugin.workflow_from_system(ctx)
+    plugin.add_light_source(ctx)
+    fibre = ctx.node("heating_source")["params"]
+    assert (fibre["fibre_core_radius"], fibre["fibre_na"], fibre["fibre_rays"]) == (0.0525, 0.22, 20_000), fibre
+    assert not any(k in ctx.node("source")["params"] for k in raytracer_plugin.BEAM_KEYS)  # the camera: uniform
+    detectors = ["sample", "heating_sample"]
+    assert all(d in [n["id"] for n in ctx.wf["model"]["nodes"]] for d in detectors)
+    for d in detectors:
+        ctx.wf["model"]["nodes"].append({"id": f"show_{d}", "type": "display.image", "name": f"Image {d}",
+                                         "params": {}})
+        ctx.wf["model"]["links"].append({"from": [d, "image"], "to": [f"show_{d}", "in"]})
+    message = workflow_plugin.WorkflowEngine().run_workflow(ctx)
+    assert sorted(ctx.data) == ["Image heating_sample", "Image sample"], (sorted(ctx.data), message)
+    heat, extent = ctx.data["Image heating_sample"]
+    cam, cam_extent = ctx.data["Image sample"]
+
+    def power(values, ext):  # irradiance (per mm²) × pixel area
+        return float(values.sum() * (ext[1] - ext[0]) / values.shape[1] * (ext[3] - ext[2]) / values.shape[0])
+
+    # the heating image has the power π w of a point source (all of the fibre's light reaches the sample)
+    assert abs(power(heat, extent) / math.pi - 1.0) < 0.01, power(heat, extent)
+    # the fibre end, imaged 1:1 (÷ 0.909): a disc of radius 0.0525 × 0.909 mm = 0.048 mm on the 0.4 mm detector
+    pixel = (extent[1] - extent[0]) / heat.shape[1]
+    lit = float(np.count_nonzero(heat > 0.5 * heat.max())) * pixel * pixel
+    assert 0.5 < lit / (math.pi * 0.0525**2 * 0.909**2) < 1.5, lit
+    # the camera: the uniform irradiance of the beam, π w over its area π r² = 1 / r² (a few pixels of the
+    # hexapolar ray pattern stay dark)
+    assert abs(float(np.median(cam)) * 0.3**2 - 1.0) < 0.02, np.median(cam)
+    assert np.count_nonzero(cam > 0.9 * np.median(cam)) > 0.97 * cam.size, "the camera light is not uniform"
+    assert power(cam, cam_extent) < power(heat, extent)
 
 print("ok")
