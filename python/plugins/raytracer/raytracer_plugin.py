@@ -78,6 +78,42 @@ def fusion_at_least(version: tuple[int, ...]) -> bool:
     return have >= version
 
 
+def beam_settings(params, prefix: str) -> dict:
+    """The beam of a light source as parameters of its `rtt.source` block (RTT-Fusion 0.13: Gaussian
+    illumination `gaussian_waist`, a fibre end `fibre_core_radius`, `fibre_na`, `fibre_rays`), from the
+    panel's fields `<prefix>_gaussian_waist` ... Only what is switched on: a waist of 0 (the run's uniform
+    setting) and a core radius of 0 (point sources) leave their parameters out, so that a workflow
+    without them still runs with an older RTT-Fusion."""
+    waist = float(params.get(f"{prefix}_gaussian_waist") or 0.0)
+    core = float(params.get(f"{prefix}_fibre_core_radius") or 0.0)
+    na = float(params.get(f"{prefix}_fibre_na") if params.get(f"{prefix}_fibre_na") is not None else 0.22)
+    rays = int(params.get(f"{prefix}_fibre_rays") or 100_000)
+    if waist < 0.0:
+        raise UserError("The Gaussian waist is relative to the pupil radius and cannot be negative (0: uniform).")
+    out: dict = {}
+    if waist > 0.0:
+        out["gaussian_waist"] = waist
+    if core < 0.0:
+        raise UserError("The fibre core radius cannot be negative (0: no fibre).")
+    if core > 0.0:
+        if not 0.0 < na <= 1.0:
+            raise UserError("The numerical aperture of the fibre must lie between 0 and 1.")
+        if rays < 100:
+            raise UserError("A fibre source needs at least 100 rays per field point.")
+        out.update({"fibre_core_radius": core, "fibre_na": na, "fibre_rays": rays})
+    return out
+
+
+BEAM_KEYS = ("gaussian_waist", "fibre_core_radius", "fibre_na", "fibre_rays")
+
+
+def require_beam_version(settings: dict, what: str) -> None:
+    """Refuses a Gaussian beam or a fibre with an RTT-Fusion before 0.13 (RTT-Fusion #204, #206)."""
+    if settings and not fusion_at_least((0, 13, 0)):
+        raise UserError(f"{what}: a Gaussian waist or a fibre needs RTT-Fusion 0.13 or newer "
+                        "(Upgrade packages… in the plugin settings).")
+
+
 def workflow_lines(paths, colour_by: str, field: int | None = None, wavelength_um: float | None = None,
                    branches: list[str] | None = None) -> dict[str, tuple]:
     """The ray paths of a workflow (RTT-Fusion graph.ray_paths: per piece the polylines of its rays,
@@ -158,6 +194,34 @@ class RaytracerPlugin(Plugin):
                                                  "(hexapolar pupil, the next possible number)"),
         "export_file": Param.file("", filter="Ray file (*.rays.npz)", save=True, label="Ray file",
                                   group="Path Tracer", description="Empty: <system>.rays.npz"),
+        "light_gaussian_waist": Param.number(0.0, min=0.0, max=10.0, label="Gaussian waist w / pupil radius",
+                                             group="Light source",
+                                             description="Gaussian illumination exp(−ρ²/w²) of the first light "
+                                                         "source (a laser); 0: the run's common setting "
+                                                         "(uniform). Set light source writes it into its "
+                                                         "rtt.source block (RTT-Fusion 0.13)"),
+        "light_fibre_core_radius": Param.number(0.0, min=0.0, unit="mm", decimals=4, label="Fibre core radius",
+                                                group="Light source",
+                                                description="The end of a multimode fibre as the source: the "
+                                                            "image is then the irradiance from ray hits; 0: no "
+                                                            "fibre. Only whole paths, no fields (H) and no "
+                                                            "spectra (S)"),
+        "light_fibre_na": Param.number(0.22, min=0.0, max=1.0, label="Fibre NA", group="Light source"),
+        "light_fibre_rays": Param.integer(100_000, min=100, max=50_000_000, label="Fibre rays",
+                                          group="Light source",
+                                          description="Rays per field point and wavelength of the fibre"),
+        "source_gaussian_waist": Param.number(0.0, min=0.0, max=10.0, label="Gaussian waist w / pupil radius",
+                                              group="Further light source",
+                                              description="Gaussian illumination of the further light source "
+                                                          "(e.g. a heating laser); 0: uniform. Add light source "
+                                                          "writes it into its rtt.source block (RTT-Fusion 0.13)"),
+        "source_fibre_core_radius": Param.number(0.0, min=0.0, unit="mm", decimals=4, label="Fibre core radius",
+                                                 group="Further light source",
+                                                 description="The end of a multimode fibre as the further "
+                                                             "source; 0: no fibre"),
+        "source_fibre_na": Param.number(0.22, min=0.0, max=1.0, label="Fibre NA", group="Further light source"),
+        "source_fibre_rays": Param.integer(100_000, min=100, max=50_000_000, label="Fibre rays",
+                                           group="Further light source"),
         "source_file": Param.file("", filter="Raytatouille system (*.rtt.json *.json)",
                                   label="System of the light source", group="Further light source",
                                   description="A further Raytatouille system with its own source, wavelengths, "
@@ -1321,6 +1385,8 @@ class RaytracerPlugin(Plugin):
                             "light source → … (a .rtt.json file with its own source).")
         if not os.path.isfile(path):
             raise UserError(f"The system file does not exist:\n{path}")
+        beam = beam_settings(ctx.params, "source")
+        require_beam_version(beam, "Add light source")
         prefix = source_prefix(str(ctx.params.get("source_name") or ""), path)
         if not prefix:
             raise UserError("Give the light source a name (letters, digits, _), e.g. heat_.")
@@ -1348,6 +1414,7 @@ class RaytracerPlugin(Plugin):
             raise UserError(f"{Path(path).name} cannot be added as {prefix}: {e}") from e
         if files:
             model.nodes[source].params["rtt_catalogs"] = files
+        model.nodes[source].params.update(beam)
         ctx.set_workflow({**wf, **self._model_workflow(fg, execute, io, validate, model, registry, ctx)})
         self.library = None  # with the catalogues of the new source
         self._current(ctx)  # drawn in its group
@@ -1360,6 +1427,26 @@ class RaytracerPlugin(Plugin):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             return rt.compile(system, lib)
+
+    @action("Set light source", description="Writes the Gaussian waist and the fibre of the group Light source "
+                                             "into the source block of the first light source in the node "
+                                             "workflow (RTT-Fusion 0.13); 0 switches each off")
+    def set_light_source(self, ctx):
+        """The beam of the first system's `rtt.source` block: parameters that are off (waist 0, core
+        radius 0) are removed, so the block falls back to the run's uniform point sources."""
+        beam = beam_settings(ctx.params, "light")
+        require_beam_version(beam, "Set light source")
+        fg, execute, io, validate, importer, registry, wf, model = self._source_model(ctx, "Set")
+        first = next((n for n in model.nodes.values()
+                      if n.type_id == "rtt.source" and n.params.get("rtt_source") is None), None)
+        if first is None:
+            raise UserError("The node workflow has no first light source (rtt.source of the system).")
+        for key in BEAM_KEYS:
+            first.params.pop(key, None)
+        first.params.update(beam)
+        ctx.set_workflow({**wf, **self._model_workflow(fg, execute, io, validate, model, registry, ctx)})
+        what = ", ".join(f"{k} {v:g}" for k, v in beam.items()) or "uniform point sources"
+        return f"light source {first.id}: {what}"
 
     @action("Remove light source", description="Removes a further light source (its Name under Further light "
                                                 "source; empty: the only one) with all its blocks from the "

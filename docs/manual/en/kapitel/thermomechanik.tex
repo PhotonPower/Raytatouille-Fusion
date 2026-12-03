@@ -11,7 +11,8 @@ interferometer: the chain heating $\to$ deformation $\to$ interferogram in one w
 occasion is a Linnik micro-dilatometer with a heating laser in the measuring arm.
 
 The blocks need RTT-Fusion from 0.9 (\block{hpfem.bonded\_part} from 0.10, thermoreflectance and
-\block{material.curing} from 0.11) and hp-FEM from 0.7,
+\block{material.curing} from 0.11, the phase of thermoreflectance, Gaussian beam and fibre per
+source from 0.13) and hp-FEM from 0.7,
 for modulated heating from 0.8 -- both through \gui{Upgrade packages\dots} in the plugin settings.
 
 \section{The Laser-Heated Sample}\label{sec:tm-thermoelastic}
@@ -87,12 +88,29 @@ The mirror block has the input \code{temperature} for it (a temperature map, dat
 \code{temperature\_map}, for example the output \code{temperature\_map} of
 \block{hpfem.thermoelastic}) and the coefficient \param{thermoreflectance} $C_\mathrm{TR}$ (1/K).
 Every ray that reflects at the surface is weighted with $\sqrt{1 + C_\mathrm{TR}\,\Delta T}$ at its
-hit point; the map lies like the height map (\param{height\_offset}). Only the magnitude changes,
-not the phase: in the interferogram a pure change of reflectance alters the contrast, not the
+hit point; the map lies like the height map (\param{height\_offset}). This part changes only the
+magnitude, not the phase: in the interferogram a pure change of reflectance alters the contrast, not the
 measured height. This simulates the temperature channel of a micro-dilatometer with the same
 camera -- (hot $-$ cold)/(cold $\cdot\,C_\mathrm{TR}$) gives the temperature map -- and checks its
 cross-talk onto the height measurement. $C_\mathrm{TR}$ is taken as independent of angle, aperture
-and polarisation; a temperature-dependent phase of the reflection is still missing.
+and polarisation.
+
+\paragraph{Phase of the reflection.}\index{Thermoreflectance!phase}
+From RTT-Fusion 0.13 the mirror block also has the coefficient \param{thermoreflectance\_phase}
+$C_\varphi$ (rad/K). The reflection then becomes $r\,\mathrm e^{\mathrm i\,C_\varphi\,\Delta T}$ with
+the temperature map at the input \code{temperature}; the phase is the same at every wavelength, a
+positive $C_\varphi$ delays the wave like a longer path, 0 switches it off. The phase acts like a
+change of height: the measurement reads the apparent height
+\[
+  h_\mathrm{apparent} = -\,\frac{C_\varphi\,\Delta T\,\lambda}{4\pi\,n}
+\]
+($\lambda$ vacuum wavelength, $n$ refractive index in front of the sample). Unlike a real change of
+height it does not depend on the wavelength in white light but shifts the phase by the same amount at every wavelength: the
+\emph{fringes} move against the \emph{envelope}, which follows the coherence maximum and is not moved
+by the phase of the reflection. The height from the fringe phase therefore contains the
+contribution $-C_\varphi\,\Delta T\,\lambda/(4\pi n)$, the one from the envelope does not; the
+difference of the two separates the reflection phase from the deformation. The magnitude
+$C_\mathrm{TR}$ and the phase $C_\varphi$ can be set independently of each other.
 
 \section{Curing of Light-Curing Polymers}\label{sec:tm-haertung}
 \index{Curing}
@@ -118,11 +136,16 @@ view shows each system in a group of its own, and \gui{Trace rays} and \gui{Came
 paths of both sources. Connect the detector in the sample plane of the heating path (for example
 \code{heat\_sample}) to the input \code{heating}.
 
-The system file of each source fixes the beam shape only in part: wavelengths with weights, field
-points, object at a finite distance or at infinity and the aperture (for example the NA of the
-fibre) belong to each source; the Gaussian illumination (\gui{Gaussian illumination} of the
-workflow engine), however, applies to all sources of a run. A fibre can therefore only be
-approximated: field points (object heights) across the core with the NA as the aperture.
+The system file and the source block of each source fix the beam shape: wavelengths with weights,
+field points, object at a finite distance or at infinity and the aperture belong to each source,
+and from RTT-Fusion 0.13 so do the Gaussian illumination (\param{gaussian\_waist}) and the fibre
+(\param{fibre\_core\_radius}, \param{fibre\_na}, \param{fibre\_rays}). The camera can thus be lit
+uniformly (Köhler) while the heating laser is Gaussian or is imaged as a fibre end (e.g.\
+105\,\textmu m, NA 0.22) with a uniformly lit core; Section~\ref{sec:rt-strahl} describes the
+fields, the limits of a fibre source (whole paths, no fields or spectra, finite object) and an
+example (\autoref{sec:rt-dilatometer}). The image of the heating laser has the power $\pi\,w$ and goes
+as an image of the irradiance to the input \code{heating}. The common \gui{Gaussian illumination} of
+the workflow engine applies to sources whose \param{gaussian\_waist} is 0.
 
 \section{Camera Noise}\label{sec:tm-rauschen}
 \index{Camera noise}
@@ -143,6 +166,6 @@ as that of a void -- stands out from the noise.
     transition liquid $\to$ solid (displacements usable, stresses overestimated).
   \item Transparent layers: the block's outputs; two reflections in the measuring arm are not yet
     modelled.
-  \item Heating path: a Gaussian illumination per source, a fibre source as a source type of its own
-    (a uniformly lit core) and stray light of the heating laser on the camera are still missing.
+  \item Heating path: a tilted fibre axis, speckle and stray light of the heating laser on the
+    camera are still missing.
 \end{itemize}

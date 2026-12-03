@@ -6,6 +6,32 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Added
+- **Raytracer: Gaussian beam and fibre per light source** (RTT-Fusion 0.13: `rtt.source`
+  `gaussian_waist`, `fibre_core_radius`, `fibre_na`, `fibre_rays`; #230) – the panel has the
+  fields *Gaussian waist*, *Fibre core radius*, *Fibre NA* and *Fibre rays* in the group *Light
+  source* (first source, new action *Set light source*: writes them into its source block, 0 takes
+  them out) and in *Further light source* (*Add light source* writes them into the new source's
+  block). What is off stays out of the block, so workflows without them still run with an older
+  RTT-Fusion; with RTT-Fusion < 0.13 a waist or fibre that is switched on is refused with the
+  hint to *Upgrade packages…* (`fusion_at_least((0, 13, 0))`; `rtt_fusion` in `plugin.json`
+  unchanged). Negative values, an NA above 1 and fewer than 100 fibre rays are refused before
+  anything is written. The node editor already shows the new parameters of `rtt.source` and
+  `rtt.mirror` (`thermoreflectance_phase`, rad/K) with unit, bounds and description.
+- **Workflow: a fibre source is checked before the run** – it computes whole paths without fields
+  (H) and spectra (S) and needs a finite object; a link into its detector set to H or S, a branch
+  that is no path of its system (node-wise) and an object at infinity are reported before
+  computing, not as RTT-Fusion's `exec.param`. The note "rays per lit pixel" of the fibre image
+  stays in the status line and the log.
+- **Example** `dilatometer_camera.rtt.json` + `dilatometer_heating.rtt.json` (Raytracer plugin,
+  `examples/`): camera with uniform illumination, heating laser as a fibre (105 µm, NA 0.22), both
+  imaged; the heating image has the power π w. Test in `tests/python/test_raytracer_light_sources.py`
+  (skipped by CI without raytatouille and RTT-Fusion 0.13: run it locally).
+- **Manual** (both languages): Raytracer chapter (Gaussian beam and fibre per source, the
+  dilatometer example), thermomechanics chapter (C_φ next to C_TR, apparent height
+  −C_φ ΔT λ/(4π n), fringes against the envelope in white light, heating path), block appendix
+  (`rtt.source`, `rtt.mirror`).
+
 ### Fixed
 - **Raytracer: *Workflow from system* no longer doubles the branch of a further light source**
   (#231) – the paths of the system rebuilt from a further source already carry its prefix, and
