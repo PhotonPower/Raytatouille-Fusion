@@ -32,6 +32,13 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   −C_φ ΔT λ/(4π n), fringes against the envelope in white light, heating path), block appendix
   (`rtt.source`, `rtt.mirror`).
 
+### Fixed
+- **Raytracer: *Workflow from system* no longer doubles the branch of a further light source**
+  (#231) – the paths of the system rebuilt from a further source already carry its prefix, and
+  `add_raytatouille` prefixed them again (`heating_heating_beam` next to `heating_beam`, same
+  steps), so the workflow stopped with `graph.branch_duplicate`. The prefix is taken off before the
+  import; the test checks branch names, unique steps and a run after *Workflow from system*.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added

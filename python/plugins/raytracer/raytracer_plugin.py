@@ -1337,7 +1337,14 @@ class RaytracerPlugin(Plugin):
             try:
                 if prefix == source or not prefix:
                     raise ValueError("its id does not end with 'source' (not from add_raytatouille)")
-                importer.add_raytatouille(model, importer.system_from_model(previous, source), prefix)
+                system = importer.system_from_model(previous, source)
+                # the paths of a system made from a further source carry its prefix already (#231):
+                # add_raytatouille prefixes them again
+                for path in system.get("paths") or []:
+                    name = str(path.get("name", ""))
+                    if name.startswith(prefix):
+                        path["name"] = name[len(prefix):]
+                importer.add_raytatouille(model, system, prefix)
             except ValueError as e:
                 ctx.log(f"light source {source}: not imported again ({e}); its blocks stay without connections")
                 continue
