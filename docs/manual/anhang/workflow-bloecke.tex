@@ -149,7 +149,11 @@ Die Lichtquelle eines Raytatouille-Systems: Feldpunkte, Wellenlängen und Polari
 und hält die Einstellungen des ganzen Systems. Im Parameterdialog zeigt sie die
 Systemeinstellungen (Wellenlängen, Felder, Apertur, Objekt) als eigene Felder, die der Raytracer
 beschreibt. Die Zahl der Strahlen je Feld und Wellenlänge kommt aus dem Panel des
-Workflow-Plugins (\gui{Rays per field and wavelength}).
+Workflow-Plugins (\gui{Rays per field and wavelength}). Ab RTT-Fusion 0.13 legt die Quelle auch
+ihre Beleuchtung fest: eine Gaußsche Beleuchtung (\param{gaussian\_waist}) und das Ende einer Faser
+als ausgedehnte Quelle (\param{fibre\_core\_radius}, \param{fibre\_na}, \param{fibre\_rays});
+\autoref{sec:rt-strahl}. Eine Faserquelle rechnet nur ganze Pfade, ohne Felder (H) und Spektren (S),
+und braucht ein endliches Objekt.
 
 \textbf{Licht:} \code{out} (aus, RHGSP, \enquote{light}).
 
@@ -163,6 +167,10 @@ Workflow-Plugins (\gui{Rays per field and wavelength}).
 \param{system} \newline\small\gui{Raytatouille system} & Datei & leer & -- & Systemdatei (\datei{.rtt.json}) eines älteren Workflows; neue Workflows halten das System in den Daten der Blöcke. \\
 \param{fields} & Text & leer & -- & Indizes der Feldpunkte, die gerechnet werden; leer: alle. \\
 \param{wavelengths} & Text & leer & -- & Indizes der Wellenlängen; leer: alle. \\
+\param{gaussian\_\allowbreak{}waist} & Zahl & \code{0.0} & $\geq$ 0 & Gaußsche Beleuchtung $\exp(-\rho^2/w^2)$ dieser Quelle, $w$ relativ zum Pupillenradius; 0: die gemeinsame Einstellung des Laufs (gleichmäßig). Ab RTT-Fusion 0.13. \\
+\param{fibre\_\allowbreak{}core\_\allowbreak{}radius} & Zahl & \code{0.0} & mm, $\geq$ 0 & Faserende an jedem Feldpunkt: Kernradius; das Bild ist dann die Bestrahlungsstärke aus Strahltreffern; 0: Punktquellen. Ab 0.13. \\
+\param{fibre\_\allowbreak{}na} & Zahl & \code{0.22} & 0 \dots 1 & Numerische Apertur der Faser (Richtungen gleichmäßig gefüllt). \\
+\param{fibre\_\allowbreak{}rays} & Ganzzahl & \code{100000} & $\geq$ 100 & Strahlen je Feldpunkt und Wellenlänge einer Faserquelle. \\
 \param{rtt\_\allowbreak{}system} & Daten & -- & -- & Einstellungen des Systems (Wellenlängen, Felder, Apertur, Objekt); im Dialog als eigene Felder. \\
 \param{rtt\_\allowbreak{}tree} & Daten & -- & -- & Knoten des Raytatouille-Modellbaums, die kein Block besitzt. \\
 \param{rtt\_\allowbreak{}paths} & Daten & -- & -- & Reihenfolge und Schlüssel der Pfade des Systems. \\
@@ -254,7 +262,8 @@ Ein Spiegel eines Raytatouille-Systems (eine reflektierende Fläche). Licht komm
 \textbf{Daten:} \code{drive} (ein, \code{drive}); \code{height} (ein, \code{height\_map}; ab
 RTT-Fusion 0.9): eine Höhenkarte auf der Fläche, Höhen zum Licht, Lage \param{height\_offset},
 außerhalb 0 oder Randwert (\param{height\_outside}); \autoref{sec:tm-messarm}. \code{temperature} (ein,
-\code{temperature\_map}; ab RTT-Fusion 0.11) mit \param{thermoreflectance}: Thermoreflexion,
+\code{temperature\_map}; ab RTT-Fusion 0.11) mit \param{thermoreflectance} (Betrag) und, ab
+RTT-Fusion 0.13, \param{thermoreflectance\_phase} (Phase): Thermoreflexion,
 \autoref{sec:tm-thermoreflexion}.
 
 \textbf{Ports:} \code{front} (ein \code{in}, aus \code{out}).
@@ -267,6 +276,8 @@ außerhalb 0 oder Randwert (\param{height\_outside}); \autoref{sec:tm-messarm}. 
 \param{surface} & Text & leer & -- & Kennung der Fläche im Raytatouille-System. \\
 \param{offset} & Vektor & \code{0.0, 0.0, 0.0} & mm & Verschiebung der Elemente des Blocks. \\
 \param{drive} & Zahl & \code{0.0} & mm & Verschiebung längs der Flächennormalen (vom \code{drive} eines Phasenschiebers gesetzt). \\
+\param{thermoreflectance} & Zahl & \code{0.0} & 1/K & Änderung des Reflexionsgrads mit der Temperatur $C_\mathrm{TR}$: $R = R_0(1 + C_\mathrm{TR}\,\Delta T)$, mit der Karte am Eingang \code{temperature}. Ab RTT-Fusion 0.11. \\
+\param{thermoreflectance\_\allowbreak{}phase} & Zahl & \code{0.0} & rad/K & Änderung der Reflexionsphase mit der Temperatur $C_\varphi$: $r \to r\,\mathrm e^{\mathrm i\,C_\varphi\,\Delta T}$, bei jeder Wellenlänge gleich (ein positives $C_\varphi$ verzögert die Welle wie ein längerer Weg); 0: aus. Ab RTT-Fusion 0.13. \\
 \bottomrule
 \end{referenz}
 

@@ -149,7 +149,11 @@ The light source of a Raytatouille system: field points, wavelengths and polaris
 and holds the settings of the whole system. In the parameter dialog it shows the
 system settings (wavelengths, fields, aperture, object) as fields of their own, which the Raytracer
 describes. The number of rays per field and wavelength comes from the panel of the
-Workflow plugin (\gui{Rays per field and wavelength}).
+Workflow plugin (\gui{Rays per field and wavelength}). From RTT-Fusion 0.13 the source also fixes
+its illumination: a Gaussian illumination (\param{gaussian\_waist}) and the end of a fibre as an
+extended source (\param{fibre\_core\_radius}, \param{fibre\_na}, \param{fibre\_rays});
+\autoref{sec:rt-strahl}. A fibre source computes whole paths only, without fields (H) and spectra
+(S), and needs a finite object.
 
 \textbf{Light:} \code{out} (out, RHGSP, \enquote{light}).
 
@@ -163,6 +167,10 @@ Workflow plugin (\gui{Rays per field and wavelength}).
 \param{system} \newline\small\gui{Raytatouille system} & file & empty & -- & System file (\datei{.rtt.json}) of an older workflow; new workflows hold the system in the data of the blocks. \\
 \param{fields} & text & empty & -- & Indices of the field points that are computed; empty: all. \\
 \param{wavelengths} & text & empty & -- & Indices of the wavelengths; empty: all. \\
+\param{gaussian\_\allowbreak{}waist} & number & \code{0.0} & $\geq$ 0 & Gaussian illumination $\exp(-\rho^2/w^2)$ of this source, $w$ relative to the pupil radius; 0: the common setting of the run (uniform). From RTT-Fusion 0.13. \\
+\param{fibre\_\allowbreak{}core\_\allowbreak{}radius} & number & \code{0.0} & mm, $\geq$ 0 & End of a fibre at every field point: core radius; the image is then the irradiance from ray hits; 0: point sources. From 0.13. \\
+\param{fibre\_\allowbreak{}na} & number & \code{0.22} & 0 \dots 1 & Numerical aperture of the fibre (directions evenly filled). \\
+\param{fibre\_\allowbreak{}rays} & integer & \code{100000} & $\geq$ 100 & Rays per field point and wavelength of a fibre source. \\
 \param{rtt\_\allowbreak{}system} & data & -- & -- & Settings of the system (wavelengths, fields, aperture, object); in the dialog as fields of their own. \\
 \param{rtt\_\allowbreak{}tree} & data & -- & -- & Nodes of the Raytatouille model tree that no block owns. \\
 \param{rtt\_\allowbreak{}paths} & data & -- & -- & Order and keys of the paths of the system. \\
@@ -255,7 +263,8 @@ A mirror of a Raytatouille system (one reflecting surface). Light comes in throu
 RTT-Fusion 0.9): a height map on the surface, heights towards the light, placed by
 \param{height\_offset}, beyond it 0 or the edge value (\param{height\_outside});
 \autoref{sec:tm-messarm}. \code{temperature} (in, \code{temperature\_map}; from RTT-Fusion 0.11) with
-\param{thermoreflectance}: thermoreflectance, \autoref{sec:tm-thermoreflexion}.
+\param{thermoreflectance} (magnitude) and, from RTT-Fusion 0.13, \param{thermoreflectance\_phase}
+(phase): thermoreflectance, \autoref{sec:tm-thermoreflexion}.
 
 \textbf{Ports:} \code{front} (in \code{in}, out \code{out}).
 
@@ -267,6 +276,8 @@ RTT-Fusion 0.9): a height map on the surface, heights towards the light, placed 
 \param{surface} & text & empty & -- & Identifier of the surface in the Raytatouille system. \\
 \param{offset} & vector & \code{0.0, 0.0, 0.0} & mm & Shift of the elements of the block. \\
 \param{drive} & number & \code{0.0} & mm & Shift along the surface normal (set by the \code{drive} of a phase shifter). \\
+\param{thermoreflectance} & number & \code{0.0} & 1/K & Change of the reflectance with the temperature $C_\mathrm{TR}$: $R = R_0(1 + C_\mathrm{TR}\,\Delta T)$, with the map at the input \code{temperature}. From RTT-Fusion 0.11. \\
+\param{thermoreflectance\_\allowbreak{}phase} & number & \code{0.0} & rad/K & Change of the reflection phase with the temperature $C_\varphi$: $r \to r\,\mathrm e^{\mathrm i\,C_\varphi\,\Delta T}$, the same at every wavelength (a positive $C_\varphi$ delays the wave like a longer path); 0: off. From RTT-Fusion 0.13. \\
 \bottomrule
 \end{referenz}
 

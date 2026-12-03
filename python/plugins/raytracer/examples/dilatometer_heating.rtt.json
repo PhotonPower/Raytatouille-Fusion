@@ -1,0 +1,98 @@
+{
+  "schema_version": "0.9.0",
+  "name": "Dilatometer heating laser: fibre end (105 um core, NA 0.22) imaged onto the sample (ideal lens f = 50 mm)",
+  "units": {
+    "length": "mm",
+    "wavelength": "um"
+  },
+  "object": {
+    "at_infinity": false,
+    "distance": 100.0
+  },
+  "wavelengths": [
+    {
+      "um": 0.808,
+      "reference": true
+    }
+  ],
+  "aperture": {
+    "type": "epd",
+    "value": 60.0
+  },
+  "fields": {
+    "points": [
+      {}
+    ]
+  },
+  "root": {
+    "type": "assembly",
+    "name": "heating",
+    "children": [
+      {
+        "type": "stop",
+        "name": "stop",
+        "surfaces": [
+          {
+            "id": "STO",
+            "aperture": {
+              "type": "circular",
+              "radius": 30.0
+            }
+          }
+        ]
+      },
+      {
+        "type": "thin_element",
+        "name": "L1",
+        "pose": {
+          "position": [
+            0,
+            0,
+            5.0
+          ]
+        },
+        "surfaces": [
+          {
+            "id": "L1.S1",
+            "interaction": {
+              "type": "ideal_lens",
+              "focal_length": 50.0,
+              "object_distance": 105.0
+            },
+            "aperture": {
+              "type": "circular",
+              "radius": 30.0
+            }
+          }
+        ]
+      },
+      {
+        "type": "detector",
+        "name": "sample",
+        "pose": {
+          "position": [
+            0,
+            0,
+            100.45
+          ]
+        },
+        "surfaces": [
+          {
+            "id": "IMG",
+            "aperture": {
+              "type": "rectangular",
+              "half_width_x": 0.2,
+              "half_width_y": 0.2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "paths": [
+    {
+      "name": "heating",
+      "events": "auto"
+    }
+  ]
+}

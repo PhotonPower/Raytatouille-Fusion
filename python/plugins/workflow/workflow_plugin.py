@@ -427,6 +427,7 @@ class WorkflowEngine(Plugin):
             raise UserError(f"The workflow has errors – Check workflow marks them: {e}") from e
         self._model_ids = set(model.nodes)
         self._require_data(graph)
+        self._require_fibre_ready(model, graph)
         displays = [n for n in graph.nodes.values() if n.type_id.startswith("display.")]
         if not displays:
             raise UserError("Nothing to show: attach a display block (right-click on the canvas → Add block → "
@@ -475,6 +476,54 @@ class WorkflowEngine(Plugin):
         if rtt and (not has_system or any("rtt" not in n.params for n in rtt)):
             raise UserError("This workflow holds no Raytatouille system data (made before they were kept): run "
                             "Workflow from system once in the Raytracer plugin, then Run workflow again.")
+
+    @staticmethod
+    def _fibre_problems(model, graph) -> list[str]:
+        """What keeps a fibre source (`rtt.source` with `fibre_core_radius` > 0, RTT-Fusion 0.13) from
+        computing, found before the run instead of as RTT-Fusion's `exec.param`: it computes the irradiance
+        from ray hits along whole paths, so a detector of the source needs no link set to H or S, no
+        node-wise branch (a branch that is no path of its system) and a finite object (the fibre end lies
+        in the object plane). A link on auto is fine: it stays on rays for a fibre. The transport of a
+        connection is read from the unrolled `graph` (the links into the detector)."""
+        fibres = [n for n in model.nodes.values()
+                  if n.type_id == "rtt.source" and float(n.params.get("fibre_core_radius") or 0.0) > 0.0]
+        if not fibres:
+            return []
+        try:
+            importer = importlib.import_module("rtt_fusion.graph.importer")
+            steps = [(b.name, [(s.node, s.port_in, s.port_out, s.channel) for s in b.steps])
+                     for b in model.branches]
+            owner = importer.node_sources(list(model.nodes.values()), steps)
+        except (ImportError, AttributeError):
+            return []
+        paths = {str(p) for p in model.meta.get("raytatouille_paths") or []}  # the paths of all systems
+        out = []
+        for src in fibres:
+            mark = src.params.get("rtt_source")
+            mark = None if mark is None else str(mark)
+            who = f"Fibre source {src.id}"
+            system = src.params.get("rtt_system") or {}
+            if bool((system.get("object") or {}).get("at_infinity", True)):
+                out.append(f"{who}: the fibre end lies in the object plane – the system needs a finite object "
+                           "(object at infinity is set)")
+            for det in (n for n in model.nodes.values() if n.type_id == "rtt.detector" and owner.get(n.id) == mark):
+                name = det.name or det.id
+                for lk in graph.links:
+                    if lk.target[0].split("@")[0] == det.id and lk.transport in ("H", "S"):
+                        out.append(f"{who}: the link into {name} is set to {lk.transport}, but a fibre gives an "
+                                   "irradiance from ray hits, no field (H) or spectrum (S) – right-click on the "
+                                   "link → Transport → R (or auto)")
+                for b in model.branches:
+                    if paths and b.steps and b.steps[-1].node == det.id and b.name not in paths:
+                        out.append(f"{who}: the branch {b.name} to {name} is no path of its system, so it would "
+                                   "be computed node by node – a fibre computes along whole paths only")
+        return out
+
+    @classmethod
+    def _require_fibre_ready(cls, model, graph) -> None:
+        problems = cls._fibre_problems(model, graph)
+        if problems:
+            raise UserError("A fibre source cannot compute this workflow:\n" + "\n".join(problems))
 
     @staticmethod
     def _materials(wf: dict, log=None):

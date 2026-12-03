@@ -110,6 +110,7 @@ Action & Short description \\
 \gui{Update drawing} & draws the system of the node workflow now \\
 \gui{Follow the workflow} & draws what a change in the workflow has changed (runs automatically) \\
 \gui{Add light source} & a further system with its own source (e.g.\ a heating laser) into the node workflow \\
+\gui{Set light source} & writes Gaussian waist and fibre of the group \gui{Light source} into the first source of the node workflow \\
 \gui{Remove light source} & takes a further light source with all its blocks out again \\
 \gui{Section $\to$ group} & only in the context menu of an \code{rtt.section} block in the node workflow \\
 \bottomrule
@@ -774,6 +775,65 @@ work on the first system; \gui{Section $\to$ group} on a further source too, fro
 with all its blocks, connections, branches and the displays only it fed; the message names inputs of
 other blocks it fed. Both actions are one undo step. They are refused without a workflow with a
 system, with an RTT-Fusion without several sources and with a name already in use.
+
+\paragraph{Gaussian beam and fibre per source.}\label{sec:rt-strahl}\index{Gaussian illumination}\index{Fibre source}
+From RTT-Fusion 0.13 the source block \block{rtt.source} of every source has settings of its own
+for the illumination (block appendix, \autoref{sec:block-rtt-source}):
+\begin{itemize}
+  \item \param{gaussian\_waist}: Gaussian illumination $\exp(-\rho^2/w^2)$ of this source, $w$
+    relative to the pupil radius (a laser). 0 means: the common setting \gui{Gaussian
+    illumination} of the Workflow panel, i.e.\ uniform. It applies to this source only; the camera
+    can be lit uniformly and the heating laser with a Gaussian.
+  \item \param{fibre\_core\_radius} (mm), \param{fibre\_na} and \param{fibre\_rays}: the end of a
+    multimode fibre as an extended source in the object plane at every field point. The image is
+    then the irradiance from ray hits. A core radius of 0 means: off (point sources).
+\end{itemize}
+In the Raytracer panel the fields are in two groups: \gui{Light source} for the first source of
+the workflow and \gui{Further light source} for the next one. Both have \gui{Gaussian waist},
+\gui{Fibre core radius}, \gui{Fibre NA} and \gui{Fibre rays}. \gui{Add light source} writes the
+values of the second group into the source block of the new source; \gui{Set light source} writes
+those of the group \gui{Light source} into the first source (0 takes a setting out again). What is
+off -- waist 0, core radius 0 -- stays out of the block, so a workflow without these fields keeps
+running with an older RTT-Fusion. With RTT-Fusion before 0.13 both actions refuse a waist or
+fibre that is switched on, pointing to \gui{Upgrade packages\dots} in the plugin settings.
+Negative values, an NA above 1 and fewer than 100 rays are refused before anything is written. In
+the node editor the same parameters are in the dialog of the block \block{rtt.source} (tab
+\gui{Block}, with unit and description).
+
+A fibre source computes \emph{whole paths} only, without fields (H) and without spectra (S), and
+needs a \emph{finite object}: the fibre end lies in the object plane, its axis along $+z$. What
+stands in the way is reported before the run, not only as an error of RTT-Fusion:
+\begin{itemize}
+  \item a link into a detector of the source is set to H or S (right-click on the link $\to$
+    \gui{Transport} $\to$ R or auto; auto stays on rays for a fibre);
+  \item a branch to the detector is no path of the system and would be computed node by node;
+  \item the system has its object at infinity.
+\end{itemize}
+If few rays arrived per lit pixel of an image, it is noisy. The note
+\enquote{\texttt{fibre source: N rays per lit pixel\dots}} from RTT-Fusion then appears in the
+status line (\enquote{warning}) and in the plugin log; \param{fibre\_rays} or fewer pixels
+(Workflow panel \gui{Pixels}) help. The image has the power $\pi\,w$ like that of a point source
+($w$: weight of field and wavelength), as far as the light reaches the detector. A tilted fibre
+axis and speckle are missing.
+
+\paragraph{Example: camera and heating laser of a dilatometer.}\label{sec:rt-dilatometer}
+The folder \datei{examples} of the plugin holds two systems: \datei{dilatometer\_camera.rtt.json}
+(the uniform LED illumination of the camera, 525\,nm, a collimated beam of 0.3\,mm radius onto the
+detector \code{sample}) and \datei{dilatometer\_heating.rtt.json} (the heating laser, 808\,nm: a
+fibre end that an ideal lens with $f = 50$\,mm images from 100\,mm distance, reduced
+($0.909\times$), onto its detector).
+\begin{schritte}
+  \item Load the camera as \gui{System file} and choose \gui{Workflow from system}.
+  \item Under \gui{Further light source} choose the heating-laser file, \gui{Name} \code{heating},
+    \gui{Fibre core radius} 0.0525 (105\,\textmu m core diameter), \gui{Fibre NA} 0.22; then
+    \gui{Add light source}.
+  \item Attach a block \block{display.image} to each of the detectors \code{sample} and
+    \code{heating\_sample} and run the workflow.
+\end{schritte}
+The camera image is a uniform area with the irradiance $1/r^2$ of the beam ($r$ in mm); the image of
+the heating laser is the disc of the imaged fibre core, 0.048\,mm in radius, whose power (sum of
+the pixels times the pixel area) is $\pi$. The sample with thermoreflectance follows in
+\autoref{sec:tm-thermoreflexion}.
 
 \subsection{Breaking a section up into a group}
 
