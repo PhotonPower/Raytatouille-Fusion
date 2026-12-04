@@ -31,8 +31,18 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
   dilatometer example), thermomechanics chapter (C_φ next to C_TR, apparent height
   −C_φ ΔT λ/(4π n), fringes against the envelope in white light, heating path), block appendix
   (`rtt.source`, `rtt.mirror`).
+- **CI: job *Python plugins*** – runs the Python tests of the Raytracer and Workflow plugins
+  (light sources, workflow model, rays, previews, workflow plugin, block previews, parameters)
+  with RTT-Fusion ≥ 0.13 and raytatouille from PyPI, without Qt. A test that skips (exit code 77)
+  fails the job, so they cannot silently stop running; until now they ran only on a developer's
+  machine.
 
 ### Fixed
+- **Node editor: the bounds of a parameter are enforced** – the parameter dialog read the keys
+  `minimum` / `maximum`, the plugin schema sends `min` / `max`, so integer fields never had their
+  range. Number fields had no bounds at all: a negative Gaussian waist or an NA above 1 could be
+  typed (the plugin refused it only at the run). The field now takes `min` / `max` into its
+  validator, the integer field into its range.
 - **Raytracer: *Workflow from system* no longer doubles the branch of a further light source**
   (#231) – the paths of the system rebuilt from a further source already carry its prefix, and
   `add_raytatouille` prefixed them again (`heating_heating_beam` next to `heating_beam`, same
