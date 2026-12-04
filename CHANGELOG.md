@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-04
+
 ### Added
 - **Raytracer: Gaussian beam and fibre per light source** (RTT-Fusion 0.13: `rtt.source`
   `gaussian_waist`, `fibre_core_radius`, `fibre_na`, `fibre_rays`; #230) – the panel has the
