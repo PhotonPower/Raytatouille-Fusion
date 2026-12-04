@@ -1295,8 +1295,9 @@ void NodeEditor::editParams(const QString& id) {
       editor = box;
     } else if (type == QLatin1String("integer")) {
       auto* spin = new QSpinBox(&dialog);
-      spin->setRange(p.contains("minimum") ? p["minimum"].toInt() : -1000000000,
-                     p.contains("maximum") ? p["maximum"].toInt() : 1000000000);
+      // the schema's keys are min / max (as in plugin_form.cpp)
+      spin->setRange(p.contains("min") ? p["min"].toInt() : -1000000000,
+                     p.contains("max") ? p["max"].toInt() : 1000000000);
       spin->setValue(value.toInt());
       readers.emplace_back([spin, name, init = spin->value()](QJsonObject& o) {
         if (spin->value() != init) o[name] = spin->value();
@@ -1304,7 +1305,11 @@ void NodeEditor::editParams(const QString& id) {
       editor = spin;
     } else if (type == QLatin1String("number")) {
       auto* line = new QLineEdit(QString::number(value.toDouble(), 'g', 12), &dialog);
-      line->setValidator(new QDoubleValidator(line));
+      // the schema's min / max bound the input; the validator stops a value outside them being typed
+      auto* validator = new QDoubleValidator(line);
+      if (p.contains("min")) validator->setBottom(p["min"].toDouble());
+      if (p.contains("max")) validator->setTop(p["max"].toDouble());
+      line->setValidator(validator);
       // only what was edited is written back: a value with more digits than shown stays exact
       readers.emplace_back([line, name, init = line->text()](QJsonObject& o) {
         if (line->text() != init) o[name] = line->text().toDouble();

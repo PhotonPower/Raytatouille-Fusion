@@ -1,5 +1,7 @@
 #include <QApplication>
 #include <QDialog>
+#include <QDoubleValidator>
+#include <QSpinBox>
 #include <QLineEdit>
 #include <QTimer>
 #include <QFile>
@@ -585,6 +587,43 @@ class TestNodeEditor : public QObject {
     e.editParams(QStringLiteral("L"));
     QCOMPARE(value(radius).toDouble(), 42.0);
     QCOMPARE(value(coeff).toDouble(), 1.2345678901234567e-06);  // shown with 12 digits, not rewritten
+  }
+
+  void fieldBoundsAreEnforced() {
+    // the schema's min / max reach the dialog: the number field refuses a value outside them while it is
+    // typed, the integer field's spin box has them as its range (the keys are min / max, as in the panel)
+    QJsonObject node{{"id", "S"},
+                     {"type", "rtt.section"},
+                     {"params", QJsonObject{{"rtt", QJsonObject{}}}},
+                     {"fields", QJsonArray{QJsonObject{{"name", "waist"}, {"type", "number"}, {"label", "waist"}, {"min", 0.0}, {"max", 10.0}},
+                                           QJsonObject{{"name", "free"}, {"type", "number"}, {"label", "free"}},
+                                           QJsonObject{{"name", "rays"}, {"type", "integer"}, {"label", "rays"}, {"min", 100}, {"max", 5000}}}}};
+    QJsonObject model{{"format", "rtt-fusion-graph"}, {"version", 2}, {"nodes", QJsonArray{node}},
+                      {"connections", QJsonArray{}}, {"links", QJsonArray{}}, {"branches", QJsonArray{}}};
+    NodeEditor e;
+    e.setWorkflow(QJsonObject{{"model", model}});
+    bool seen = false;
+    QTimer::singleShot(0, &e, [&seen] {
+      for (QWidget* w : QApplication::topLevelWidgets()) {
+        auto* d = qobject_cast<QDialog*>(w);
+        if (d == nullptr || !d->isVisible()) continue;
+        auto* waist = d->findChild<QLineEdit*>(QStringLiteral("waist"));
+        auto* free_line = d->findChild<QLineEdit*>(QStringLiteral("free"));
+        auto* rays = d->findChild<QSpinBox*>(QStringLiteral("rays"));
+        if (waist != nullptr && free_line != nullptr && rays != nullptr) {
+          auto* v = qobject_cast<const QDoubleValidator*>(waist->validator());
+          auto* vf = qobject_cast<const QDoubleValidator*>(free_line->validator());
+          seen = v != nullptr && vf != nullptr && v->bottom() == 0.0 && v->top() == 10.0 && vf->bottom() < -1e100 &&
+                 vf->top() > 1e100 && rays->minimum() == 100 && rays->maximum() == 5000;
+          QString text = QStringLiteral("-1");
+          int pos = 2;
+          seen = seen && v->validate(text, pos) == QValidator::Invalid;  // a minus sign cannot be typed
+        }
+        d->accept();
+      }
+    });
+    e.editParams(QStringLiteral("S"));
+    QVERIFY(seen);
   }
 
   // ---------------------------------------------------------------- groups and channels (R28)
