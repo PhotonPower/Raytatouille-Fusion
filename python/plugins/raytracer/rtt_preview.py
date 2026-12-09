@@ -37,16 +37,38 @@ LABELS = 5  # elements named in the drawing; more are listed in the notes
 
 
 # ------------------------------------------------------------------ the block's system
+def _tree_order(location: str) -> tuple:
+    """Sort key of a location: its child indices as numbers ("/children/10" after "/children/9")."""
+    return tuple(int(p) if p.isdigit() else -1 for p in location.split("/children/")[1:])
+
+
 def tree(items: dict[str, Any], top: str | None = None) -> dict | None:
     """The model-tree nodes ``{location: node without children}`` as one tree: the node at `top`
-    (default: the shortest location) with its descendants put back as children, in the order of
-    their indices. None without nodes."""
+    with its descendants put back as children, in the order of their indices. Without `top`, the
+    nodes whose parent is not among them are the tops: one is the tree, several (the elements of a
+    section without its assembly, e.g. an arm whose mirror is a block of its own) become the
+    children of an assembly without pose, in tree order – their poses stay in the coordinates of
+    their parent. None without nodes."""
     if not items:
         return None
     nodes = {k: copy.deepcopy(v) for k, v in items.items() if isinstance(v, dict)}
-    top = top if top is not None else min(nodes, key=lambda k: (k.count("/"), k))
-    if top not in nodes:
+    if not nodes:
         return None
+    if top is not None and top not in nodes:
+        return None
+
+    def parent_of(loc: str) -> str | None:
+        parent, sep, index = loc.rpartition("/children/")
+        return parent if sep and index.isdigit() else None
+
+    def inside(loc: str) -> bool:  # an ancestor of loc is among the nodes
+        parent = parent_of(loc)
+        while parent is not None:
+            if parent in nodes:
+                return True
+            parent = parent_of(parent)
+        return False
+
     children: dict[str, list[tuple[int, dict]]] = {}
     for loc in nodes:
         parent, sep, index = loc.rpartition("/children/")
@@ -54,7 +76,12 @@ def tree(items: dict[str, Any], top: str | None = None) -> dict | None:
             children.setdefault(parent, []).append((int(index), nodes[loc]))
     for parent, kids in children.items():
         nodes[parent]["children"] = [k for _, k in sorted(kids, key=lambda t: t[0])]
-    return nodes[top]
+    if top is not None:
+        return nodes[top]
+    tops = sorted((loc for loc in nodes if not inside(loc)), key=_tree_order)
+    if len(tops) == 1:
+        return nodes[tops[0]]
+    return {"type": "assembly", "name": "section", "children": [nodes[loc] for loc in tops]}
 
 
 def _model_nodes(model: dict) -> list[dict]:

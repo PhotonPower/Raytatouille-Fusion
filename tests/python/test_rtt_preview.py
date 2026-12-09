@@ -61,6 +61,35 @@ r = rtt_preview.preview({"node": lens, "model": m})
 if not r.get("ok") or "x–z section" not in r["drawing"]["title"] or not r["drawing"].get("items"):
     failures.append(f"folded lens: {r.get('error') or r.get('drawing', {}).get('title')}")
 
+# a section whose assembly is not in the block (a mirror behind it is a block of its own, e.g. the
+# arm of a Linnik interferometer): every element of the block is drawn, not only the first sibling
+window = {"type": "plate", "name": "W", "material": "CONST:1.5", "pose": {"position": [0.0, 0.0, 10.0]},
+          "surfaces": [{"id": "W.1", "aperture": {"type": "circular", "radius": 5.0}},
+                       {"id": "W.2", "pose": {"position": [0.0, 0.0, 2.0]},
+                        "aperture": {"type": "circular", "radius": 5.0}}]}
+objective = {"type": "assembly", "name": "Objective"}
+lens2 = copy.deepcopy(LENS)
+lens2["pose"] = {"position": [0.0, 0.0, 30.0]}
+for s in lens2["surfaces"]:
+    s["id"] = "O." + s["id"]
+m, arm = model(SYSTEM)
+arm["params"]["rtt"] = {"/root/children/1/children/0": window,
+                        "/root/children/1/children/1": objective,
+                        "/root/children/1/children/1/children/0": lens2}
+top = rtt_preview.tree(arm["params"]["rtt"])
+names = [n.get("name") for n in rtt_preview._element_nodes(top)] if top else []
+if names != ["W", "L"]:
+    failures.append(f"section without its assembly: elements {names}, expected ['W', 'L']")
+r = rtt_preview.preview({"node": arm, "model": m})
+if not r.get("ok"):
+    failures.append(f"section without its assembly: {r}")
+else:
+    zs = [p[0] for item in r["drawing"].get("items", []) if item.get("type") == "polygon"
+          for p in item.get("points", [])]
+    if not zs or min(zs) > 10.5 or max(zs) < 32.5:
+        failures.append(f"section without its assembly: polygons from z {min(zs, default=None)} "
+                        f"to {max(zs, default=None)}, expected window (10–12) and lens (30–33)")
+
 newer = copy.deepcopy(SYSTEM)
 newer["schema_version"] = "99.0.0"
 m, lens = model(newer)
