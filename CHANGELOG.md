@@ -6,6 +6,14 @@ versioning: [SemVer](https://semver.org): from 1.0 on, the `.nfcad` format and t
 
 ## [Unreleased]
 
+### Fixed
+- **Raytracer: the overview of a section shows all of its elements** – a section whose own
+  assembly is not in the block (an arm whose mirror or sample is a block of its own, e.g. the
+  measuring and reference arm of a Linnik interferometer) drew only its first element, the
+  objective behind it was missing. `rtt_preview.tree` now puts every element without a parent in
+  the block under one assembly in tree order; the rays follow the block's run through all of them.
+  Test in `tests/python/test_rtt_preview.py`.
+
 ## [1.8.0] - 2026-12-04
 
 ### Added
